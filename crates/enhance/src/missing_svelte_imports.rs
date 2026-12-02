@@ -716,7 +716,7 @@ fn tsconfig_scope(tsconfig: &Path) -> TsconfigScope {
 }
 
 /// `..`/`.` collapsing without touching the filesystem.
-fn normalise(p: &Path) -> PathBuf {
+pub(crate) fn normalise(p: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for c in p.components() {
         match c {

@@ -37,7 +37,7 @@ use oxc_span::SourceType;
 use rayon::prelude::*;
 use svn_core::tsconfig::ModuleResolution;
 
-use crate::missing_svelte_imports::canonical;
+use crate::missing_svelte_imports::{canonical, normalise};
 use crate::svelte_refs::{self, Specifiers};
 
 /// What [`external_components`] found.
@@ -75,13 +75,57 @@ pub fn external_components(
     let mut aliases: HashMap<String, Option<PathBuf>> = HashMap::new();
     let mut is_ts: HashMap<PathBuf, bool> = HashMap::new();
     let mut frontier: Vec<PathBuf> = entries.to_vec();
+    // Resolutions already made, by what decides them (see `ResolveKey`).
+    let mut resolved: HashMap<ResolveKey, Option<PathBuf>> = HashMap::new();
+    let mut scopes = Scopes::default();
     while !frontier.is_empty() {
-        let found: Vec<Vec<Reached>> = frontier
+        let specifiers: Vec<(PathBuf, Vec<String>)> = frontier
             .par_iter()
-            .map(|file| imports_of(&resolver, file, allow_js))
+            .map(|file| {
+                let dir = file
+                    .parent()
+                    .unwrap_or_else(|| Path::new("."))
+                    .to_path_buf();
+                (dir, specifiers_of(file))
+            })
+            .collect();
+        // Each import, keyed; then each distinct key resolved once.
+        let mut imports: Vec<(String, ResolveKey)> = Vec::new();
+        let mut pending: HashMap<ResolveKey, (PathBuf, String)> = HashMap::new();
+        for (dir, specs) in specifiers {
+            for spec in specs {
+                if walked_already(workspace, &dir, &spec, &visited) {
+                    continue;
+                }
+                let key = resolve_key(&dir, &spec, &mut scopes);
+                if !resolved.contains_key(&key) {
+                    pending
+                        .entry(key.clone())
+                        .or_insert_with(|| (dir.clone(), spec.clone()));
+                }
+                imports.push((spec, key));
+            }
+        }
+        let results: Vec<(ResolveKey, Option<PathBuf>)> = pending
+            .into_par_iter()
+            .map(|(key, (dir, spec))| {
+                let path = resolver
+                    .resolve(&dir, &spec)
+                    .ok()
+                    .map(|r| canonical(r.path()));
+                (key, path)
+            })
+            .collect();
+        resolved.extend(results);
+        let found: Vec<Reached> = imports
+            .into_iter()
+            .filter_map(|(spec, key)| {
+                let path = resolved.get(&key)?.clone()?;
+                reached(spec, path, allow_js)
+            })
             .collect();
         frontier = Vec::new();
-        for reached in found.into_iter().flatten() {
+        for reached in found {
             match reached {
                 Reached::Component { specifier, path } => {
                     if has_own_declaration(&path) {
@@ -150,17 +194,159 @@ enum Reached {
     Module(PathBuf),
 }
 
-/// What `file`'s imports reach.
-fn imports_of(resolver: &Resolver, file: &Path, allow_js: bool) -> Vec<Reached> {
+/// What decides where a specifier resolves, so each is resolved once.
+/// A path specifier resolves from its joined path alone. A package or
+/// alias specifier resolves the same from every directory that shares
+/// its nearest `node_modules`-holding ancestor (where the compiler's
+/// package lookup starts) and its nearest `package.json` (which decides
+/// a package's references to itself); `paths` do not depend on the
+/// directory at all.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum ResolveKey {
+    Path(PathBuf),
+    Package {
+        node_modules_at: PathBuf,
+        package_at: PathBuf,
+        specifier: String,
+    },
+}
+
+fn resolve_key(dir: &Path, spec: &str, scopes: &mut Scopes) -> ResolveKey {
+    if names_path(spec) {
+        return ResolveKey::Path(normalise(&dir.join(spec)));
+    }
+    ResolveKey::Package {
+        node_modules_at: scopes.nearest(dir, svn_core::NODE_MODULES_DIR),
+        package_at: scopes.nearest(dir, "package.json"),
+        specifier: spec.to_string(),
+    }
+}
+
+/// The nearest ancestor of a directory holding a given entry, each
+/// directory looked at once.
+#[derive(Default)]
+struct Scopes {
+    nearest: HashMap<(PathBuf, &'static str), PathBuf>,
+}
+
+impl Scopes {
+    fn nearest(&mut self, dir: &Path, name: &'static str) -> PathBuf {
+        if let Some(found) = self.nearest.get(&(dir.to_path_buf(), name)) {
+            return found.clone();
+        }
+        let found = if dir.join(name).exists() {
+            dir.to_path_buf()
+        } else {
+            match dir.parent() {
+                Some(parent) => self.nearest(parent, name),
+                None => dir.to_path_buf(),
+            }
+        };
+        self.nearest
+            .insert((dir.to_path_buf(), name), found.clone());
+        found
+    }
+}
+
+/// Whether a relative import inside the workspace lands on a file the
+/// walk already has, so it can reach nothing new: the first of the
+/// files the compiler tries, in its order, that exists is one of
+/// `visited`. Anything else goes to the resolver.
+fn walked_already(workspace: &Path, dir: &Path, spec: &str, visited: &HashSet<PathBuf>) -> bool {
+    if !spec.starts_with('.') {
+        return false;
+    }
+    let target = normalise(&dir.join(spec));
+    if !target.starts_with(workspace) || in_node_modules(&target) {
+        return false;
+    }
+    let name = target.to_string_lossy();
+    let with = |suffix: &str| PathBuf::from(format!("{name}{suffix}"));
+    let swap = |from: &str, to: &str| {
+        name.strip_suffix(from)
+            .map(|stem| PathBuf::from(format!("{stem}{to}")))
+    };
+    let candidates: Vec<PathBuf> = if let Some(ts) = swap(".js", ".ts") {
+        // `./x.js` names the `x.ts` it is compiled from.
+        let tsx = swap(".js", ".tsx").unwrap_or_default();
+        let dts = swap(".js", ".d.ts").unwrap_or_default();
+        vec![ts, tsx, dts, target.clone()]
+    } else if [".ts", ".tsx", ".mts", ".cts"]
+        .iter()
+        .any(|e| name.ends_with(e))
+    {
+        vec![target.clone()]
+    } else if name.ends_with(".svelte") {
+        // The compiler appends before it reaches the component itself.
+        vec![with(".ts"), with(".tsx"), with(".d.ts"), target.clone()]
+    } else if target.extension().is_none() {
+        let mut c: Vec<PathBuf> = [".ts", ".tsx", ".d.ts", ".js", ".jsx"]
+            .iter()
+            .map(|e| with(e))
+            .collect();
+        c.extend(
+            [
+                "index.ts",
+                "index.tsx",
+                "index.d.ts",
+                "index.js",
+                "index.jsx",
+            ]
+            .iter()
+            .map(|i| target.join(i)),
+        );
+        c
+    } else {
+        return false;
+    };
+    for candidate in candidates {
+        if visited.contains(&candidate) {
+            return true;
+        }
+        if candidate.is_file() {
+            return false;
+        }
+    }
+    false
+}
+
+/// A specifier that names a path rather than a package or an alias.
+fn names_path(spec: &str) -> bool {
+    spec.starts_with('.') || Path::new(spec).is_absolute()
+}
+
+/// What an import of `spec` that resolved to `path` reaches.
+fn reached(spec: String, path: PathBuf, allow_js: bool) -> Option<Reached> {
+    if path.extension().is_some_and(|e| e == "svelte") {
+        let specifier = (!names_path(&spec)).then_some(spec);
+        Some(Reached::Component { specifier, path })
+    } else {
+        is_loaded_source(&path, allow_js).then_some(Reached::Module(path))
+    }
+}
+
+/// Every module specifier in `file`. A component's are read from its
+/// scripts, and from its template only when the template can name a
+/// module (an `import()` type in an expression).
+fn specifiers_of(file: &Path) -> Vec<String> {
     let Ok(source) = std::fs::read_to_string(file) else {
         return Vec::new();
     };
     let allocator = Allocator::default();
     let refs = if file.extension().is_some_and(|e| e == "svelte") {
         let (doc, _) = svn_parser::parse_sections(&source);
-        let (fragment, _) = svn_parser::parse_all_template_runs(&source, &doc.template.text_runs);
         let is_ts = svn_parser::is_ts_svelte(&source);
         let scripts = svn_parser::ScriptParses::new(&allocator, &doc);
+        let template_names_modules = doc.template.text_runs.iter().any(|run| {
+            source
+                .get(run.start as usize..run.end as usize)
+                .is_some_and(|t| t.contains("import("))
+        });
+        let fragment = if template_names_modules {
+            svn_parser::parse_all_template_runs(&source, &doc.template.text_runs).0
+        } else {
+            svn_parser::Fragment::default()
+        };
         svelte_refs::collect_component_specifiers(
             &doc,
             &fragment,
@@ -180,28 +366,10 @@ fn imports_of(resolver: &Resolver, file: &Path, allow_js: bool) -> Vec<Reached> 
             Specifiers::All,
         )
     };
-    let dir = file.parent().unwrap_or_else(|| Path::new("."));
-    let mut out = Vec::new();
-    let mut seen: HashSet<&str> = HashSet::new();
-    for r in &refs {
-        if !seen.insert(r.specifier.as_str()) {
-            continue;
-        }
-        let Ok(resolution) = resolver.resolve(dir, &r.specifier) else {
-            continue;
-        };
-        let path = canonical(resolution.path());
-        if path.extension().is_some_and(|e| e == "svelte") {
-            let names_path = r.specifier.starts_with('.') || Path::new(&r.specifier).is_absolute();
-            out.push(Reached::Component {
-                specifier: (!names_path).then(|| r.specifier.clone()),
-                path,
-            });
-        } else if is_loaded_source(&path, allow_js) {
-            out.push(Reached::Module(path));
-        }
-    }
-    out
+    let mut specs: Vec<String> = refs.into_iter().map(|r| r.specifier).collect();
+    specs.sort();
+    specs.dedup();
+    specs
 }
 
 /// A TS/JS source the compiler adds to the program when an import

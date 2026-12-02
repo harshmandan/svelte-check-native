@@ -110,25 +110,54 @@ impl CacheLayout {
     }
 
     /// Make `source` relative to the workspace for use as a cache-mirror
-    /// suffix. When `source` is OUTSIDE the workspace (so `strip_prefix`
-    /// fails), drop its root/prefix components so the result is still
-    /// relative — otherwise `svelte_dir.join(absolute)` would *replace*
-    /// the cache root and write overlay files outside the cache. Dormant
-    /// in practice (the monorepo-root auto-escape keeps sources under
-    /// the workspace), but cheap insurance against a path traversal.
+    /// suffix. A source OUTSIDE the workspace mirrors under
+    /// [`EXTERNAL_DIR`] by its absolute path, root dropped:
+    /// `/repo/packages/ui/src/X.svelte` →
+    /// `__external/repo/packages/ui/src/X.svelte`. Two external files
+    /// keep the layout they have on disk, so a relative import between
+    /// them works in the mirror, and none can land on a mirror path of
+    /// the workspace's own. (A Windows drive prefix `C:` becomes the
+    /// component `C`.)
     fn relativize(&self, source: &Path) -> PathBuf {
         if let Ok(rel) = source.strip_prefix(&self.workspace) {
             return rel.to_path_buf();
         }
-        source
-            .components()
-            .filter(|c| {
-                !matches!(
-                    c,
-                    std::path::Component::RootDir | std::path::Component::Prefix(_)
-                )
-            })
-            .collect()
+        let mut out = PathBuf::from(EXTERNAL_DIR);
+        for c in source.components() {
+            match c {
+                std::path::Component::RootDir | std::path::Component::CurDir => {}
+                std::path::Component::Prefix(prefix) => {
+                    let drive = prefix.as_os_str().to_string_lossy();
+                    out.push(drive.trim_start_matches(r"\\?\").trim_end_matches(':'));
+                }
+                other => out.push(other),
+            }
+        }
+        out
+    }
+
+    /// The cache-mirror counterpart of `path` (a file or a directory):
+    /// the same place under [`Self::svelte_dir`], with sources outside
+    /// the workspace under [`EXTERNAL_DIR`] (see [`Self::relativize`]).
+    pub fn mirror_path(&self, path: &Path) -> PathBuf {
+        self.svelte_dir.join(self.relativize(path))
+    }
+
+    /// The source a mirror-relative path stands for: the inverse of
+    /// [`Self::relativize`].
+    fn derelativize(&self, rel: &Path) -> PathBuf {
+        let Ok(external) = rel.strip_prefix(EXTERNAL_DIR) else {
+            return self.workspace.join(rel);
+        };
+        #[cfg(windows)]
+        {
+            let mut parts = external.components();
+            if let Some(drive) = parts.next() {
+                let drive = drive.as_os_str().to_string_lossy();
+                return Path::new(&format!("{drive}:\\")).join(parts.as_path());
+            }
+        }
+        Path::new(std::path::MAIN_SEPARATOR_STR).join(external)
     }
 
     /// Like [`generated_path`] but lets the caller pick the overlay's
@@ -240,7 +269,7 @@ impl CacheLayout {
             // identity: no extension rewrite.
             file.to_string()
         };
-        Some(self.workspace.join(parent).join(original_name))
+        Some(self.derelativize(parent).join(original_name))
     }
 
     /// Reverse the [`Self::kit_types_mirror_dir`] mapping — given a
@@ -260,6 +289,11 @@ impl CacheLayout {
         Some(self.workspace.join(".svelte-kit").join("types").join(rel))
     }
 }
+
+/// Mirror subdirectory, under [`CacheLayout::svelte_dir`], for sources
+/// outside the workspace: components a workspace file imports from
+/// another package of a monorepo.
+pub const EXTERNAL_DIR: &str = "__external";
 
 /// Basename of the version-stamp file written at the cache root.
 const VERSION_STAMP_FILE: &str = "version";
@@ -455,6 +489,34 @@ mod tests {
         let kit = Path::new("/p/.svelte-check/svelte/src/hooks.server.ts");
         let back = layout.original_from_generated(kit).unwrap();
         assert_eq!(back, Path::new("/p/src/hooks.server.ts"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sources_outside_the_workspace_mirror_under_the_external_dir() {
+        let layout = CacheLayout::for_workspace("/repo/apps/web");
+        let source = Path::new("/repo/packages/ui/src/LinkList.svelte");
+        let gen_path = layout.generated_path(source);
+        assert_eq!(
+            gen_path,
+            Path::new(
+                "/repo/apps/web/.svelte-check/svelte/__external/repo/packages/ui/src/LinkList.svelte.svn.ts"
+            )
+        );
+        assert_eq!(
+            layout.ambient_path(source),
+            Path::new(
+                "/repo/apps/web/.svelte-check/svelte/__external/repo/packages/ui/src/LinkList.d.svelte.ts"
+            )
+        );
+        assert_eq!(
+            layout.mirror_path(Path::new("/repo/packages/ui")),
+            Path::new("/repo/apps/web/.svelte-check/svelte/__external/repo/packages/ui")
+        );
+        assert_eq!(
+            layout.original_from_generated(&gen_path).as_deref(),
+            Some(source)
+        );
     }
 
     #[test]

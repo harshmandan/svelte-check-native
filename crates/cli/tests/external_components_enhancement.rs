@@ -8,9 +8,9 @@
 //! TS2307 and the other two fall to svelte's `*.svelte` wildcard, so a
 //! callback prop's parameter is implicit `any`.
 //!
-//! `--tsgo` reports nothing for files outside the workspace, `.ts` files
-//! included, so an error inside the other package's component stays
-//! unreported here too.
+//! Once a component is in the program its own errors are reported, as
+//! both engines report every file of the program outside the workspace
+//! (`--tsgo` reports a `.ts` barrel's).
 
 #![cfg(unix)]
 #![allow(clippy::expect_used, clippy::unwrap_used)]
@@ -18,31 +18,6 @@
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-
-const SVELTE_TYPES: &str = "\
-/// <reference path=\"./ambient.d.ts\" />
-export type Component<Props = any, Exports = any, Bindings = any> =
-    (internals: unknown, props: Props) => Exports;
-export interface ComponentConstructorOptions<Props = Record<string, any>> {
-    target: any;
-    props?: Props;
-}
-export declare class SvelteComponent<Props = any, Events = any, Slots = any> {}
-export type Snippet<Parameters extends unknown[] = []> = (...args: Parameters) => unknown;
-";
-
-/// svelte's own wildcard: every `.svelte` import nothing else types.
-const AMBIENT_TYPES: &str = "\
-declare module '*.svelte' {
-    const component: any;
-    export default component;
-}
-";
-
-const ELEMENT_TYPES: &str = "\
-export interface HTMLAttributes<T> { [name: string]: any; }
-export interface SvelteHTMLElements { [name: string]: HTMLAttributes<any>; }
-";
 
 const LINK_LIST: &str = r#"<script lang="ts">
 	import { fmt } from './fmt';
@@ -75,7 +50,9 @@ const PAGE: &str = r#"<script lang="ts">
 
 /// A pnpm-style monorepo: `packages/ui` holds the components and is
 /// linked into `apps/web/node_modules/@repro/ui`; `apps/web` is the
-/// workspace that gets checked. `extra` adds or replaces files.
+/// workspace that gets checked. `extra` adds or replaces files. No
+/// `svelte` package: the overlay's own shims stand in for its types, and
+/// `ambient.d.ts` for its `*.svelte` wildcard.
 fn monorepo(extra: &[(&str, &str)]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("temp monorepo");
     let root = dir.path();
@@ -107,15 +84,12 @@ fn monorepo(extra: &[(&str, &str)]) -> tempfile::TempDir {
                  "include": ["src/**/*.ts", "src/**/*.svelte"] }"#,
         ),
         ("apps/web/src/routes/Page.svelte", PAGE),
+        // svelte's own wildcard, which types every `.svelte` import
+        // nothing else does.
         (
-            "apps/web/node_modules/svelte/package.json",
-            r#"{ "name": "svelte", "version": "5.55.0", "types": "./index.d.ts",
-                 "exports": { ".": { "types": "./index.d.ts" },
-                              "./elements": { "types": "./elements.d.ts" } } }"#,
+            "apps/web/src/ambient.d.ts",
+            "declare module '*.svelte' {\n    const component: any;\n    export default component;\n}\n",
         ),
-        ("apps/web/node_modules/svelte/index.d.ts", SVELTE_TYPES),
-        ("apps/web/node_modules/svelte/elements.d.ts", ELEMENT_TYPES),
-        ("apps/web/node_modules/svelte/ambient.d.ts", AMBIENT_TYPES),
     ];
     for (path, text) in extra {
         files.retain(|(p, _)| p != path);
@@ -193,10 +167,18 @@ fn tsgo_output() -> Vec<(String, u64, u64, String)> {
 fn components_from_another_package_are_typed() {
     let dir = monorepo(&[]);
     let (diagnostics, completed) = check(dir.path(), &[]);
-    // Only the deliberate mistake: `key` is a `string`. The error inside
-    // LinkList.svelte is outside the workspace and is not reported.
-    assert_eq!(diagnostics, vec![at(9, 42, "2551")]);
-    assert_eq!(completed, "COMPLETED 1 FILES 1 ERRORS 0 WARNINGS 1 FILES_WITH_PROBLEMS");
+    // The deliberate mistake (`key` is a `string`), and LinkList's own.
+    let link_list = (
+        "../../packages/ui/src/LinkList.svelte".to_string(),
+        4,
+        7,
+        "2322".to_string(),
+    );
+    assert_eq!(diagnostics, vec![link_list, at(9, 42, "2551")]);
+    assert_eq!(
+        completed,
+        "COMPLETED 2 FILES 2 ERRORS 0 WARNINGS 2 FILES_WITH_PROBLEMS"
+    );
 }
 
 #[test]

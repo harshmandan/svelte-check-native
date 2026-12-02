@@ -358,6 +358,9 @@ pub struct CheckSession {
     /// Extra `rootDirs` entries the stubs need; see
     /// [`Self::add_module_stubs`].
     stub_root_dirs: Vec<PathBuf>,
+    /// TSGO-ENHANCEMENT: directories outside the workspace holding
+    /// components that get overlays; see [`Self::set_external_roots`].
+    external_roots: Vec<PathBuf>,
 }
 
 /// TSGO-ENHANCEMENT: a declaration standing in for a module that does
@@ -415,6 +418,7 @@ impl CheckSession {
             path_aliases: Vec::new(),
             stub_paths: Vec::new(),
             stub_root_dirs: Vec::new(),
+            external_roots: Vec::new(),
         })
     }
 
@@ -426,6 +430,16 @@ impl CheckSession {
     /// is left to the user's entry.
     pub fn set_path_aliases(&mut self, aliases: Vec<(String, PathBuf)>) {
         self.path_aliases = aliases;
+    }
+
+    /// TSGO-ENHANCEMENT: directories outside the workspace that hold
+    /// components prepared as [`InputKind::SvelteAuxiliary`] inputs.
+    /// Their overlays mirror under the cache's external directory; each
+    /// directory joins the overlay's `rootDirs` with its mirror, and a
+    /// `paths` target inside one gets a mirror candidate, as targets in
+    /// the workspace do.
+    pub fn set_external_roots(&mut self, roots: Vec<PathBuf>) {
+        self.external_roots = roots;
     }
 
     /// TSGO-ENHANCEMENT: the stub files [`Self::add_module_stubs`] wrote.
@@ -777,6 +791,7 @@ impl CheckSession {
             kit_types_mirror.as_deref(),
             &self.path_aliases,
             &self.stub_root_dirs,
+            &self.external_roots,
         );
         let overlay_text = serde_json::to_string_pretty(&overlay)?;
         write_if_changed(&layout.overlay_tsconfig, &overlay_text)?;

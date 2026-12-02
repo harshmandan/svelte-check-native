@@ -24,7 +24,34 @@ use svn_analyze::template_scope::{TemplateScopeVisitor, walk_with_visitor};
 use svn_core::Range;
 use svn_parser::{AttrValue, AttrValuePart, Attribute, DirectiveValue, Document, Fragment};
 
-/// A `.svelte` module specifier, with the byte span of its string
+/// Which module specifiers a collection keeps.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Specifiers {
+    /// Those that name a `.svelte` file (end in `.svelte`).
+    Svelte,
+    /// Every one: a package's `exports` or a `.ts` barrel can lead to a
+    /// component without the specifier naming it.
+    All,
+}
+
+impl Specifiers {
+    fn keeps(self, spec: &str) -> bool {
+        match self {
+            Specifiers::Svelte => is_svelte_specifier(spec),
+            Specifiers::All => true,
+        }
+    }
+
+    /// Whether `text` can hold a specifier this collection keeps.
+    fn may_occur_in(self, text: &str) -> bool {
+        match self {
+            Specifiers::Svelte => text.contains(".svelte"),
+            Specifiers::All => true,
+        }
+    }
+}
+
+/// A module specifier, with the byte span of its string
 /// literal — quotes included — in the original file, and the names an
 /// `import` / `export … from` takes from the module.
 pub(crate) struct SvelteImportRef {
@@ -56,6 +83,7 @@ pub(crate) struct ImportedName {
 struct Origin {
     base: u32,
     prefix: u32,
+    which: Specifiers,
 }
 
 impl Origin {
@@ -69,8 +97,22 @@ impl Origin {
 
 /// The references in a whole TS/JS file. `js` reads JSDoc too.
 pub(crate) fn collect_module(program: &Program<'_>, js: bool) -> Vec<SvelteImportRef> {
+    collect_module_specifiers(program, js, Specifiers::Svelte)
+}
+
+/// [`collect_module`], keeping the specifiers `which` names.
+pub(crate) fn collect_module_specifiers(
+    program: &Program<'_>,
+    js: bool,
+    which: Specifiers,
+) -> Vec<SvelteImportRef> {
     let mut out = Vec::new();
-    collect_program(program, Origin { base: 0, prefix: 0 }, js, &mut out);
+    let origin = Origin {
+        base: 0,
+        prefix: 0,
+        which,
+    };
+    collect_program(program, origin, js, &mut out);
     dedup(out)
 }
 
@@ -85,6 +127,18 @@ pub(crate) fn collect_component(
     is_ts: bool,
     scripts: &svn_parser::ScriptParses<'_>,
 ) -> Vec<SvelteImportRef> {
+    collect_component_specifiers(doc, fragment, source, is_ts, scripts, Specifiers::Svelte)
+}
+
+/// [`collect_component`], keeping the specifiers `which` names.
+pub(crate) fn collect_component_specifiers(
+    doc: &Document<'_>,
+    fragment: &Fragment,
+    source: &str,
+    is_ts: bool,
+    scripts: &svn_parser::ScriptParses<'_>,
+    which: Specifiers,
+) -> Vec<SvelteImportRef> {
     let mut out = Vec::new();
     for (kind, section) in [
         (
@@ -93,8 +147,7 @@ pub(crate) fn collect_component(
         ),
         (svn_parser::ScriptKind::Module, doc.module_script.as_ref()),
     ] {
-        // Every reference names a `.svelte` file.
-        let Some(section) = section.filter(|s| s.content.contains(".svelte")) else {
+        let Some(section) = section.filter(|s| which.may_occur_in(s.content)) else {
             continue;
         };
         let Some(parsed) = scripts.get(kind, section.lang) else {
@@ -108,6 +161,7 @@ pub(crate) fn collect_component(
         let origin = Origin {
             base: section.content_range.start,
             prefix: 0,
+            which,
         };
         collect_program(&parsed.program, origin, !is_ts, &mut out);
     }
@@ -119,7 +173,12 @@ pub(crate) fn collect_component(
     for (range, wrap) in sites.sites {
         let (prefix, suffix) = wrap.text();
         if let Some(body) = source.get(range.start as usize..range.end as usize) {
-            collect_wrapped(body, range.start, prefix, suffix, is_ts, !is_ts, &mut out);
+            let origin = Origin {
+                base: range.start,
+                prefix: prefix.len() as u32,
+                which,
+            };
+            collect_wrapped(body, origin, prefix, suffix, is_ts, !is_ts, &mut out);
         }
     }
     dedup(out)
@@ -138,6 +197,7 @@ pub(crate) fn collect_fallback(doc: &Document<'_>, is_ts: bool) -> Vec<SvelteImp
             let origin = Origin {
                 base: section.content_range.start,
                 prefix: 0,
+                which: Specifiers::Svelte,
             };
             collect_program(&parsed.program, origin, !is_ts, &mut out);
         }
@@ -166,18 +226,18 @@ fn collect_program(
 }
 
 /// Parse `prefix + body + suffix` and collect from it, placing what it
-/// finds back relative to `base`, where `body` starts in the original
-/// file.
+/// finds back through `origin`: its `base` is where `body` starts in the
+/// original file, its `prefix` the length of `prefix`.
 fn collect_wrapped(
     body: &str,
-    base: u32,
+    origin: Origin,
     prefix: &str,
     suffix: &str,
     ts: bool,
     js: bool,
     out: &mut Vec<SvelteImportRef>,
 ) {
-    if !body.contains(".svelte") {
+    if !origin.which.may_occur_in(body) {
         return;
     }
     let text = format!("{prefix}{body}{suffix}");
@@ -191,10 +251,6 @@ fn collect_wrapped(
     if parsed.fatal_error {
         return;
     }
-    let origin = Origin {
-        base,
-        prefix: prefix.len() as u32,
-    };
     collect_program(&parsed.program, origin, js, out);
 }
 
@@ -226,9 +282,14 @@ fn collect_jsdoc(program: &Program<'_>, origin: Origin, out: &mut Vec<SvelteImpo
                 continue;
             };
             let (start, _) = origin.place(part);
+            let wrapped = Origin {
+                base: start,
+                prefix: prefix.len() as u32,
+                which: origin.which,
+            };
             collect_wrapped(
                 &blank_line_markers(body),
-                start,
+                wrapped,
                 prefix,
                 suffix,
                 true,
@@ -257,9 +318,9 @@ fn blank_line_markers(body: &str) -> String {
     out
 }
 
-/// AST visitor that records every `.svelte` module specifier: static
-/// and dynamic imports, re-exports, import types and `import =
-/// require()`.
+/// AST visitor that records every module specifier its origin's
+/// [`Specifiers`] keeps: static and dynamic imports, re-exports, import
+/// types and `import = require()`.
 struct ImportCollector<'o> {
     origin: Origin,
     out: &'o mut Vec<SvelteImportRef>,
@@ -274,7 +335,7 @@ impl ImportCollector<'_> {
         let Some(spec) = lit.value.as_str() else {
             return;
         };
-        if !is_svelte_specifier(spec) {
+        if !self.origin.which.keeps(spec) {
             return;
         }
         let (start, end) = self.origin.place(lit.span);
@@ -318,7 +379,11 @@ impl<'a> Visit<'a> for ImportCollector<'_> {
         // No specifier list at all, not an empty one.
         if it.specifiers.is_none()
             && let Some(last) = self.out.last_mut()
-            && it.source.value.as_str().is_some_and(is_svelte_specifier)
+            && it
+                .source
+                .value
+                .as_str()
+                .is_some_and(|spec| self.origin.which.keeps(spec))
         {
             last.side_effect = true;
         }

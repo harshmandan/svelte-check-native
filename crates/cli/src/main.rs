@@ -2101,11 +2101,28 @@ fn check_project(
         .filter(|p| in_project_scope(p))
         .cloned()
         .collect();
-    let svelte_files_aux: Vec<PathBuf> = svelte_files_all
+    let mut svelte_files_aux: Vec<PathBuf> = svelte_files_all
         .iter()
         .filter(|p| !in_project_scope(p))
         .cloned()
         .collect();
+    // TSGO-ENHANCEMENT: components the program imports from outside the
+    // workspace (a monorepo's other packages, `node_modules`) get
+    // overlays too, prepared like the out-of-scope ones above: kept out
+    // of the overlay's `files`, so checked (and reported) only as files
+    // the program reaches. Their directories and package specifiers
+    // reach the overlay tsconfig through the session below.
+    let external_components = if disable_enhance {
+        svn_enhance::ExternalComponents::default()
+    } else {
+        let entries: Vec<PathBuf> = svelte_files
+            .iter()
+            .chain(script_files.iter())
+            .cloned()
+            .collect();
+        svn_enhance::external_components(workspace, tsconfig, &entries, &svelte_files_all, allow_js)
+    };
+    svelte_files_aux.extend(external_components.components.iter().cloned());
     // Kit files (route modules, hooks, params). We don't type-check
     // them ourselves — tsgo processes them via regular `.ts` include —
     // so only in-scope kit files feed the inject pass below. The FULL
@@ -2271,7 +2288,13 @@ fn check_project(
         // `imports` (SvelteKit 3's `#lib/...`) reaches its generated types
         // through overlay `paths`, the way `$lib` already does.
         if !disable_enhance {
-            session.set_path_aliases(svn_enhance::package_import_aliases(tsconfig));
+            let mut aliases = svn_enhance::package_import_aliases(tsconfig);
+            // TSGO-ENHANCEMENT: a package specifier that resolves to a
+            // component outside the workspace (`exports` →
+            // `./src/X.svelte`) reaches its overlay the same way.
+            aliases.extend(external_components.aliases.iter().cloned());
+            session.set_path_aliases(aliases);
+            session.set_external_roots(external_components.roots.clone());
         }
         let session_ref = &session;
         // Per-file parse → analyze → emit is pure compute with no shared

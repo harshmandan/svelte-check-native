@@ -44,6 +44,10 @@
 //! - `package_imports`: `.svelte` files imported through package.json
 //!   `imports` (SvelteKit 3's `#lib`), which `--tsgo` sends to svelte's
 //!   `*.svelte` wildcard instead of the component's types.
+//! - `external_components`: components the program reaches outside the
+//!   workspace (a monorepo's other packages, `node_modules`), which
+//!   `--tsgo` leaves untyped and the default engine types from their
+//!   props. They get overlays of their own.
 //! - `parse_rejection`: components svelte2tsx can't convert. `--tsgo`
 //!   drops them without a word (its Svelte pass only visits components
 //!   svelte2tsx converted); the default engine reports the compiler's
@@ -58,12 +62,14 @@
 //! callsites. Nothing in the core crates depends on this one's types.
 
 #![cfg_attr(test, allow(clippy::expect_used, clippy::unwrap_used))]
+mod external_components;
 mod missing_svelte_imports;
 mod package_imports;
 mod parse_rejection;
 mod rejected_imports;
 mod svelte_refs;
 
+pub use external_components::{ExternalComponents, external_components};
 pub use missing_svelte_imports::{
     EnhancementDiagnostic, MISSING_MODULE_STUB, MissingImports, StubTarget, SvelteImportResolver,
     components_imported_by, missing_svelte_import_diagnostics,

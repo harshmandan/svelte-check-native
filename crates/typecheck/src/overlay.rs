@@ -45,6 +45,11 @@ use crate::cache::CacheLayout;
 /// absolute target — given the same overlay-mirror treatment as the
 /// user's own (see [`CheckSession::set_path_aliases`]). `stub_root_dirs`
 /// are extra `rootDirs` entries, listed after every other root.
+/// `external_roots` are directories outside the workspace holding
+/// components that get overlays of their own (see
+/// [`CheckSession::set_external_roots`]).
+///
+/// [`CheckSession::set_external_roots`]: crate::CheckSession::set_external_roots
 ///
 /// [`CheckSession::set_path_aliases`]: crate::CheckSession::set_path_aliases
 #[allow(clippy::too_many_arguments)]
@@ -57,6 +62,7 @@ pub fn build(
     kit_types_mirror: Option<&Path>,
     path_aliases: &[(String, PathBuf)],
     stub_root_dirs: &[PathBuf],
+    external_roots: &[PathBuf],
 ) -> Value {
     // `extends` is resolved relative to the overlay tsconfig dir.
     let extends_rel = relative_from(layout.root.as_path(), user_tsconfig);
@@ -160,6 +166,16 @@ pub fn build(
     for dir in stub_root_dirs {
         push_root(dir, &mut root_dirs, &mut seen);
     }
+    // TSGO-ENHANCEMENT: each directory outside the workspace that holds
+    // components with overlays joins as a pair, the directory then its
+    // mirror, as the workspace joins with `svelte/`. A relative import
+    // of one of its components, from anywhere, then reaches the
+    // generated types, and a generated file's own relative imports
+    // (`./utils`) reach back to the real directory.
+    for dir in external_roots {
+        push_root(dir, &mut root_dirs, &mut seen);
+        push_root(&layout.mirror_path(dir), &mut root_dirs, &mut seen);
+    }
 
     // Path aliases. Each value keeps its place and is followed by its
     // cache-mirror candidate, the order svelte-check writes them in: a
@@ -246,7 +262,7 @@ pub fn build(
         let mut merged: Vec<String> = Vec::with_capacity(values.len() * 2);
         let mut seen: HashSet<String> = HashSet::with_capacity(values.len() * 2);
         for v in values {
-            let mirrored = mirror_into_overlay(layout, &v);
+            let mirrored = mirror_into_overlay(layout, &v, external_roots);
             if seen.insert(v.clone()) {
                 merged.push(v);
             }
@@ -661,7 +677,11 @@ pub fn build(
 /// moved under `node_modules/.cache/`, so taking `layout.root.parent()`
 /// would point at `node_modules/.cache/` and strip-prefix would fail
 /// for every path-target the user actually declared.
-fn mirror_into_overlay(layout: &CacheLayout, path_str: &str) -> Option<String> {
+fn mirror_into_overlay(
+    layout: &CacheLayout,
+    path_str: &str,
+    external_roots: &[PathBuf],
+) -> Option<String> {
     let p = Path::new(path_str);
     let abs = if p.is_absolute() {
         p.to_path_buf()
@@ -669,9 +689,20 @@ fn mirror_into_overlay(layout: &CacheLayout, path_str: &str) -> Option<String> {
         layout.workspace.join(p)
     };
     let normalized = normalize(&abs);
-    let rel = normalized.strip_prefix(&layout.workspace).ok()?;
-    let mirrored = layout.svelte_dir.join(rel);
-    Some(mirrored.to_string_lossy().into_owned())
+    // TSGO-ENHANCEMENT: a target in a directory whose components have
+    // overlays of their own (see `external_roots` on `build`) has a
+    // mirror too.
+    if !normalized.starts_with(&layout.workspace)
+        && !external_roots.iter().any(|r| normalized.starts_with(r))
+    {
+        return None;
+    }
+    Some(
+        layout
+            .mirror_path(&normalized)
+            .to_string_lossy()
+            .into_owned(),
+    )
 }
 
 /// Project a workspace-anchored include pattern into the overlay's
@@ -899,7 +930,7 @@ mod tests {
         let gen_files = vec![PathBuf::from(
             "/projects/app/.svelte-check/svelte/++Index.svelte.ts",
         )];
-        let overlay = build(&layout, &user_ts, &gen_files, &[], &[], None, &[], &[]);
+        let overlay = build(&layout, &user_ts, &gen_files, &[], &[], None, &[], &[], &[]);
 
         let opts = &overlay["compilerOptions"];
         assert_eq!(opts["noEmit"], json!(true));
@@ -913,7 +944,7 @@ mod tests {
     fn build_overlay_extends_user_tsconfig_relatively() {
         let layout = CacheLayout::for_workspace("/projects/app");
         let user_ts = PathBuf::from("/projects/app/tsconfig.json");
-        let overlay = build(&layout, &user_ts, &[], &[], &[], None, &[], &[]);
+        let overlay = build(&layout, &user_ts, &[], &[], &[], None, &[], &[], &[]);
         // extends should point ../tsconfig.json (overlay is in
         // /projects/app/.svelte-check/, user ts in /projects/app/).
         assert_eq!(overlay["extends"], json!("../tsconfig.json"));
@@ -927,7 +958,7 @@ mod tests {
             PathBuf::from("/projects/app/.svelte-check/svelte/++A.svelte.ts"),
             PathBuf::from("/projects/app/.svelte-check/svelte/sub/++B.svelte.ts"),
         ];
-        let overlay = build(&layout, &user_ts, &gen_files, &[], &[], None, &[], &[]);
+        let overlay = build(&layout, &user_ts, &gen_files, &[], &[], None, &[], &[], &[]);
         let files = overlay["files"].as_array().unwrap();
         // 2 generated + 1 svelte-shims.d.ts = 3.
         assert_eq!(files.len(), 3);
@@ -943,7 +974,7 @@ mod tests {
         // svelte/* modules.
         let layout = CacheLayout::for_workspace("/projects/app");
         let user_ts = PathBuf::from("/projects/app/tsconfig.json");
-        let overlay = build(&layout, &user_ts, &[], &[], &[], None, &[], &[]);
+        let overlay = build(&layout, &user_ts, &[], &[], &[], None, &[], &[], &[]);
         let files = overlay["files"].as_array().unwrap();
         assert_eq!(files.len(), 1);
         assert!(files[0].as_str().unwrap().ends_with("svelte-shims.d.ts"));
@@ -1001,7 +1032,7 @@ mod tests {
         );
 
         let layout = CacheLayout::for_workspace(&ws);
-        let overlay = build(&layout, &user_ts, &[], &[], &[], None, &[], &[]);
+        let overlay = build(&layout, &user_ts, &[], &[], &[], None, &[], &[], &[]);
 
         let opts = &overlay["compilerOptions"];
         // rootDirs union includes svelte cache, workspace, AND the
@@ -1077,7 +1108,7 @@ mod tests {
         write_file(&user_ts, r#"{ "extends": "../configs/base.json" }"#);
 
         let layout = CacheLayout::for_workspace(&project_dir);
-        let overlay = build(&layout, &user_ts, &[], &[], &[], None, &[], &[]);
+        let overlay = build(&layout, &user_ts, &[], &[], &[], None, &[], &[], &[]);
 
         let opts = &overlay["compilerOptions"];
 
@@ -1160,7 +1191,7 @@ mod tests {
         write_file(&user_ts, r#"{ "extends": ["./a.json", "./b.json"] }"#);
 
         let layout = CacheLayout::for_workspace(&ws);
-        let overlay = build(&layout, &user_ts, &[], &[], &[], None, &[], &[]);
+        let overlay = build(&layout, &user_ts, &[], &[], &[], None, &[], &[], &[]);
 
         let paths = overlay["compilerOptions"]["paths"].as_object().unwrap();
         assert!(

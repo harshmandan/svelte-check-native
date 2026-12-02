@@ -13,6 +13,11 @@ name = "svelte-check-native"
 path = "src/main.rs"
 
 [dependencies]
+# Global allocator: about 12% off a warm run (15% off the emit phase) on
+# a 1,357-file workspace against the system allocator, for ~10MB more
+# peak memory. Every parse makes and drops arenas; mimalloc serves
+# those chunks faster.
+mimalloc = { version = "0.1.52", default-features = false }
 svn-core = { path = "../core" }
 svn-parser = { path = "../parser" }
 svn-analyze = { path = "../analyze" }

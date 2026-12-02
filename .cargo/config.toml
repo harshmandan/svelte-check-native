@@ -1,0 +1,6 @@
+[env]
+# mimalloc prints its build date in verbose output (`__DATE__` /
+# `__TIME__`). Zig's C compiler, which cargo-zigbuild uses for the
+# Windows cross-build, makes that an error (`-Werror=date-time`); keep
+# it a warning so libmimalloc-sys compiles.
+CFLAGS_x86_64_pc_windows_gnu = "-Wno-error=date-time"

@@ -22,6 +22,7 @@ fetch from git history if you need them.
 |---|---|---|
 | `get_set_oneway_attribute/` | `bind:NAME={get, set}` on a DOM element, one-way names included, as svelte2tsx's `"bind:NAME": __sveltets_2_get_set_binding(get, set)` attribute, checked by the element's attribute type | get/set DOM bindings as attributes |
 | `svelte_self_any/` | `<svelte:self>` as svelte2tsx's untyped `createComponentAny({ props })`, aliased `__svn_create_component_any` | svelte:self parity with svelte2tsx |
+| `external_components/` | A component from another workspace package (pnpm symlink, `exports`, relative path, `.ts` barrel) reaching its generated types through a `rootDirs` pair (package dir, its mirror) and exact `paths` entries | TSGO-ENHANCEMENT external components |
 | `missing_svelte_stub/` | Stub declaration for a missing `.svelte` import: a comment-only script, so tsgo reports TS2306 and leaves the import unresolved (no wildcard), reached via `rootDirs` (relative) or exact `paths` (aliased / bare) | TSGO-ENHANCEMENT missing-import stubs |
 | `kit_hooks_params/` | Hooks / param-matcher annotation shape — `Parameters<T>[0]` in, `ReturnType<T>` out, from `@sveltejs/kit/hooks` on SvelteKit 3 | hooks + params kit_inject branch |
 | `gap_e_snippet_typing/` | Charter exception — ours more correct than upstream on snippet-receiver typing. WORKING AS EXPECTED. | n/a (charter) |

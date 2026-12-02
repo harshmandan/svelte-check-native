@@ -1,0 +1,32 @@
+{
+	"compilerOptions": {
+		"strict": true,
+		"noEmit": true,
+		"skipLibCheck": true,
+		"module": "esnext",
+		"target": "esnext",
+		"moduleResolution": "bundler",
+		"lib": [
+			"ES2022",
+			"DOM"
+		],
+		"allowArbitraryExtensions": true,
+		"allowImportingTsExtensions": true,
+		"rootDirs": [
+			"..",
+			"./svelte",
+			"../../ui",
+			"./ext/ui"
+		],
+		"paths": {
+			"@x/ui/link-list": [
+				"../../ui/src/LinkList.svelte",
+				"./ext/ui/src/LinkList.svelte"
+			]
+		}
+	},
+	"include": [
+		"../src",
+		"../ambient.d.ts"
+	]
+}

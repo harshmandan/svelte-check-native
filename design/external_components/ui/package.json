@@ -1,0 +1,9 @@
+{
+	"name": "@x/ui",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./link-list": "./src/LinkList.svelte"
+	}
+}

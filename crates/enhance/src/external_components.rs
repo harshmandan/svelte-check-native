@@ -73,6 +73,7 @@ pub fn external_components(
     let mut visited: HashSet<PathBuf> = entries.iter().cloned().collect();
     let mut components: HashSet<PathBuf> = HashSet::new();
     let mut aliases: HashMap<String, Option<PathBuf>> = HashMap::new();
+    let mut is_ts: HashMap<PathBuf, bool> = HashMap::new();
     let mut frontier: Vec<PathBuf> = entries.to_vec();
     while !frontier.is_empty() {
         let found: Vec<Vec<Reached>> = frontier
@@ -91,6 +92,12 @@ pub fn external_components(
                         if visited.insert(path.clone()) {
                             frontier.push(path);
                         }
+                        continue;
+                    }
+                    let typescript = *is_ts
+                        .entry(path.clone())
+                        .or_insert_with(|| is_typescript_component(&path));
+                    if !typescript {
                         continue;
                     }
                     if let Some(specifier) = specifier {
@@ -220,6 +227,16 @@ fn is_loaded_source(path: &Path, allow_js: bool) -> bool {
 fn in_node_modules(path: &Path) -> bool {
     path.components()
         .any(|c| c.as_os_str() == svn_core::NODE_MODULES_DIR)
+}
+
+/// Only TypeScript components are taken. The default engine types a
+/// JavaScript one only when the compiler loads it as JavaScript: under
+/// `allowJs`, and never through `node_modules` (where it reports TS7016
+/// instead), and an overlay under the cache, itself in `node_modules`,
+/// would never be loaded that way. Left out, a JavaScript component gets
+/// what `--tsgo` gives it.
+fn is_typescript_component(path: &Path) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|source| svn_parser::is_ts_svelte(&source))
 }
 
 /// The default engine's module host steps aside for a component with a

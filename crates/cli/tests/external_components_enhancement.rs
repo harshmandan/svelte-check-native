@@ -230,3 +230,30 @@ fn a_svelte_only_export_condition_is_not_followed() {
     let (diagnostics, _) = check(dir.path(), &[]);
     assert_eq!(diagnostics, vec![at(1, 22, "2307"), at(4, 30, "7006")]);
 }
+
+#[test]
+fn a_javascript_component_gets_the_tsgo_output() {
+    // The default engine types a JavaScript component only when the
+    // compiler loads it as JavaScript, and reports TS7016 when it comes
+    // through `node_modules`. Left out, it gets what `--tsgo` gives it.
+    let dir = monorepo(&[
+        (
+            "packages/ui/package.json",
+            r#"{ "name": "@repro/ui", "version": "0.0.0", "type": "module",
+                 "exports": { "./tag": "./src/Tag.svelte" } }"#,
+        ),
+        (
+            "packages/ui/src/Tag.svelte",
+            "<script>\n\t/** @type {{ name: string; onpick: (name: string) => void }} */\n\
+             \tlet { name, onpick } = $props();\n</script>\n\n\
+             <button onclick={() => onpick(name)}>{name}</button>\n",
+        ),
+        (
+            "apps/web/src/routes/Page.svelte",
+            "<script lang=\"ts\">\n\timport Tag from '@repro/ui/tag';\n</script>\n\n\
+             <Tag name=\"ok\" onpick={(name) => name.toUpperCase()} />\n",
+        ),
+    ]);
+    let (diagnostics, _) = check(dir.path(), &[]);
+    assert_eq!(diagnostics, vec![at(1, 17, "2307"), at(4, 24, "7006")]);
+}

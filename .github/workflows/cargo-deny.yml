@@ -51,7 +51,7 @@ jobs:
           - bans licenses sources
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: EmbarkStudios/cargo-deny-action@v2.1.1
+      - uses: EmbarkStudios/cargo-deny-action@v2.1.4
         with:
           command: check ${{ matrix.checks }}
           # The action pulls the latest cargo-deny release matching

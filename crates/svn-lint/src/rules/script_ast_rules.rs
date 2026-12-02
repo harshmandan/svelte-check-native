@@ -386,11 +386,12 @@ fn legacy_creation_candidate<'a>(expr: &'a Expression<'_>) -> Option<(&'a str, o
         return None;
     };
     let has_target = obj.properties.iter().any(|p| {
-        matches!(
-            p,
-            oxc_ast::ast::ObjectPropertyKind::ObjectProperty(op)
-                if matches!(&op.key, oxc_ast::ast::PropertyKey::StaticIdentifier(k) if k.name.as_str() == "target")
-        )
+        let key = match p {
+            oxc_ast::ast::ObjectPropertyKind::ObjectProperty(op) => &op.key,
+            oxc_ast::ast::ObjectPropertyKind::MethodProperty(m) => &m.key,
+            oxc_ast::ast::ObjectPropertyKind::SpreadProperty(_) => return false,
+        };
+        matches!(key, oxc_ast::ast::PropertyKey::StaticIdentifier(k) if k.name.as_str() == "target")
     });
     has_target.then(|| (callee.name.as_str(), ne.span))
 }

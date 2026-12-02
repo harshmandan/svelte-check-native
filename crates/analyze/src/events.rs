@@ -763,21 +763,51 @@ fn scan_expression_for_dispatched_names(
         // `{ key: dispatch('x'), [dispatch('k')]: v, ...spreadCall() }` —
         // descend into property values, computed keys, and spread args.
         Expression::ObjectExpression(o) => {
-            let mut go = |x| {
-                scan_expression_for_dispatched_names(x, dispatcher_locals, literal_vars, seen, out)
-            };
             for prop in &o.properties {
-                match prop {
-                    oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) => {
-                        if p.computed
-                            && let Some(key_expr) = p.key.as_expression()
-                        {
-                            go(key_expr);
-                        }
-                        go(&p.value);
-                    }
+                let (key, value) = match prop {
+                    oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) => (&p.key, Some(&p.value)),
+                    // `{ m() { dispatch('x') } }`: the method's body, as
+                    // for a function expression value.
+                    oxc_ast::ast::ObjectPropertyKind::MethodProperty(m) => (&m.key, None),
                     oxc_ast::ast::ObjectPropertyKind::SpreadProperty(s) => {
-                        go(&s.argument);
+                        scan_expression_for_dispatched_names(
+                            &s.argument,
+                            dispatcher_locals,
+                            literal_vars,
+                            seen,
+                            out,
+                        );
+                        continue;
+                    }
+                };
+                if let Some(key_expr) = key.as_expression() {
+                    scan_expression_for_dispatched_names(
+                        key_expr,
+                        dispatcher_locals,
+                        literal_vars,
+                        seen,
+                        out,
+                    );
+                }
+                if let Some(value) = value {
+                    scan_expression_for_dispatched_names(
+                        value,
+                        dispatcher_locals,
+                        literal_vars,
+                        seen,
+                        out,
+                    );
+                } else if let oxc_ast::ast::ObjectPropertyKind::MethodProperty(m) = prop
+                    && let Some(body) = &m.value.body
+                {
+                    for s in &body.statements {
+                        scan_statement_for_dispatched_names(
+                            s,
+                            dispatcher_locals,
+                            literal_vars,
+                            seen,
+                            out,
+                        );
                     }
                 }
             }
@@ -1136,7 +1166,7 @@ fn expression_collect_inline_typed_members(
         // string-literal as if it were `'foo': T`; that gave us a
         // phantom name in the duplicate-collapse pass that upstream
         // doesn't see.
-        let key_name = if prop.computed {
+        let key_name = if prop.key.is_computed() {
             match &prop.key {
                 oxc_ast::ast::PropertyKey::Identifier(id) => {
                     literal_vars.get(id.name.as_str()).cloned()
@@ -1146,7 +1176,9 @@ fn expression_collect_inline_typed_members(
         } else {
             match &prop.key {
                 oxc_ast::ast::PropertyKey::StaticIdentifier(id) => Some(id.name.to_string()),
-                oxc_ast::ast::PropertyKey::StringLiteral(s) => s.value.as_str().map(str::to_string),
+                oxc_ast::ast::PropertyKey::StaticStringLiteral(s) => {
+                    s.value.as_str().map(str::to_string)
+                }
                 _ => None,
             }
         };

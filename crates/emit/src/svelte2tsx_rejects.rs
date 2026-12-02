@@ -307,9 +307,9 @@ impl InstanceProbe<'_, '_> {
         let TSSignature::TSPropertySignature(prop) = member else {
             return true;
         };
-        match (&prop.key, prop.computed) {
-            (PropertyKey::StaticIdentifier(_) | PropertyKey::StringLiteral(_), false) => true,
-            (PropertyKey::Identifier(id), true) => self.top_level_string_const(&id.name),
+        match &prop.key {
+            PropertyKey::StaticIdentifier(_) | PropertyKey::StaticStringLiteral(_) => true,
+            PropertyKey::Identifier(id) => self.top_level_string_const(&id.name),
             _ => false,
         }
     }

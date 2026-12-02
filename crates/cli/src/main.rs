@@ -1679,12 +1679,21 @@ fn tsconfig_syntax_error(text: &str) -> Option<(usize, String)> {
             }
             Expression::ObjectExpression(o) => o.properties.iter().find_map(|p| match p {
                 ObjectPropertyKind::ObjectProperty(prop) => {
-                    let key_ok = matches!(&prop.key, PropertyKey::StringLiteral(k)
+                    let key_ok = matches!(&prop.key, PropertyKey::StaticStringLiteral(k)
                         if text[at(k.span)..].starts_with('"'));
-                    if !key_ok || prop.shorthand || prop.computed {
+                    if !key_ok || prop.shorthand {
                         return Some((at(prop.key.span()), DOUBLE));
                     }
                     check(&prop.value, text)
+                }
+                // A method's value is a function: not a JSON value.
+                ObjectPropertyKind::MethodProperty(method) => {
+                    let key_ok = matches!(&method.key, PropertyKey::StaticStringLiteral(k)
+                        if text[at(k.span)..].starts_with('"'));
+                    if !key_ok {
+                        return Some((at(method.key.span()), DOUBLE));
+                    }
+                    Some((at(method.value.span), VALUE))
                 }
                 ObjectPropertyKind::SpreadProperty(sp) => Some((at(sp.span), VALUE)),
             }),

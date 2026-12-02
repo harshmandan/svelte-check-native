@@ -253,7 +253,7 @@ fn walk(
             //     (rest's Omit can't exclude it cleanly)
             let mut sibling_keys: Vec<ObjectRestSibling> = Vec::new();
             for prop in &op.properties {
-                if prop.computed {
+                if prop.key.is_computed() {
                     match &prop.key {
                         oxc_ast::ast::PropertyKey::StringLiteral(s) => {
                             if let Some(key) = s.value.as_str() {
@@ -272,7 +272,7 @@ fn walk(
                             sibling_keys
                                 .push(ObjectRestSibling::Static(SmolStr::from(id.name.as_str())));
                         }
-                        oxc_ast::ast::PropertyKey::StringLiteral(s) => {
+                        oxc_ast::ast::PropertyKey::StaticStringLiteral(s) => {
                             if let Some(key) = s.value.as_str() {
                                 sibling_keys.push(ObjectRestSibling::Static(SmolStr::from(key)));
                             }
@@ -291,7 +291,7 @@ fn walk(
                 //     static)
                 //   - other computed (`[a + 1]`) → no segment;
                 //     leaf inherits parent path
-                let pushed_seg = if prop.computed {
+                let pushed_seg = if prop.key.is_computed() {
                     match &prop.key {
                         oxc_ast::ast::PropertyKey::Identifier(id) => {
                             Some(DestructureSeg::KeyTypeof(SmolStr::from(id.name.as_str())))
@@ -307,7 +307,7 @@ fn walk(
                         oxc_ast::ast::PropertyKey::StaticIdentifier(id) => {
                             Some(DestructureSeg::Key(SmolStr::from(id.name.as_str())))
                         }
-                        oxc_ast::ast::PropertyKey::StringLiteral(s) => s
+                        oxc_ast::ast::PropertyKey::StaticStringLiteral(s) => s
                             .value
                             .as_str()
                             .map(|key| DestructureSeg::Key(SmolStr::from(key))),

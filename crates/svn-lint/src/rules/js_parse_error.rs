@@ -1014,6 +1014,10 @@ fn arrow_parameters_error(text: &str, arrow: u32, ts: bool) -> Option<Option<Can
                             ObjectPropertyKind::ObjectProperty(property) => {
                                 self.target(&property.value);
                             }
+                            // A method's value is a function expression.
+                            ObjectPropertyKind::MethodProperty(method) => {
+                                self.error(method.value.span.start, "Assigning to rvalue");
+                            }
                         }
                     }
                 }

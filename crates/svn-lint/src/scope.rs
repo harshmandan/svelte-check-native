@@ -2641,8 +2641,12 @@ fn class_key_name(key: &PropertyKey<'_>) -> Option<String> {
     match key {
         PropertyKey::StaticIdentifier(id) => Some(id.name.to_string()),
         PropertyKey::PrivateIdentifier(id) => Some(format!("#{}", id.name)),
-        PropertyKey::StringLiteral(l) => l.value.as_str().map(str::to_string),
-        PropertyKey::NumericLiteral(n) => Some(js_number_string(n.value)),
+        PropertyKey::StringLiteral(l) | PropertyKey::StaticStringLiteral(l) => {
+            l.value.as_str().map(str::to_string)
+        }
+        PropertyKey::NumericLiteral(n) | PropertyKey::StaticNumericLiteral(n) => {
+            Some(js_number_string(n.value))
+        }
         _ => None,
     }
 }
@@ -2867,7 +2871,7 @@ impl<'b> ScriptWalker<'b> {
             if let Some(k) = expression_from_property_key(key) {
                 self.visit_expr(k);
             }
-        } else if let PropertyKey::StringLiteral(lit) = key {
+        } else if let PropertyKey::StaticStringLiteral(lit) = key {
             self.string_literal_hook(lit);
         }
     }
@@ -3699,7 +3703,9 @@ impl<'b> ScriptWalker<'b> {
         let mut constructor: Option<&oxc_ast::ast::Function<'_>> = None;
         for member in &body.body {
             match member {
-                ClassElement::PropertyDefinition(p) if !p.declare && !p.computed && !p.r#static => {
+                ClassElement::PropertyDefinition(p)
+                    if !p.declare && !p.key.is_computed() && !p.r#static =>
+                {
                     handle(
                         &mut state_fields,
                         &fields,
@@ -3735,7 +3741,7 @@ impl<'b> ScriptWalker<'b> {
                         constructor = Some(&md.value);
                         continue;
                     }
-                    if md.computed {
+                    if md.key.is_computed() {
                         continue;
                     }
                     let kind = match md.kind {
@@ -3825,7 +3831,7 @@ impl<'b> ScriptWalker<'b> {
             let pushed = self.push_leading_ignores(m.span());
             match m {
                 ClassElement::MethodDefinition(md) => {
-                    self.visit_key(&md.key, md.computed);
+                    self.visit_key(&md.key, md.key.is_computed());
                     let constructor = md.kind == oxc_ast::ast::MethodDefinitionKind::Constructor;
                     self.with_function(|w| {
                         if let Some(body) = &md.value.body {
@@ -3863,11 +3869,11 @@ impl<'b> ScriptWalker<'b> {
                             range,
                         );
                     }
-                    self.visit_key(&p.key, p.computed);
+                    self.visit_key(&p.key, p.key.is_computed());
                     if let Some(v) = &p.value {
                         // A rune call may initialise an instance field
                         // with a plain key.
-                        let call = (!p.r#static && !p.computed)
+                        let call = (!p.r#static && !p.key.is_computed())
                             .then(|| direct_call_span(v))
                             .flatten();
                         let prev = std::mem::replace(&mut self.field_init_call, call);
@@ -3876,7 +3882,7 @@ impl<'b> ScriptWalker<'b> {
                     }
                 }
                 ClassElement::AccessorProperty(p) => {
-                    self.visit_key(&p.key, p.computed);
+                    self.visit_key(&p.key, p.key.is_computed());
                     if let Some(v) = &p.value {
                         self.visit_expr(v);
                     }
@@ -4370,35 +4376,7 @@ impl<'b> ScriptWalker<'b> {
                     }
                 });
             }
-            Expression::FunctionExpression(f) => {
-                self.with_function(|w| {
-                    // A named function expression declares its own
-                    // name inside its scope (upstream scope.js
-                    // `FunctionExpression`: `scope.declare(node.id,
-                    // 'normal', 'function')`) — body references to
-                    // the name resolve to the function, not an outer
-                    // binding of the same name.
-                    if let Some(id) = &f.id {
-                        w.declare_with_ignores(
-                            w.cur_scope(),
-                            SmolStr::from(id.name.as_str()),
-                            w.abs(id.span.start, id.span.end),
-                            BindingKind::Normal,
-                            DeclarationKind::Function,
-                            InitialKind::FunctionDecl,
-                        );
-                    }
-                    for p in &f.params.items {
-                        w.declare_pattern(&p.pattern, DeclarationKind::Param);
-                    }
-                    if let Some(rest) = &f.params.rest {
-                        w.declare_pattern(&rest.rest.argument, DeclarationKind::RestParam);
-                    }
-                    if let Some(body) = &f.body {
-                        w.visit_function_body(body, f.generator, true);
-                    }
-                });
-            }
+            Expression::FunctionExpression(f) => self.visit_function_expression(f),
             Expression::CallExpression(c) => self.visit_call(c),
             Expression::NewExpression(n) => {
                 if let Some(h) = self.hooks {
@@ -4610,6 +4588,38 @@ impl<'b> ScriptWalker<'b> {
         }
     }
 
+    /// A function expression, or an object method's function: its own
+    /// scope, with its name (if any) and its parameters declared there.
+    fn visit_function_expression(&mut self, f: &oxc_ast::ast::Function<'_>) {
+        self.with_function(|w| {
+            // A named function expression declares its own
+            // name inside its scope (upstream scope.js
+            // `FunctionExpression`: `scope.declare(node.id,
+            // 'normal', 'function')`) — body references to
+            // the name resolve to the function, not an outer
+            // binding of the same name.
+            if let Some(id) = &f.id {
+                w.declare_with_ignores(
+                    w.cur_scope(),
+                    SmolStr::from(id.name.as_str()),
+                    w.abs(id.span.start, id.span.end),
+                    BindingKind::Normal,
+                    DeclarationKind::Function,
+                    InitialKind::FunctionDecl,
+                );
+            }
+            for p in &f.params.items {
+                w.declare_pattern(&p.pattern, DeclarationKind::Param);
+            }
+            if let Some(rest) = &f.params.rest {
+                w.declare_pattern(&rest.rest.argument, DeclarationKind::RestParam);
+            }
+            if let Some(body) = &f.body {
+                w.visit_function_body(body, f.generator, true);
+            }
+        });
+    }
+
     fn visit_object(&mut self, o: &ObjectExpression<'_>) {
         for p in &o.properties {
             // Leading ignores anchor at the PROPERTY span (the key,
@@ -4619,7 +4629,7 @@ impl<'b> ScriptWalker<'b> {
             let pushed = self.push_leading_ignores(p.span());
             match p {
                 ObjectPropertyKind::ObjectProperty(op) => {
-                    self.visit_key(&op.key, op.computed);
+                    self.visit_key(&op.key, op.key.is_computed());
                     self.visit_expr(&op.value);
                 }
                 // `{ ...rest }` — walk the spread argument so
@@ -4629,6 +4639,12 @@ impl<'b> ScriptWalker<'b> {
                 // properties and under-counting references.
                 ObjectPropertyKind::SpreadProperty(s) => {
                     self.visit_expr(&s.argument);
+                }
+                // `{ m() { … } }`: the method's function, as for a
+                // function expression value.
+                ObjectPropertyKind::MethodProperty(m) => {
+                    self.visit_key(&m.key, m.key.is_computed());
+                    self.visit_function_expression(&m.value);
                 }
             }
             if pushed {
@@ -5035,7 +5051,7 @@ impl<'b> ScriptWalker<'b> {
             BindingPattern::ObjectPattern(op) => {
                 for prop in &op.properties {
                     let range = self.abs(prop.span.start, prop.span.end);
-                    if prop.computed {
+                    if prop.key.is_computed() {
                         self.push_gated_error(
                             gate(),
                             Code::props_invalid_pattern,
@@ -5402,7 +5418,7 @@ impl<'b> ScriptWalker<'b> {
                             }
                         }
                         ATP::AssignmentTargetPropertyProperty(pp) => {
-                            self.visit_key(&pp.name, pp.computed);
+                            self.visit_key(&pp.name, pp.name.is_computed());
                             self.visit_assignment_target_maybe_default(&pp.binding);
                         }
                     }
@@ -5517,7 +5533,7 @@ impl<'b> ScriptWalker<'b> {
                             }
                         }
                         ATP::AssignmentTargetPropertyProperty(pp) => {
-                            self.visit_key(&pp.name, pp.computed);
+                            self.visit_key(&pp.name, pp.name.is_computed());
                             maybe_default(self, &pp.binding);
                         }
                     }

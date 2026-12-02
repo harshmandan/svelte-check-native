@@ -429,8 +429,8 @@ pub fn analyse(config_path: &Path) -> SvelteConfigSummary {
 
     // Warning-filter extraction.
     if let Some(filter_expr) = extract_warning_filter(&parsed.program) {
-        if let Some(param) = filter_param_name(filter_expr).map(str::to_string) {
-            summary.warning_filter_plan = analyse_filter_body(filter_expr, &param, &source);
+        if let Some(param) = filter_param_name(&filter_expr).map(str::to_string) {
+            summary.warning_filter_plan = analyse_filter_body(&filter_expr, &param, &source);
         } else {
             summary.warning_filter_plan =
                 WarningFilterPlan::partial("could not determine filter parameter name");
@@ -548,8 +548,8 @@ pub fn analyse_vite_config(config_path: &Path) -> Option<SvelteConfigSummary> {
 
     // warningFilter — `compilerOptions.warningFilter`, identical path.
     if let Some(filter_expr) = warning_filter_in_object(plugin_obj) {
-        if let Some(param) = filter_param_name(filter_expr).map(str::to_string) {
-            summary.warning_filter_plan = analyse_filter_body(filter_expr, &param, &source);
+        if let Some(param) = filter_param_name(&filter_expr).map(str::to_string) {
+            summary.warning_filter_plan = analyse_filter_body(&filter_expr, &param, &source);
         } else {
             summary.warning_filter_plan =
                 WarningFilterPlan::partial("could not determine filter parameter name");
@@ -643,7 +643,7 @@ fn merge_svelte_config_under_plugin(
     if !sets_async {
         summary.experimental_async = under.experimental_async;
     }
-    if lookup_object_property(plugin_obj, "preprocess").is_none() {
+    if lookup_object_entry(plugin_obj, "preprocess").is_none() {
         summary.ts_scripts_transpiled = under.ts_scripts_transpiled;
         summary.preprocess_configured = under.preprocess_configured;
     }
@@ -910,24 +910,24 @@ fn option_value_of_object(obj: &ObjectExpression<'_>) -> svn_lint::OptionValue {
     use svn_lint::OptionValue;
     let mut entries = Vec::new();
     for prop in &obj.properties {
-        let ObjectPropertyKind::ObjectProperty(p) = prop else {
-            return OptionValue::Unknown;
+        let (key, value) = match prop {
+            ObjectPropertyKind::ObjectProperty(p) => (&p.key, option_value_of(&p.value)),
+            ObjectPropertyKind::MethodProperty(m) => (
+                &m.key,
+                match m.kind {
+                    oxc_ast::ast::ObjectMethodKind::Method => OptionValue::Function,
+                    _ => OptionValue::Unknown,
+                },
+            ),
+            ObjectPropertyKind::SpreadProperty(_) => return OptionValue::Unknown,
         };
-        if p.computed {
-            return OptionValue::Unknown;
-        }
-        let key = match &p.key {
+        let key = match key {
             PropertyKey::StaticIdentifier(id) => id.name.to_string(),
-            PropertyKey::StringLiteral(s) => match s.value.as_str() {
+            PropertyKey::StaticStringLiteral(s) => match s.value.as_str() {
                 Some(key) => key.to_string(),
                 None => return OptionValue::Unknown,
             },
             _ => return OptionValue::Unknown,
-        };
-        let value = match p.kind {
-            oxc_ast::ast::PropertyKind::Init if p.method => OptionValue::Function,
-            oxc_ast::ast::PropertyKind::Init => option_value_of(&p.value),
-            _ => OptionValue::Unknown,
         };
         entries.push((key, value));
     }
@@ -1003,12 +1003,9 @@ fn json_map_of_object(obj: &ObjectExpression<'_>) -> serde_json::Map<String, ser
         let ObjectPropertyKind::ObjectProperty(p) = prop else {
             continue;
         };
-        if p.computed || p.method || p.kind != oxc_ast::ast::PropertyKind::Init {
-            continue;
-        }
         let key = match &p.key {
             PropertyKey::StaticIdentifier(id) => id.name.to_string(),
-            PropertyKey::StringLiteral(s) => match s.value.as_str() {
+            PropertyKey::StaticStringLiteral(s) => match s.value.as_str() {
                 Some(k) => k.to_string(),
                 None => continue,
             },
@@ -1082,12 +1079,15 @@ fn json_value_of(expr: &Expression<'_>) -> Option<serde_json::Value> {
 /// Whether the config object's `preprocess` is set to anything but a
 /// falsy literal.
 fn sets_preprocess(obj: &ObjectExpression<'_>) -> bool {
-    match lookup_object_property(obj, "preprocess") {
+    match lookup_object_entry(obj, "preprocess") {
         None => false,
-        Some(Expression::NullLiteral(_)) => false,
-        Some(Expression::BooleanLiteral(b)) => b.value,
-        Some(Expression::Identifier(id)) => id.name != "undefined",
-        Some(_) => true,
+        Some(ConfigEntry::Method(_)) => true,
+        Some(ConfigEntry::Value(value)) => match value {
+            Expression::NullLiteral(_) => false,
+            Expression::BooleanLiteral(b) => b.value,
+            Expression::Identifier(id) => id.name != "undefined",
+            _ => true,
+        },
     }
 }
 
@@ -1121,9 +1121,14 @@ fn preprocessor_transpiles_ts(
             el.as_expression()
                 .is_some_and(|e| preprocessor_transpiles_ts(e, program, depth + 1))
         }),
+        // `{ script: … }` or `{ script({ content }) { … } }`.
         Expression::ObjectExpression(o) => o.properties.iter().any(|p| {
-            matches!(p, ObjectPropertyKind::ObjectProperty(p)
-                if matches!(&p.key, PropertyKey::StaticIdentifier(id) if id.name == "script"))
+            let key = match p {
+                ObjectPropertyKind::ObjectProperty(p) => &p.key,
+                ObjectPropertyKind::MethodProperty(m) => &m.key,
+                ObjectPropertyKind::SpreadProperty(_) => return false,
+            };
+            matches!(key, PropertyKey::StaticIdentifier(id) if id.name == "script")
         }),
         Expression::Identifier(id) => top_level_const_init(program, id.name.as_str())
             .is_some_and(|init| preprocessor_transpiles_ts(init, program, depth + 1)),
@@ -1321,7 +1326,8 @@ fn read_path_value(value: Option<&Expression<'_>>) -> Option<Option<String>> {
 fn has_unknown_keys(obj: &ObjectExpression<'_>) -> bool {
     obj.properties.iter().any(|prop| match prop {
         ObjectPropertyKind::SpreadProperty(_) => true,
-        ObjectPropertyKind::ObjectProperty(p) => p.computed,
+        ObjectPropertyKind::ObjectProperty(p) => p.key.is_computed(),
+        ObjectPropertyKind::MethodProperty(m) => m.key.is_computed(),
     })
 }
 
@@ -1431,12 +1437,31 @@ fn lookup_object_property<'a>(
     obj: &'a ObjectExpression<'a>,
     key: &str,
 ) -> Option<&'a Expression<'a>> {
-    obj.properties
-        .iter()
-        .rev()
-        .filter_map(ObjectPropertyKind::as_property)
-        .find(|p| p.key.is_specific_static_name(key))
-        .map(|p| &p.value)
+    match lookup_object_entry(obj, key)? {
+        ConfigEntry::Value(value) => Some(value),
+        ConfigEntry::Method(_) => None,
+    }
+}
+
+/// What a config object gives a key: a value, or a method's function
+/// (`warningFilter(w) { … }`, a getter or a setter).
+enum ConfigEntry<'a> {
+    Value(&'a Expression<'a>),
+    Method(&'a oxc_ast::ast::Function<'a>),
+}
+
+/// The last entry for `key` in `obj`, method or not, as the object
+/// itself would hold it.
+fn lookup_object_entry<'a>(obj: &'a ObjectExpression<'a>, key: &str) -> Option<ConfigEntry<'a>> {
+    obj.properties.iter().rev().find_map(|prop| match prop {
+        ObjectPropertyKind::ObjectProperty(p) if p.key.is_specific_static_name(key) => {
+            Some(ConfigEntry::Value(&p.value))
+        }
+        ObjectPropertyKind::MethodProperty(m) if m.key.is_specific_static_name(key) => {
+            Some(ConfigEntry::Method(&m.value))
+        }
+        _ => None,
+    })
 }
 
 impl WarningFilterPlan {
@@ -1454,25 +1479,28 @@ impl WarningFilterPlan {
 /// Export-shape traversal (default export, `module.exports`,
 /// named-const indirection, `defineConfig` / `satisfies` wrappers) is
 /// shared via [`default_export_config_object`].
-fn extract_warning_filter<'a>(
-    program: &'a oxc_ast::ast::Program<'a>,
-) -> Option<&'a Expression<'a>> {
+fn extract_warning_filter<'a>(program: &'a oxc_ast::ast::Program<'a>) -> Option<ConfigEntry<'a>> {
     warning_filter_in_object(default_export_config_object(program)?)
 }
 
 /// Look up `compilerOptions.warningFilter` inside a top-level config
 /// object.
-fn warning_filter_in_object<'a>(obj: &'a ObjectExpression<'a>) -> Option<&'a Expression<'a>> {
-    lookup_object_property(compiler_options_in_object(obj)?, "warningFilter")
+fn warning_filter_in_object<'a>(obj: &'a ObjectExpression<'a>) -> Option<ConfigEntry<'a>> {
+    lookup_object_entry(compiler_options_in_object(obj)?, "warningFilter")
 }
 
-/// Recognise `(w) => …` / `function (w) { … }` and pull the first
-/// parameter's name.
-fn filter_param_name<'a>(expr: &'a Expression<'a>) -> Option<&'a str> {
-    match expr {
-        Expression::ArrowFunctionExpression(af) => first_param_name(&af.params.items),
-        Expression::FunctionExpression(fe) => first_param_name(&fe.params.items),
-        _ => None,
+/// Recognise `(w) => …` / `function (w) { … }` / `warningFilter(w) { … }`
+/// and pull the first parameter's name.
+fn filter_param_name<'a>(entry: &ConfigEntry<'a>) -> Option<&'a str> {
+    match entry {
+        ConfigEntry::Value(Expression::ArrowFunctionExpression(af)) => {
+            first_param_name(&af.params.items)
+        }
+        ConfigEntry::Value(Expression::FunctionExpression(fe)) => {
+            first_param_name(&fe.params.items)
+        }
+        ConfigEntry::Method(f) => first_param_name(&f.params.items),
+        ConfigEntry::Value(_) => None,
     }
 }
 
@@ -1487,20 +1515,23 @@ fn first_param_name<'a>(params: &'a [FormalParameter<'a>]) -> Option<&'a str> {
 /// Analyse the callback body. Arrow with expression body is the
 /// common case; block body is supported for `if/return` shapes.
 fn analyse_filter_body<'a>(
-    expr: &'a Expression<'a>,
+    entry: &ConfigEntry<'a>,
     param: &str,
     source: &str,
 ) -> WarningFilterPlan {
-    match expr {
-        Expression::ArrowFunctionExpression(af) => analyse_arrow(af, param, source),
-        Expression::FunctionExpression(fe) => {
-            if let Some(body) = &fe.body {
-                analyse_block(body, param, source)
-            } else {
-                WarningFilterPlan::partial("function expression with no body")
-            }
+    let function = match entry {
+        ConfigEntry::Value(Expression::ArrowFunctionExpression(af)) => {
+            return analyse_arrow(af, param, source);
         }
-        _ => WarningFilterPlan::partial("filter is not a function expression"),
+        ConfigEntry::Value(Expression::FunctionExpression(fe)) => &**fe,
+        ConfigEntry::Method(f) => *f,
+        ConfigEntry::Value(_) => {
+            return WarningFilterPlan::partial("filter is not a function expression");
+        }
+    };
+    match &function.body {
+        Some(body) => analyse_block(body, param, source),
+        None => WarningFilterPlan::partial("function expression with no body"),
     }
 }
 

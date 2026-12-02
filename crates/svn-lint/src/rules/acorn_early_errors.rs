@@ -39,8 +39,8 @@ use oxc_ast::ast::{
     FunctionType, IdentifierReference, IfStatement, ImportDeclaration, ImportDeclarationSpecifier,
     ImportOrExportKind, LabelIdentifier, LabeledStatement, MethodDefinitionKind, NumericLiteral,
     ObjectExpression, ObjectPropertyKind, PrivateFieldExpression, PrivateInExpression, Program,
-    PropertyKey, PropertyKind, RegExpLiteral, SimpleAssignmentTarget, Statement, StaticBlock,
-    StringLiteral, Super, SwitchStatement, TSAsExpression, TSClassImplements, TSEnumDeclaration,
+    PropertyKey, RegExpLiteral, SimpleAssignmentTarget, Statement, StaticBlock, StringLiteral,
+    Super, SwitchStatement, TSAsExpression, TSClassImplements, TSEnumDeclaration,
     TSExternalModuleDeclaration, TSGlobalDeclaration, TSImportEqualsDeclaration,
     TSInterfaceDeclaration, TSNamespaceDeclaration, TSNamespaceDeclarationBody,
     TSSatisfiesExpression, TSType, TSTypeAliasDeclaration, TSTypeAnnotation,
@@ -1322,14 +1322,23 @@ impl<'a> Visit<'a> for Checker<'_, 'a> {
     fn visit_object_expression(&mut self, it: &ObjectExpression<'a>) {
         let mut proto = false;
         for prop in &it.properties {
-            let ObjectPropertyKind::ObjectProperty(p) = prop else {
-                self.visit_object_property_kind(prop);
-                continue;
+            let p = match prop {
+                ObjectPropertyKind::ObjectProperty(p) => p,
+                // Object methods may use `super`.
+                ObjectPropertyKind::MethodProperty(m) => {
+                    self.visit_property_key(&m.key);
+                    self.method(&m.value, false);
+                    continue;
+                }
+                ObjectPropertyKind::SpreadProperty(_) => {
+                    self.visit_object_property_kind(prop);
+                    continue;
+                }
             };
-            if !p.computed && !p.shorthand && !p.method && p.kind == PropertyKind::Init {
+            if !p.shorthand {
                 let is_proto = match &p.key {
                     PropertyKey::StaticIdentifier(id) => id.name == "__proto__",
-                    PropertyKey::StringLiteral(s) => s.value == "__proto__",
+                    PropertyKey::StaticStringLiteral(s) => s.value == "__proto__",
                     _ => false,
                 };
                 if is_proto {
@@ -1340,13 +1349,6 @@ impl<'a> Visit<'a> for Checker<'_, 'a> {
                 }
             }
             self.visit_property_key(&p.key);
-            if p.method || p.kind != PropertyKind::Init {
-                // Object methods may use `super`.
-                if let Expression::FunctionExpression(f) = &p.value {
-                    self.method(f, false);
-                    continue;
-                }
-            }
             self.visit_expression(&p.value);
         }
     }

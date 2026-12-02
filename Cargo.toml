@@ -15,7 +15,7 @@ members = [
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.97"
+rust-version = "1.98"
 license = "MIT"
 repository = "https://github.com/harshmandan/svelte-check-native"
 authors = ["Harsh Mandan <harshsinghmandan@gmail.com>"]
@@ -102,18 +102,18 @@ semver = "1"
 # JS/TS parser. Architecture rule: embedded JS/TS is parsed once into
 # a real AST and walked structurally — never scanned character-by-
 # character. oxc is the only parser in the workspace for this reason.
-oxc_allocator = "0.158"
-oxc_ast = "0.158"
-oxc_ast_visit = "0.158"
-oxc_diagnostics = "0.158"
-oxc_parser = "0.158"
+oxc_allocator = "0.161"
+oxc_ast = "0.161"
+oxc_ast_visit = "0.161"
+oxc_diagnostics = "0.161"
+oxc_parser = "0.161"
 # JSDoc parsing (tags, `{type}` parts) for import types in checked JS.
-oxc_jsdoc = "0.158"
-oxc_span = "0.158"
+oxc_jsdoc = "0.161"
+oxc_span = "0.161"
 # Unicode identifier tables (is_identifier_start/part) — already in the
 # dependency tree via oxc_parser, exposed directly for the template
 # parser's identifier reads (full-Unicode like upstream read_identifier).
-oxc_syntax = "0.158"
+oxc_syntax = "0.161"
 
 # Testing
 insta = { version = "1", features = ["yaml", "filters"] }

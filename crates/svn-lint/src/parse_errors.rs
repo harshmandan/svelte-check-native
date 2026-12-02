@@ -1130,25 +1130,31 @@ fn custom_element(attr: &Attribute, source: &str) -> Option<ParseFinding> {
         let mut props_ok = None;
         let mut shadow_ok = None;
         for prop in &obj.properties {
-            let ObjectPropertyKind::ObjectProperty(p) = prop else {
+            // A method's value is a function: never a string or object.
+            let (key, value) = match prop {
+                ObjectPropertyKind::ObjectProperty(p) => (&p.key, Some(&p.value)),
+                ObjectPropertyKind::MethodProperty(m) => (&m.key, None),
+                ObjectPropertyKind::SpreadProperty(_) => return Shape::BadProperty,
+            };
+            let PropertyKey::StaticIdentifier(key) = key else {
                 return Shape::BadProperty;
             };
-            let PropertyKey::StaticIdentifier(key) = &p.key else {
-                return Shape::BadProperty;
-            };
-            if p.computed {
-                return Shape::BadProperty;
-            }
             match key.name.as_str() {
                 "tag" if tag.is_none() => {
-                    tag = Some(match &p.value {
-                        Expression::StringLiteral(s) => Some(s.value.display().to_string()),
+                    tag = Some(match value {
+                        Some(Expression::StringLiteral(s)) => Some(s.value.display().to_string()),
                         _ => None,
                     });
                 }
-                "props" if props_ok.is_none() => props_ok = Some(valid_props(&p.value)),
+                "props" if props_ok.is_none() => {
+                    props_ok = Some(value.is_some_and(valid_props));
+                }
                 "shadow" if shadow_ok.is_none() => {
-                    shadow_ok = Some(match &p.value {
+                    let Some(value) = value else {
+                        shadow_ok = Some(false);
+                        continue;
+                    };
+                    shadow_ok = Some(match value {
                         Expression::StringLiteral(s) => {
                             matches!(s.value.as_str(), Some("open" | "none"))
                         }
@@ -1210,8 +1216,8 @@ fn valid_props(value: &Expression<'_>) -> bool {
         let ObjectPropertyKind::ObjectProperty(p) = prop else {
             return false;
         };
-        let (PropertyKey::StaticIdentifier(_), false, Expression::ObjectExpression(inner)) =
-            (&p.key, p.computed, &p.value)
+        let (PropertyKey::StaticIdentifier(_), Expression::ObjectExpression(inner)) =
+            (&p.key, &p.value)
         else {
             return false;
         };
@@ -1222,9 +1228,6 @@ fn valid_props(value: &Expression<'_>) -> bool {
             let PropertyKey::StaticIdentifier(key) = &p.key else {
                 return false;
             };
-            if p.computed {
-                return false;
-            }
             match (key.name.as_str(), &p.value) {
                 ("type", Expression::StringLiteral(s)) => {
                     matches!(

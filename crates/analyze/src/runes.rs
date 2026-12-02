@@ -21,8 +21,8 @@ use std::collections::HashSet;
 
 use oxc_ast::ast::{
     ArrowFunctionExpression, AwaitExpression, BlockStatement, CallExpression, Expression, Function,
-    IdentifierReference, MethodDefinition, ObjectProperty, Program, PropertyKey, Statement,
-    VariableDeclaration,
+    IdentifierReference, MethodDefinition, ObjectMethodKind, ObjectMethodProperty, Program,
+    PropertyKey, Statement, VariableDeclaration,
 };
 use oxc_ast_visit::{Visit, walk};
 
@@ -142,11 +142,11 @@ impl<'a> Visit<'a> for RunesProbe<'_> {
         walk::walk_call_expression(self, it);
     }
 
-    fn visit_object_property(&mut self, it: &ObjectProperty<'a>) {
-        if it.method {
+    fn visit_object_method_property(&mut self, it: &ObjectMethodProperty<'a>) {
+        if it.kind == ObjectMethodKind::Method {
             self.check_key(&it.key);
         }
-        walk::walk_object_property(self, it);
+        walk::walk_object_method_property(self, it);
     }
 
     fn visit_method_definition(&mut self, it: &MethodDefinition<'a>) {

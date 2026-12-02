@@ -108,12 +108,20 @@ pub fn collect_function_body_stmts<'a, 'b>(
             for prop in &o.properties {
                 match prop {
                     oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) => {
-                        if p.computed
-                            && let Some(key_expr) = p.key.as_expression()
-                        {
+                        if let Some(key_expr) = p.key.as_expression() {
                             collect_function_body_stmts(key_expr, out);
                         }
                         collect_function_body_stmts(&p.value, out);
+                    }
+                    // `{ m() { … } }`: the method's body, as for a
+                    // function expression value.
+                    oxc_ast::ast::ObjectPropertyKind::MethodProperty(m) => {
+                        if let Some(key_expr) = m.key.as_expression() {
+                            collect_function_body_stmts(key_expr, out);
+                        }
+                        if let Some(body) = &m.value.body {
+                            out.extend(body.statements.iter());
+                        }
                     }
                     oxc_ast::ast::ObjectPropertyKind::SpreadProperty(s) => {
                         collect_function_body_stmts(&s.argument, out);

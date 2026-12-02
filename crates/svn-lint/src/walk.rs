@@ -712,13 +712,18 @@ fn object_expression_has_props_key(src: &str) -> bool {
     let oxc_ast::ast::Expression::ObjectExpression(obj) = inner else {
         return false;
     };
-    obj.properties.iter().any(|p| match p {
-        oxc_ast::ast::ObjectPropertyKind::ObjectProperty(prop) => match &prop.key {
+    obj.properties.iter().any(|p| {
+        let key = match p {
+            oxc_ast::ast::ObjectPropertyKind::ObjectProperty(prop) => &prop.key,
+            oxc_ast::ast::ObjectPropertyKind::MethodProperty(method) => &method.key,
+            oxc_ast::ast::ObjectPropertyKind::SpreadProperty(_) => return false,
+        };
+        match key {
             oxc_ast::ast::PropertyKey::StaticIdentifier(id) => id.name.as_str() == "props",
-            oxc_ast::ast::PropertyKey::StringLiteral(s) => s.value == "props",
+            oxc_ast::ast::PropertyKey::StringLiteral(s)
+            | oxc_ast::ast::PropertyKey::StaticStringLiteral(s) => s.value == "props",
             _ => false,
-        },
-        _ => false,
+        }
     })
 }
 

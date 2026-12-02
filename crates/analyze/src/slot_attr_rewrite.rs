@@ -277,6 +277,28 @@ pub fn rewrite_slot_attr_expr_value(
     ValueRewrite::Rewritten(out)
 }
 
+/// A function expression's (or an object method's) parameters shadow
+/// the outer template bindings inside its body.
+fn walk_function_value(
+    func: &oxc_ast::ast::Function<'_>,
+    lookup: &impl Fn(&str) -> Option<Option<ResolvedSlotExpr>>,
+    shadowed: &mut Vec<String>,
+    edits: &mut Vec<(usize, usize, String)>,
+    bail: &mut bool,
+) {
+    let before = shadowed.len();
+    for param in &func.params.items {
+        collect_pattern_idents(&param.pattern, shadowed);
+    }
+    if let Some(body) = &func.body {
+        collect_hoisted_for_function_body(&body.statements, shadowed);
+        for stmt in &body.statements {
+            walk_statement_for_value_rewrite(stmt, lookup, shadowed, edits, bail);
+        }
+    }
+    shadowed.truncate(before);
+}
+
 fn walk_value_expr(
     expr: &Expression<'_>,
     lookup: &impl Fn(&str) -> Option<Option<ResolvedSlotExpr>>,
@@ -373,10 +395,8 @@ fn walk_value_expr(
                 match prop {
                     ObjectPropertyKind::ObjectProperty(p) => {
                         // Computed keys (`{[k]: v}`) recurse through the key expression.
-                        if p.computed {
-                            if let Some(key_expr) = p.key.as_expression() {
-                                walk_value_expr(key_expr, lookup, shadowed, edits, bail, false);
-                            }
+                        if let Some(key_expr) = p.key.as_expression() {
+                            walk_value_expr(key_expr, lookup, shadowed, edits, bail, false);
                         }
                         // Shorthand `{ item }`: the value AST node sits at the same span
                         // as the key. Expand to `key: replacement` so a single span carries
@@ -416,6 +436,13 @@ fn walk_value_expr(
                             continue;
                         }
                         walk_value_expr(&p.value, lookup, shadowed, edits, bail, false);
+                    }
+                    // `{ m() { … } }`: walked as a function expression value.
+                    ObjectPropertyKind::MethodProperty(m) => {
+                        if let Some(key_expr) = m.key.as_expression() {
+                            walk_value_expr(key_expr, lookup, shadowed, edits, bail, false);
+                        }
+                        walk_function_value(&m.value, lookup, shadowed, edits, bail);
                     }
                     ObjectPropertyKind::SpreadProperty(sp) => {
                         walk_value_expr(&sp.argument, lookup, shadowed, edits, bail, false);
@@ -497,17 +524,7 @@ fn walk_value_expr(
             shadowed.truncate(before);
         }
         Expression::FunctionExpression(fe) => {
-            let before = shadowed.len();
-            for param in &fe.params.items {
-                collect_pattern_idents(&param.pattern, shadowed);
-            }
-            if let Some(body) = &fe.body {
-                collect_hoisted_for_function_body(&body.statements, shadowed);
-                for stmt in &body.statements {
-                    walk_statement_for_value_rewrite(stmt, lookup, shadowed, edits, bail);
-                }
-            }
-            shadowed.truncate(before);
+            walk_function_value(fe, lookup, shadowed, edits, bail);
         }
         Expression::ClassExpression(_) => {}
         // Type-only wrappers — recurse.

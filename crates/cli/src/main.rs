@@ -1077,7 +1077,10 @@ impl NativeLint<'_> {
             &template_errors,
             self.config_resolver,
             self.compat,
-            self.compile_option_warnings[idx].clone(),
+            self.compile_option_warnings
+                .get(idx)
+                .cloned()
+                .unwrap_or_default(),
             preprocessed.is_some(),
             bidi_last_index,
         );
@@ -1423,6 +1426,16 @@ type MissingImportsFound = (
 /// A component left out of the run, and whether our own parser
 /// rejected it (`false`: dropped because svelte2tsx refuses it).
 type DroppedFile = (PathBuf, bool);
+
+/// What the per-component pass returns besides the prepared overlay:
+/// its native diagnostics, its missing imports, whether it was dropped,
+/// and (TSGO-ENHANCEMENT) the module specifiers it imports.
+type ComponentPasses = (
+    Option<NativeFileDiagnostics>,
+    MissingImportsFound,
+    Option<DroppedFile>,
+    Vec<String>,
+);
 
 /// Merge per-file native diagnostics into the output vec in the
 /// two-phase emission order documented on [`NativeFileDiagnostics`].
@@ -2101,28 +2114,11 @@ fn check_project(
         .filter(|p| in_project_scope(p))
         .cloned()
         .collect();
-    let mut svelte_files_aux: Vec<PathBuf> = svelte_files_all
+    let svelte_files_aux: Vec<PathBuf> = svelte_files_all
         .iter()
         .filter(|p| !in_project_scope(p))
         .cloned()
         .collect();
-    // TSGO-ENHANCEMENT: components the program imports from outside the
-    // workspace (a monorepo's other packages, `node_modules`) get
-    // overlays too, prepared like the out-of-scope ones above: kept out
-    // of the overlay's `files`, so checked (and reported) only as files
-    // the program reaches. Their directories and package specifiers
-    // reach the overlay tsconfig through the session below.
-    let external_components = if disable_enhance {
-        svn_enhance::ExternalComponents::default()
-    } else {
-        let entries: Vec<PathBuf> = svelte_files
-            .iter()
-            .chain(script_files.iter())
-            .cloned()
-            .collect();
-        svn_enhance::external_components(workspace, tsconfig, &entries, &svelte_files_all, allow_js)
-    };
-    svelte_files_aux.extend(external_components.components.iter().cloned());
     // Kit files (route modules, hooks, params). We don't type-check
     // them ourselves — tsgo processes them via regular `.ts` include —
     // so only in-scope kit files feed the inject pass below. The FULL
@@ -2284,18 +2280,6 @@ fn check_project(
             Ok(session) => session,
             Err(err) => return Err(run_failed(&err)),
         };
-        // TSGO-ENHANCEMENT: a `.svelte` file imported through package.json
-        // `imports` (SvelteKit 3's `#lib/...`) reaches its generated types
-        // through overlay `paths`, the way `$lib` already does.
-        if !disable_enhance {
-            let mut aliases = svn_enhance::package_import_aliases(tsconfig);
-            // TSGO-ENHANCEMENT: a package specifier that resolves to a
-            // component outside the workspace (`exports` →
-            // `./src/X.svelte`) reaches its overlay the same way.
-            aliases.extend(external_components.aliases.iter().cloned());
-            session.set_path_aliases(aliases);
-            session.set_external_roots(external_components.roots.clone());
-        }
         let session_ref = &session;
         // Per-file parse → analyze → emit is pure compute with no shared
         // mutable state (each iteration owns its own oxc Allocator inside
@@ -2303,139 +2287,194 @@ fn check_project(
         // paths derived from this file's source path. rayon distributes
         // across the thread pool and the order-preserving `unzip` keeps
         // the resulting inputs matching `svelte_sources` index-for-index.
-        let (prepared_svelte, natives): (Vec<Option<_>>, Vec<_>) = svelte_sources
+        let emit_component = |idx: usize, file: &PathBuf, source: &std::sync::Arc<str>| {
+            let (doc, section_errors) = svn_parser::parse_sections(source);
+            let (fragment, template_errors) =
+                svn_parser::parse_all_template_runs(source, &doc.template.text_runs);
+            // A component the compiler's strict `parse()` rejects is
+            // dropped from the run by upstream: svelte2tsx throws, so
+            // there is no overlay, no diagnostic of any source, and
+            // the file is not an entry.
+            let parse_rejected = section_errors
+                .iter()
+                .chain(template_errors.iter())
+                .any(|e| e.compiler_rejects());
+            if parse_rejected
+                || svn_lint::script_tag_rejected(&doc)
+                || svn_lint::template_parse_rejected(&fragment, source)
+            {
+                return (
+                    None,
+                    (
+                        None,
+                        (Vec::new(), Vec::new(), Vec::new()),
+                        Some((file.clone(), true)),
+                        Vec::new(),
+                    ),
+                );
+            }
+            // Fused native pass: derive fatal/lint diagnostics from
+            // THIS parse instead of re-parsing the corpus after
+            // tsgo. EVERY discovered source is linted, including the
+            // out-of-tsconfig-scope aux tail: upstream's svelte
+            // diagnostics come straight from the compiler with no
+            // tsconfig include/exclude filtering (the same
+            // no-scoping rule its findFiles denominator follows),
+            // so a narrow include must not silence compiler
+            // warnings — observed as runes warnings vanishing on a
+            // monorepo whose chosen config included only e2e
+            // globs. Bridge mode already lints the full set;
+            // native now agrees.
+            // Every pass below reads the scripts from one parse each.
+            let script_alloc = oxc_allocator::Allocator::default();
+            let scripts = svn_parser::ScriptParses::new(&script_alloc, &doc);
+            let native = native_compat.map(|compat| {
+                native_diagnostics_for_parsed(
+                    file,
+                    source,
+                    &doc,
+                    &fragment,
+                    &scripts,
+                    &section_errors,
+                    &template_errors,
+                    config_resolver_ref,
+                    compat,
+                    compile_option_warnings
+                        .get(idx)
+                        .cloned()
+                        .unwrap_or_default(),
+                    false,
+                    0,
+                )
+            });
+            // TSGO-ENHANCEMENT: missing `.svelte` imports (TS2307) —
+            // in-scope files only; the aux tail is present solely for
+            // tsgo's import-following and isn't reported on.
+            let missing = if idx < svelte_sources_in_scope_end {
+                missing_svelte_import_diagnostics(
+                    file,
+                    source,
+                    Some((&doc, &fragment, &scripts)),
+                    svelte_import_resolver_ref,
+                )
+            } else {
+                (Vec::new(), Vec::new(), Vec::new())
+            };
+            let summary = svn_analyze::walk_template(&fragment, source);
+            // Overlay extension mirrors upstream svelte-check's
+            // `isTsSvelte(text)` per-file dispatch
+            // (`language-tools/packages/svelte-check/src/incremental.ts:213`):
+            // `<script lang="ts">` → `.svelte.svn.ts` with TS-strict
+            // inference; otherwise `.svelte.svn.js`, which flips tsgo
+            // into JS-loose inference (`$state([])` → `any[]`;
+            // `noImplicitAny:false` defaults) and lets tsgo natively
+            // parse user-authored JSDoc `@typedef` / `@type`
+            // annotations on Svelte-4 `export let` props.
+            let is_ts = svn_parser::is_ts_svelte(source);
+            // TSGO-ENHANCEMENT: what the component imports, read from
+            // this parse, for the walk to components outside the
+            // workspace below.
+            let specifiers = if disable_enhance {
+                Vec::new()
+            } else {
+                svn_enhance::component_specifiers(&doc, &fragment, source, is_ts, &scripts)
+            };
+            let emitted = svn_emit::emit_document_with_parses(
+                &doc, &fragment, &summary, file, is_ts, &scripts,
+            );
+            // A component svelte2tsx refuses to convert leaves the
+            // run upstream: no overlay, no diagnostics of any kind,
+            // not counted; importers resolve it through Svelte's
+            // `*.svelte` wildcard.
+            // Leaving it out of the session also lets the cache GC
+            // remove an overlay an earlier run wrote for it.
+            if emitted.rejected_by_svelte2tsx {
+                return (
+                    None,
+                    (
+                        None,
+                        (Vec::new(), Vec::new(), Vec::new()),
+                        Some((file.clone(), false)),
+                        Vec::new(),
+                    ),
+                );
+            }
+            let kind = if idx < svelte_sources_in_scope_end {
+                svn_typecheck::InputKind::Svelte
+            } else {
+                svn_typecheck::InputKind::SvelteAuxiliary
+            };
+            let input = svn_typecheck::CheckInput {
+                source_path: file.clone(),
+                source: source.clone(),
+                generated_ts: emitted.typescript,
+                kit_col_shifts: Vec::new(),
+                line_map: emitted.line_map,
+                token_map: emitted.token_map,
+                overlay_line_starts: emitted.overlay_line_starts,
+                source_line_starts: emitted.source_line_starts,
+                kind,
+                is_ts_overlay: is_ts,
+            };
+            (
+                Some(session_ref.prepare(input)),
+                (native, missing, None, specifiers),
+            )
+        };
+        let (mut prepared_svelte, mut natives): (Vec<Option<_>>, Vec<_>) = svelte_sources
             .par_iter()
             .enumerate()
-            .map(|(idx, (file, source))| {
-                let (doc, section_errors) = svn_parser::parse_sections(source);
-                let (fragment, template_errors) =
-                    svn_parser::parse_all_template_runs(source, &doc.template.text_runs);
-                // A component the compiler's strict `parse()` rejects is
-                // dropped from the run by upstream: svelte2tsx throws, so
-                // there is no overlay, no diagnostic of any source, and
-                // the file is not an entry.
-                let parse_rejected = section_errors
-                    .iter()
-                    .chain(template_errors.iter())
-                    .any(|e| e.compiler_rejects());
-                if parse_rejected
-                    || svn_lint::script_tag_rejected(&doc)
-                    || svn_lint::template_parse_rejected(&fragment, source)
-                {
-                    return (
-                        None,
-                        (
-                            None,
-                            (Vec::new(), Vec::new(), Vec::new()),
-                            Some((file.clone(), true)),
-                        ),
-                    );
-                }
-                // Fused native pass: derive fatal/lint diagnostics from
-                // THIS parse instead of re-parsing the corpus after
-                // tsgo. EVERY discovered source is linted, including the
-                // out-of-tsconfig-scope aux tail: upstream's svelte
-                // diagnostics come straight from the compiler with no
-                // tsconfig include/exclude filtering (the same
-                // no-scoping rule its findFiles denominator follows),
-                // so a narrow include must not silence compiler
-                // warnings — observed as runes warnings vanishing on a
-                // monorepo whose chosen config included only e2e
-                // globs. Bridge mode already lints the full set;
-                // native now agrees.
-                // Every pass below reads the scripts from one parse each.
-                let script_alloc = oxc_allocator::Allocator::default();
-                let scripts = svn_parser::ScriptParses::new(&script_alloc, &doc);
-                let native = native_compat.map(|compat| {
-                    native_diagnostics_for_parsed(
-                        file,
-                        source,
-                        &doc,
-                        &fragment,
-                        &scripts,
-                        &section_errors,
-                        &template_errors,
-                        config_resolver_ref,
-                        compat,
-                        compile_option_warnings[idx].clone(),
-                        false,
-                        0,
-                    )
-                });
-                // TSGO-ENHANCEMENT: missing `.svelte` imports (TS2307) —
-                // in-scope files only; the aux tail is present solely for
-                // tsgo's import-following and isn't reported on.
-                let missing = if idx < svelte_sources_in_scope_end {
-                    missing_svelte_import_diagnostics(
-                        file,
-                        source,
-                        Some((&doc, &fragment, &scripts)),
-                        svelte_import_resolver_ref,
-                    )
-                } else {
-                    (Vec::new(), Vec::new(), Vec::new())
-                };
-                let summary = svn_analyze::walk_template(&fragment, source);
-                // Overlay extension mirrors upstream svelte-check's
-                // `isTsSvelte(text)` per-file dispatch
-                // (`language-tools/packages/svelte-check/src/incremental.ts:213`):
-                // `<script lang="ts">` → `.svelte.svn.ts` with TS-strict
-                // inference; otherwise `.svelte.svn.js`, which flips tsgo
-                // into JS-loose inference (`$state([])` → `any[]`;
-                // `noImplicitAny:false` defaults) and lets tsgo natively
-                // parse user-authored JSDoc `@typedef` / `@type`
-                // annotations on Svelte-4 `export let` props.
-                let is_ts = svn_parser::is_ts_svelte(source);
-                let emitted = svn_emit::emit_document_with_parses(
-                    &doc, &fragment, &summary, file, is_ts, &scripts,
-                );
-                // A component svelte2tsx refuses to convert leaves the
-                // run upstream: no overlay, no diagnostics of any kind,
-                // not counted; importers resolve it through Svelte's
-                // `*.svelte` wildcard.
-                // Leaving it out of the session also lets the cache GC
-                // remove an overlay an earlier run wrote for it.
-                if emitted.rejected_by_svelte2tsx {
-                    return (
-                        None,
-                        (
-                            None,
-                            (Vec::new(), Vec::new(), Vec::new()),
-                            Some((file.clone(), false)),
-                        ),
-                    );
-                }
-                let kind = if idx < svelte_sources_in_scope_end {
-                    svn_typecheck::InputKind::Svelte
-                } else {
-                    svn_typecheck::InputKind::SvelteAuxiliary
-                };
-                let input = svn_typecheck::CheckInput {
-                    source_path: file.clone(),
-                    source: source.clone(),
-                    generated_ts: emitted.typescript,
-                    kit_col_shifts: Vec::new(),
-                    line_map: emitted.line_map,
-                    token_map: emitted.token_map,
-                    overlay_line_starts: emitted.overlay_line_starts,
-                    source_line_starts: emitted.source_line_starts,
-                    kind,
-                    is_ts_overlay: is_ts,
-                };
-                (Some(session_ref.prepare(input)), (native, missing, None))
-            })
+            .map(|(idx, (file, source))| emit_component(idx, file, source))
             .unzip();
+        // TSGO-ENHANCEMENT: components the program imports from outside
+        // the workspace (a monorepo's other packages, `node_modules`) get
+        // overlays too, emitted after the rest like the out-of-scope
+        // ones: kept out of the overlay's `files`, so checked (and
+        // reported) only as files the program reaches. The walk starts
+        // from what the workspace's components and modules import.
+        let external_components = if disable_enhance {
+            svn_enhance::ExternalComponents::default()
+        } else {
+            let mut entries: Vec<(PathBuf, Vec<String>)> = svelte_sources
+                [..svelte_sources_in_scope_end]
+                .iter()
+                .zip(natives.iter())
+                .map(|((file, _), (_, _, _, specifiers))| (file.clone(), specifiers.clone()))
+                .collect();
+            entries.par_extend(script_files.par_iter().filter_map(|file| {
+                let source = std::fs::read_to_string(file).ok()?;
+                Some((file.clone(), svn_enhance::module_specifiers(file, &source)))
+            }));
+            svn_enhance::external_components(
+                workspace,
+                tsconfig,
+                entries,
+                &svelte_files_all,
+                allow_js,
+            )
+        };
+        let first_external = svelte_sources.len();
+        for (file, result) in read_ordered(&external_components.components) {
+            match result {
+                Ok(s) => svelte_sources.push((file, s.into())),
+                Err(err) => eprintln!("failed to read {}: {err}", file.display()),
+            }
+        }
+        let (external_prepared, external_natives): (Vec<Option<_>>, Vec<_>) = svelte_sources
+            [first_external..]
+            .par_iter()
+            .enumerate()
+            .map(|(offset, (file, source))| emit_component(first_external + offset, file, source))
+            .unzip();
+        prepared_svelte.extend(external_prepared);
+        natives.extend(external_natives);
         let mut prepared: PreparedResults = prepared_svelte.into_iter().flatten().collect();
         // Split the per-file `(native, missing, dropped)` triples back
         // apart, keeping source order for the native merge and
         // flattening the missing-import diagnostics into one stream.
-        let natives: Vec<(
-            Option<NativeFileDiagnostics>,
-            MissingImportsFound,
-            Option<DroppedFile>,
-        )> = natives;
+        let natives: Vec<ComponentPasses> = natives;
         native_results = Vec::with_capacity(natives.len());
-        for (native, (missing, modules, expectations), dropped) in natives {
+        for (native, (missing, modules, expectations), dropped, _) in natives {
             native_results.push(native);
             missing_import_diags.extend(missing);
             missing_modules.extend(modules);
@@ -2513,6 +2552,19 @@ fn check_project(
                 })
                 .collect::<Vec<_>>(),
         );
+
+        // TSGO-ENHANCEMENT: a `.svelte` file imported through package.json
+        // `imports` (SvelteKit 3's `#lib/...`) reaches its generated types
+        // through overlay `paths`, the way `$lib` already does, and so
+        // does a package specifier that resolves to a component outside
+        // the workspace (`exports` → `./src/X.svelte`). Set before the
+        // stubs below, which add aliases of their own.
+        if !disable_enhance {
+            let mut aliases = svn_enhance::package_import_aliases(tsconfig);
+            aliases.extend(external_components.aliases);
+            session.set_path_aliases(aliases);
+            session.set_external_roots(external_components.roots);
+        }
 
         // TSGO-ENHANCEMENT: one stub per missing module, so the import
         // is unresolved for tsgo the way it is for the default

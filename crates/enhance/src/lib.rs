@@ -69,7 +69,9 @@ mod parse_rejection;
 mod rejected_imports;
 mod svelte_refs;
 
-pub use external_components::{ExternalComponents, external_components};
+pub use external_components::{
+    ExternalComponents, component_specifiers, external_components, module_specifiers,
+};
 pub use missing_svelte_imports::{
     EnhancementDiagnostic, MISSING_MODULE_STUB, MissingImports, StubTarget, SvelteImportResolver,
     components_imported_by, missing_svelte_import_diagnostics,

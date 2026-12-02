@@ -42,11 +42,20 @@ impl Specifiers {
         }
     }
 
-    /// Whether `text` can hold a specifier this collection keeps.
+    /// Whether a script `text` can hold a specifier this collection keeps.
     fn may_occur_in(self, text: &str) -> bool {
         match self {
             Specifiers::Svelte => text.contains(".svelte"),
             Specifiers::All => true,
+        }
+    }
+
+    /// Whether a template expression or JSDoc `text` can: those name a
+    /// module only through `import(…)` or an `@import` tag.
+    fn may_occur_in_fragment(self, text: &str) -> bool {
+        match self {
+            Specifiers::Svelte => text.contains(".svelte"),
+            Specifiers::All => text.contains("import"),
         }
     }
 }
@@ -237,7 +246,7 @@ fn collect_wrapped(
     js: bool,
     out: &mut Vec<SvelteImportRef>,
 ) {
-    if !origin.which.may_occur_in(body) {
+    if !origin.which.may_occur_in_fragment(body) {
         return;
     }
     let text = format!("{prefix}{body}{suffix}");

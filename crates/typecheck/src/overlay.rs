@@ -1257,6 +1257,7 @@ mod tests {
             None,
             &[],
             &[],
+            &[],
         );
         overlay["include"]
             .as_array()

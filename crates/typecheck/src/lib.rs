@@ -461,16 +461,17 @@ impl CheckSession {
                     // A target outside the workspace is under no
                     // `rootDirs` entry, so the compiler never looks in
                     // the cache for it. Its stub sits at the target's
-                    // absolute path with the root stripped, which is
-                    // where the filesystem root as a `rootDirs` entry
-                    // maps the target. The compiler matches the longest
-                    // root, so paths under the other roots resolve as
-                    // before.
+                    // mirror, the absolute path under the cache's
+                    // external directory, which is where the filesystem
+                    // root and its mirror as a `rootDirs` pair map the
+                    // target. The compiler matches the longest root, so
+                    // paths under the other roots resolve as before.
                     if !source.starts_with(&self.layout.workspace)
                         && let Some(root) = source.ancestors().last()
                         && !self.stub_root_dirs.iter().any(|r| r == root)
                     {
                         self.stub_root_dirs.push(root.to_path_buf());
+                        self.stub_root_dirs.push(self.layout.mirror_path(root));
                     }
                 }
                 ModuleStub::Specifier { specifier, text } => {

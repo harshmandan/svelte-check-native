@@ -4,6 +4,36 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0]
+
+Components imported from another package of a monorepo are typed the
+way the default `svelte-check` engine types them. Building from source
+now needs Rust 1.98.
+
+### Added
+
+- **Components from outside the workspace are typed** (tsgo
+  enhancement). A component imported from another workspace package
+  (through its `exports`, a relative path out of the app, or a `.ts`
+  barrel) or from `node_modules` gets types of its own, so its props
+  type the caller: callback parameters are no longer implicit `any`,
+  and a package import that resolves to a `.svelte` file is no longer
+  `Cannot find module`. As in the default engine, a `svelte`-only export
+  condition is not followed, a component with its own `.svelte.d.ts` is
+  left to it, and the component's own errors are reported once it is
+  part of the program. JavaScript components keep what
+  `svelte-check --tsgo` reports for them. `--disable-enhance` turns it
+  off. ([#90](https://github.com/harshmandan/svelte-check-native/issues/90))
+
+### Changed
+
+- **About 12% faster warm runs.** mimalloc is now the global allocator
+  (measured on a 1,357-file workspace), for about 10 MB more peak
+  memory.
+- oxc 0.158 → 0.161. Building from source now needs Rust 1.98.
+- Dependency updates: clap, anyhow, json5, globset, walkdir and others;
+  `typescript` dev pin 7.1.0-dev.20261124.1; `cargo-deny-action` v2.1.4.
+
 ## [1.12.2]
 
 Svelte config read the way the Vite plugins merge it, `@ts-expect-error`

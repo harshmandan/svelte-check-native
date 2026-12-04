@@ -471,6 +471,10 @@ declare function __sveltets_2_unionType<T1, T2>(t1: T1, t2: T2): T1 | T2;
 declare function __sveltets_2_unionType<T1, T2, T3>(t1: T1, t2: T2, t3: T3): T1 | T2 | T3;
 declare function __sveltets_2_unionType<T1, T2, T3, T4>(t1: T1, t2: T2, t3: T3, t4: T4): T1 | T2 | T3 | T4;
 declare function __sveltets_2_unionType(...types: any[]): any;
+declare function __sveltets_2_transitionRest<P extends any[]>(fn: ((...args: P) => any) | null | undefined): P extends [any, any, any, ...infer Rest]
+    ? Rest extends [any, ...any[]] ? [] : [{ direction: 'in' | 'out' | 'both' }]
+    : [];
+declare function __sveltets_2_transitionRest(fn: unknown): [];
 
 /**
  * Reviewer follow-up #2: extract a child component's events surface

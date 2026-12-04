@@ -138,8 +138,7 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
     }
     // Code inside ignore markers stays unmapped, as svelte2tsx leaves
     // its own: TypeScript then marks a problem there as in virtual code,
-    // and the check drops it. A verbatim span is cut around the region;
-    // an atom (lengths differ) that touches one is dropped.
+    // and the check drops it. Spans are cut around the region.
     let ignored = ignore_regions(ts);
     if !ignored.is_empty() {
         out = out
@@ -232,9 +231,11 @@ fn ignore_regions(text: &str) -> Vec<(u32, u32)> {
     regions
 }
 
-/// `mapping` without the parts inside `ignored` (sorted, disjoint).
+/// `mapping` without the parts inside `ignored` (sorted, disjoint): a
+/// verbatim span keeps its offsets, an atom's pieces each map to its
+/// whole original range.
 fn clip_ignored(mapping: [u32; 5], ignored: &[(u32, u32)]) -> Vec<[u32; 5]> {
-    let [v_start, v_len, o_start, _, kind] = mapping;
+    let [v_start, v_len, o_start, o_len, kind] = mapping;
     let v_end = v_start + v_len;
     let overlapping: Vec<&(u32, u32)> = ignored
         .iter()
@@ -242,9 +243,6 @@ fn clip_ignored(mapping: [u32; 5], ignored: &[(u32, u32)]) -> Vec<[u32; 5]> {
         .collect();
     if overlapping.is_empty() {
         return vec![mapping];
-    }
-    if kind != 0 {
-        return Vec::new();
     }
     let mut pieces = Vec::new();
     let mut cursor = v_start;
@@ -254,14 +252,20 @@ fn clip_ignored(mapping: [u32; 5], ignored: &[(u32, u32)]) -> Vec<[u32; 5]> {
     {
         let piece_end = (*s).min(v_end);
         if piece_end > cursor {
-            let shift = cursor - v_start;
-            pieces.push([
-                cursor,
-                piece_end - cursor,
-                o_start + shift,
-                piece_end - cursor,
-                0,
-            ]);
+            if kind == 0 {
+                let shift = cursor - v_start;
+                pieces.push([
+                    cursor,
+                    piece_end - cursor,
+                    o_start + shift,
+                    piece_end - cursor,
+                    0,
+                ]);
+            } else {
+                // An atom keeps mapping around the region, to its whole
+                // original range.
+                pieces.push([cursor, piece_end - cursor, o_start, o_len, kind]);
+            }
         }
         cursor = cursor.max(*e);
     }

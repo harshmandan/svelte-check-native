@@ -71,7 +71,9 @@ pub(crate) fn emit_transition_directive(
             buf.append_with_source(name, name_range);
             let _ = write!(buf, "(__svn_map_element_tag({tag_arg}), (");
             buf.append_with_source(params, *expression_range);
-            buf.push_str("))");
+            buf.push(')');
+            push_transition_rest(buf, name, name_range);
+            buf.push(')');
             push_inner_call_token_map(buf, inner_overlay_start, name_range);
             buf.push_str(");\n");
         }
@@ -82,11 +84,29 @@ pub(crate) fn emit_transition_directive(
             buf.push_str("__svn_ensure_transition(");
             let inner_overlay_start = buf.len() as u32;
             buf.append_with_source(name, name_range);
-            let _ = write!(buf, "(__svn_map_element_tag({tag_arg}))");
+            let _ = write!(buf, "(__svn_map_element_tag({tag_arg})");
+            push_transition_rest(buf, name, name_range);
+            buf.push(')');
             push_inner_call_token_map(buf, inner_overlay_start, name_range);
             let _ = writeln!(buf, ");");
         }
     }
+}
+
+/// For the content mapper svelte2tsx passes the arguments Svelte passes
+/// when the function requires a third one: `, ...__sveltets_2_transitionRest(NAME)`
+/// (a `{ direction }`), mapped to the directive name, with the copy of
+/// the name in an ignore region (an undefined name is reported once, at
+/// the name).
+fn push_transition_rest(buf: &mut EmitBuffer, name: &str, name_range: svn_core::Range) {
+    if !crate::util::content_mapper_mode() {
+        return;
+    }
+    buf.push_str(", ");
+    buf.append_with_source(
+        &format!("...__sveltets_2_transitionRest(/*svn:ignore_start*/{name}/*svn:ignore_end*/)"),
+        name_range,
+    );
 }
 
 /// Push a TokenMap entry covering the inner `NAME(__svn_map_element_tag('tag'), params)`

@@ -118,6 +118,12 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
                 let lead = (st.len() - st.trim_start().len()) as u32;
                 let len = st.trim_start().len() as u32;
                 out.push([vs + off as u32, len, ss + lead, len, 0]);
+            } else if let Some(off) = st.find(vt.trim()).filter(|_| !vt.trim().is_empty()) {
+                // The emitted line is part of the source line (a trailing
+                // comment or a sibling statement left behind).
+                let lead = (vt.len() - vt.trim_start().len()) as u32;
+                let len = vt.trim().len() as u32;
+                out.push([vs + lead, len, ss + off as u32, len, 0]);
             } else if ve > vs && se > ss {
                 out.push([vs, ve - vs, ss, se - ss, 1]);
             }

@@ -775,162 +775,188 @@ fn emit_document_with_render_name(
     // typed dispatchers. Pre-fix native folded both into one
     // intersection string and bubble overrode BOTH (round-6 #1) —
     // upstream's "untyped overrides bubble" wasn't captured.
-    let (synthesized_typed_events, synthesized_untyped_events): (Option<String>, Option<String>) =
-        if has_strict_events_decl {
-            (None, None)
-        } else {
-            let typed_args: Vec<String> = parsed_instance
-                .as_ref()
-                .zip(doc.instance_script.as_ref())
-                .map(|(p, s)| {
-                    svn_analyze::find_dispatcher_event_type_sources(&p.program, s.content)
-                })
-                .unwrap_or_default();
-            let mut untyped_names: Vec<String> = parsed_instance
-                .as_ref()
-                .map(|p| {
-                    // Round-13 follow-up #1: source-order single-pass
-                    // tracking — `find_dispatched_event_names` now
-                    // discovers untyped-dispatcher locals INCREMENTALLY
-                    // as it walks, so forward calls
-                    // `dispatch('ready'); const dispatch = …`
-                    // don't resolve. Pre-fix the helper called
-                    // `find_untyped_dispatcher_local_names` first
-                    // (whole-program collection) and then scanned
-                    // calls — forward refs registered wrongly.
-                    svn_analyze::find_dispatched_event_names(&p.program)
-                })
-                .unwrap_or_default();
-            // Calls to an untyped dispatcher made in the template
-            // (`on:click={() => dispatch('save')}`) dispatch events too.
-            if let Some(p) = parsed_instance {
-                let dispatchers = svn_analyze::find_untyped_dispatcher_local_names(&p.program);
-                for name in svn_analyze::find_template_dispatched_event_names(
-                    fragment,
-                    doc.source,
-                    &dispatchers,
-                ) {
-                    if !untyped_names.contains(&name) {
-                        untyped_names.push(name);
-                    }
+    let (synthesized_typed_events, synthesized_untyped_events, dispatched_event_names): (
+        Option<String>,
+        Option<String>,
+        Vec<String>,
+    ) = if has_strict_events_decl {
+        (None, None, Vec::new())
+    } else {
+        let typed_args: Vec<String> = parsed_instance
+            .as_ref()
+            .zip(doc.instance_script.as_ref())
+            .map(|(p, s)| svn_analyze::find_dispatcher_event_type_sources(&p.program, s.content))
+            .unwrap_or_default();
+        let mut untyped_names: Vec<String> = parsed_instance
+            .as_ref()
+            .map(|p| {
+                // Round-13 follow-up #1: source-order single-pass
+                // tracking — `find_dispatched_event_names` now
+                // discovers untyped-dispatcher locals INCREMENTALLY
+                // as it walks, so forward calls
+                // `dispatch('ready'); const dispatch = …`
+                // don't resolve. Pre-fix the helper called
+                // `find_untyped_dispatcher_local_names` first
+                // (whole-program collection) and then scanned
+                // calls — forward refs registered wrongly.
+                svn_analyze::find_dispatched_event_names(&p.program)
+            })
+            .unwrap_or_default();
+        // Calls to an untyped dispatcher made in the template
+        // (`on:click={() => dispatch('save')}`) dispatch events too.
+        if let Some(p) = parsed_instance {
+            let dispatchers = svn_analyze::find_untyped_dispatcher_local_names(&p.program);
+            for name in svn_analyze::find_template_dispatched_event_names(
+                fragment,
+                doc.source,
+                &dispatchers,
+            ) {
+                if !untyped_names.contains(&name) {
+                    untyped_names.push(name);
                 }
             }
-            // Round-8 follow-up #5: collapse names duplicated across
-            // multiple inline typed dispatchers to `CustomEvent<any>`.
-            // Upstream's `addToEvents` (`ComponentEvents.ts:279`)
-            // detects a name added twice and pushes it into
-            // `dispatchedEvents`, which `toDefString` emits last as
-            // `'name': customEvent` — overriding both spreads with
-            // `CustomEvent<any>`. We use the same path: any inline-
-            // type-literal member name that appears 2+ times across
-            // typed dispatchers gets injected into `untyped_names`
-            // (route they already take through the round-7 #5 layer
-            // order, where untyped overrides typed and bubble).
-            //
-            // `{foo: A} & {foo: B}` (TS intersection of typed
-            // sources, our pre-fix behaviour) collapsed to
-            // `CustomEvent<A & B>` — typically `never` for unrelated
-            // primitives, which TS rejects on every consumer call.
-            // The post-fix override produces `CustomEvent<any>`,
-            // which matches upstream and accepts every handler.
-            if let Some(p) = parsed_instance {
-                let all_inline_member_names =
-                    svn_analyze::collect_inline_typed_dispatcher_member_names(&p.program);
-                let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-                let mut already_in_untyped: std::collections::HashSet<String> =
-                    untyped_names.iter().cloned().collect();
-                for name in &all_inline_member_names {
-                    if !seen.insert(name.clone()) && !already_in_untyped.contains(name) {
-                        untyped_names.push(name.clone());
-                        already_in_untyped.insert(name.clone());
-                    }
-                }
-                // SVELTE-4-COMPAT: dispatcher-vs-bubble name collision.
-                // When a component declares an explicit dispatcher event
-                // AND bare-forwards an event of the same name from a
-                // child component or DOM element, BOTH paths fire that
-                // event on the parent. The consumer's `$on(name, h)`
-                // handler receives EITHER payload, so the type at the
-                // consumer site should be the union — but TypeScript
-                // can't naturally union "the dispatcher type" with "an
-                // arbitrary CustomEvent payload" without losing precision
-                // on either side. Upstream svelte2tsx sidesteps this by
-                // emitting a final `'name': __sveltets_2_customEvent`
-                // (CustomEvent<any>) entry in the events object literal
-                // — duplicate-key-last-wins makes the conflict resolve
-                // to `CustomEvent<any>` for those names. Mirror that:
-                // if a name appears in BOTH the inline-typed dispatcher
-                // member list AND the bubbled event list, add it to
-                // `untyped_names` so the layer-last override emits
-                // `'name': CustomEvent<any>` here too. Without this the
-                // `Omit<typed, keyof bubble> & bubble` shape lets bubble
-                // win exclusively, dropping the dispatcher's payload
-                // type — `<Parent on:menuOptionSelected={({detail}) =>
-                // detail.folderId}>` then fails TS2339 because the
-                // bubbled child's payload doesn't have `folderId`.
-                let mut bubble_names: std::collections::HashSet<String> =
-                    std::collections::HashSet::new();
-                for ev in &summary.bubbled_dom_events {
-                    bubble_names.insert(ev.name.to_string());
-                }
-                for ev in &summary.bubbled_component_events {
-                    bubble_names.insert(ev.event_name.to_string());
-                }
-                for name in &all_inline_member_names {
-                    if bubble_names.contains(name) && !already_in_untyped.contains(name) {
-                        untyped_names.push(name.clone());
-                        already_in_untyped.insert(name.clone());
-                    }
+        }
+        // Round-8 follow-up #5: collapse names duplicated across
+        // multiple inline typed dispatchers to `CustomEvent<any>`.
+        // Upstream's `addToEvents` (`ComponentEvents.ts:279`)
+        // detects a name added twice and pushes it into
+        // `dispatchedEvents`, which `toDefString` emits last as
+        // `'name': customEvent` — overriding both spreads with
+        // `CustomEvent<any>`. We use the same path: any inline-
+        // type-literal member name that appears 2+ times across
+        // typed dispatchers gets injected into `untyped_names`
+        // (route they already take through the round-7 #5 layer
+        // order, where untyped overrides typed and bubble).
+        //
+        // `{foo: A} & {foo: B}` (TS intersection of typed
+        // sources, our pre-fix behaviour) collapsed to
+        // `CustomEvent<A & B>` — typically `never` for unrelated
+        // primitives, which TS rejects on every consumer call.
+        // The post-fix override produces `CustomEvent<any>`,
+        // which matches upstream and accepts every handler.
+        if let Some(p) = parsed_instance {
+            let all_inline_member_names =
+                svn_analyze::collect_inline_typed_dispatcher_member_names(&p.program);
+            let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+            let mut already_in_untyped: std::collections::HashSet<String> =
+                untyped_names.iter().cloned().collect();
+            for name in &all_inline_member_names {
+                if !seen.insert(name.clone()) && !already_in_untyped.contains(name) {
+                    untyped_names.push(name.clone());
+                    already_in_untyped.insert(name.clone());
                 }
             }
-            // Round-9 follow-up #2: model upstream's
-            // `{...toEventTypings<T1>(), ...toEventTypings<T2>(), ...}`
-            // value-spread at the TYPE level via chained
-            // `Omit<prev, keyof Ti> & Ti`. Each later spread overrides
-            // the previous spread's keys for the same name. Pre-fix
-            // native intersected the sources as `(T1) & (T2)`, which
-            // for shared keys with incompatible types collapses to
-            // `T1 & T2` (e.g. `boolean & string` = `never`) — every
-            // consumer handler then failed against `CustomEvent<never>`.
-            // The new shape gives source-order-last-wins, matching
-            // upstream's spread.
-            //
-            // Inline-literal duplicate handling (round-8 #5) still
-            // applies: collisions detected at synth time also route
-            // through the untyped-names layer, which the round-7 #5
-            // layer order overrides last with `CustomEvent<any>`.
-            // For type-aliased sources (where we can't enumerate keys
-            // at synth time), the chained Omit handles overlap on its
-            // own — `keyof Tj` is computed at type-check time and
-            // produces the correct override.
-            let typed = match typed_args.split_first() {
-                None => None,
-                Some((first, rest)) => {
-                    let mut acc = format!("({first})");
-                    for next in rest {
-                        acc = format!("Omit<{acc}, keyof ({next})> & ({next})");
-                    }
-                    Some(acc)
+            // SVELTE-4-COMPAT: dispatcher-vs-bubble name collision.
+            // When a component declares an explicit dispatcher event
+            // AND bare-forwards an event of the same name from a
+            // child component or DOM element, BOTH paths fire that
+            // event on the parent. The consumer's `$on(name, h)`
+            // handler receives EITHER payload, so the type at the
+            // consumer site should be the union — but TypeScript
+            // can't naturally union "the dispatcher type" with "an
+            // arbitrary CustomEvent payload" without losing precision
+            // on either side. Upstream svelte2tsx sidesteps this by
+            // emitting a final `'name': __sveltets_2_customEvent`
+            // (CustomEvent<any>) entry in the events object literal
+            // — duplicate-key-last-wins makes the conflict resolve
+            // to `CustomEvent<any>` for those names. Mirror that:
+            // if a name appears in BOTH the inline-typed dispatcher
+            // member list AND the bubbled event list, add it to
+            // `untyped_names` so the layer-last override emits
+            // `'name': CustomEvent<any>` here too. Without this the
+            // `Omit<typed, keyof bubble> & bubble` shape lets bubble
+            // win exclusively, dropping the dispatcher's payload
+            // type — `<Parent on:menuOptionSelected={({detail}) =>
+            // detail.folderId}>` then fails TS2339 because the
+            // bubbled child's payload doesn't have `folderId`.
+            let mut bubble_names: std::collections::HashSet<String> =
+                std::collections::HashSet::new();
+            for ev in &summary.bubbled_dom_events {
+                bubble_names.insert(ev.name.to_string());
+            }
+            for ev in &summary.bubbled_component_events {
+                bubble_names.insert(ev.event_name.to_string());
+            }
+            for name in &all_inline_member_names {
+                if bubble_names.contains(name) && !already_in_untyped.contains(name) {
+                    untyped_names.push(name.clone());
+                    already_in_untyped.insert(name.clone());
                 }
-            };
-            // Untyped dispatched names: each gets `CustomEvent<any>`
-            // at the type level (mirrors upstream's
-            // `__sveltets_2_customEvent` shim, declared as
-            // `CustomEvent<any>`). Emitted at the LAST layer of the
-            // events object, overriding any earlier typed/bubble
-            // entry for the same name.
-            let untyped = if untyped_names.is_empty() {
-                None
-            } else {
-                let body = untyped_names
-                    .iter()
-                    .map(|n| format!("{n:?}: CustomEvent<any>"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                Some(format!("{{ {body} }}"))
-            };
-            (typed, untyped)
+            }
+        }
+        // Round-9 follow-up #2: model upstream's
+        // `{...toEventTypings<T1>(), ...toEventTypings<T2>(), ...}`
+        // value-spread at the TYPE level via chained
+        // `Omit<prev, keyof Ti> & Ti`. Each later spread overrides
+        // the previous spread's keys for the same name. Pre-fix
+        // native intersected the sources as `(T1) & (T2)`, which
+        // for shared keys with incompatible types collapses to
+        // `T1 & T2` (e.g. `boolean & string` = `never`) — every
+        // consumer handler then failed against `CustomEvent<never>`.
+        // The new shape gives source-order-last-wins, matching
+        // upstream's spread.
+        //
+        // Inline-literal duplicate handling (round-8 #5) still
+        // applies: collisions detected at synth time also route
+        // through the untyped-names layer, which the round-7 #5
+        // layer order overrides last with `CustomEvent<any>`.
+        // For type-aliased sources (where we can't enumerate keys
+        // at synth time), the chained Omit handles overlap on its
+        // own — `keyof Tj` is computed at type-check time and
+        // produces the correct override.
+        let typed = match typed_args.split_first() {
+            None => None,
+            Some((first, rest)) => {
+                let mut acc = format!("({first})");
+                for next in rest {
+                    acc = format!("Omit<{acc}, keyof ({next})> & ({next})");
+                }
+                Some(acc)
+            }
         };
+        // Untyped dispatched names: each gets `CustomEvent<any>`
+        // at the type level (mirrors upstream's
+        // `__sveltets_2_customEvent` shim, declared as
+        // `CustomEvent<any>`). Emitted at the LAST layer of the
+        // events object, overriding any earlier typed/bubble
+        // entry for the same name.
+        let untyped = if untyped_names.is_empty() {
+            None
+        } else {
+            let body = untyped_names
+                .iter()
+                .map(|n| format!("{n:?}: CustomEvent<any>"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            Some(format!("{{ {body} }}"))
+        };
+        (typed, untyped, untyped_names)
+    };
+    // svelte2tsx's events object lists the bubbled events, then the
+    // dispatched ones (`ComponentEvents.toDefString`), so a name in both
+    // is a duplicate property — TS1117 in code with no source location,
+    // which the content mapper's run reports at 1:1 the way upstream's
+    // does. Our events type has no such object; for the content mapper
+    // an unmapped statement with the same duplicates stands in for it.
+    let duplicate_event_names: Vec<&String> = if crate::util::content_mapper_mode() {
+        let bubbled: std::collections::HashSet<&str> = summary
+            .bubbled_dom_events
+            .iter()
+            .map(|ev| ev.name.as_str())
+            .chain(
+                summary
+                    .bubbled_component_events
+                    .iter()
+                    .map(|ev| ev.event_name.as_str()),
+            )
+            .collect();
+        dispatched_event_names
+            .iter()
+            .filter(|name| bubbled.contains(name.as_str()))
+            .collect()
+    } else {
+        Vec::new()
+    };
     // Reviewer item #3c part 2: bare `<button on:click>` directives on
     // a DOM element forward the native DOM event to a parent listener.
     // At type-check time, the consumer's `<Child on:click={cb}>` should
@@ -1928,6 +1954,14 @@ fn emit_document_with_render_name(
     // `./Foo.svelte.svn.ts` would short-circuit the runes-module
     // fallback.
 
+    if !duplicate_event_names.is_empty() {
+        let keys: Vec<String> = duplicate_event_names
+            .iter()
+            .chain(duplicate_event_names.iter())
+            .map(|name| format!("{name:?}: 0"))
+            .collect();
+        let _ = writeln!(buf, "({{ {} }});", keys.join(", "));
+    }
     let (out, line_map, token_map) = buf.finish();
     let overlay_line_starts = compute_line_starts(&out);
     let source_line_starts = compute_line_starts(doc.source);

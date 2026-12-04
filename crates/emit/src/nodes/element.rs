@@ -568,7 +568,49 @@ pub(crate) fn emit_dom_element_open_with_snippet_props(
     // next attribute that writes anything (see
     // [`map_line_break_after_separator`]).
     let mut line_break: Option<u32> = None;
+    // For the content mapper svelte2tsx gives an attribute or event
+    // handler whose key the element already has its own
+    // `createElement` call after the element's, so TypeScript checks it
+    // like the first instead of reporting a duplicate property (1117).
+    let split_repeats = crate::util::content_mapper_mode() && tag_name != "slot";
+    let mut keys: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut repeated = EmitBuffer::with_capacity(0);
     for attr in attributes {
+        if split_repeats
+            && let Some(key) = repeat_key(attr, should_lowercase, svelte_element)
+            && !keys.insert(key)
+        {
+            let tag = if tag_literal {
+                format!("\"{tag_name}\"")
+            } else {
+                "\"\"".to_string()
+            };
+            let _ = writeln!(repeated, "{indent}svelteHTML.createElement({tag}, {{");
+            match attr {
+                svn_parser::Attribute::Plain(p) => {
+                    emit_plain(
+                        &mut repeated,
+                        source,
+                        p,
+                        depth + 1,
+                        should_lowercase,
+                        parent_is_element,
+                    );
+                }
+                svn_parser::Attribute::Expression(e) => {
+                    emit_expression(&mut repeated, source, e, depth + 1, should_lowercase);
+                }
+                svn_parser::Attribute::Shorthand(sh) => {
+                    emit_shorthand(&mut repeated, source, sh, depth + 1);
+                }
+                svn_parser::Attribute::Directive(d) => {
+                    emit_dom_event_handler(&mut repeated, source, d, depth + 1);
+                }
+                _ => {}
+            }
+            let _ = writeln!(repeated, "{indent}}});");
+            continue;
+        }
         settle_line_break(buf, &mut line_break);
         match attr {
             svn_parser::Attribute::Plain(p) => {
@@ -744,6 +786,54 @@ pub(crate) fn emit_dom_element_open_with_snippet_props(
     } else {
         buf.push_str("}); ");
     }
+    if !repeated.as_str().is_empty() {
+        if !any {
+            buf.push_str("\n");
+        }
+        buf.append_buffer(repeated);
+    }
+}
+
+/// The key svelte2tsx tracks repeats of on an element: an attribute's
+/// name (case-folded where the element's names are) or `on:<event>`.
+/// `data-` attributes (`data-sveltekit-` aside) have none.
+fn repeat_key(
+    attr: &svn_parser::Attribute,
+    lowercase: bool,
+    svelte_element: bool,
+) -> Option<String> {
+    let name = match attr {
+        svn_parser::Attribute::Plain(p) => {
+            if should_skip(p.name.as_str(), p.value.as_ref(), svelte_element) {
+                return None;
+            }
+            p.name.as_str()
+        }
+        svn_parser::Attribute::Expression(e) => {
+            if should_skip(e.name.as_str(), None, svelte_element) {
+                return None;
+            }
+            e.name.as_str()
+        }
+        svn_parser::Attribute::Shorthand(s) => {
+            if should_skip(s.name.as_str(), None, svelte_element) {
+                return None;
+            }
+            s.name.as_str()
+        }
+        svn_parser::Attribute::Directive(d) if d.kind == svn_parser::DirectiveKind::On => {
+            return Some(format!("on:{}", d.name));
+        }
+        _ => return None,
+    };
+    if name.starts_with("data-") && !name.starts_with("data-sveltekit-") {
+        return None;
+    }
+    Some(if lowercase {
+        name.to_lowercase()
+    } else {
+        name.to_string()
+    })
 }
 
 /// Is `d` a `bind:` directive written into the element's attribute

@@ -166,6 +166,28 @@ impl EmitBuffer {
         });
     }
 
+    /// Append everything `other` holds: its text, with its line-map and
+    /// token-map entries moved to where the text lands. For text written
+    /// in a different order than it is placed.
+    pub fn append_buffer(&mut self, other: EmitBuffer) {
+        let byte_shift = self.out.len() as u32;
+        let line_shift = self.overlay_line - 1;
+        self.out.push_str(&other.out);
+        self.overlay_line += other.overlay_line - 1;
+        self.line_map
+            .extend(other.line_map.into_iter().map(|entry| LineMapEntry {
+                overlay_start_line: entry.overlay_start_line + line_shift,
+                overlay_end_line: entry.overlay_end_line + line_shift,
+                ..entry
+            }));
+        self.token_map
+            .extend(other.token_map.into_iter().map(|entry| TokenMapEntry {
+                overlay_byte_start: entry.overlay_byte_start + byte_shift,
+                overlay_byte_end: entry.overlay_byte_end + byte_shift,
+                ..entry
+            }));
+    }
+
     /// Push a pre-computed [`LineMapEntry`]. Escape hatch for
     /// migration sites that build the entry differently than
     /// `append_verbatim`'s contract.

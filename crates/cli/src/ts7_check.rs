@@ -37,6 +37,8 @@ pub(crate) struct Ts7Check<'a> {
 const TS7_ERROR: &str = "SvelteCheckTs7Error";
 
 pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
+    // Rebuilding virtual text has to emit what the mapper emitted.
+    svn_emit::set_content_mapper_mode(true);
     let compiler = match svn_typecheck::discover(check.workspace) {
         Ok(compiler) => compiler,
         Err(err) => return run_failed(&svn_typecheck::CheckError::from(err)),

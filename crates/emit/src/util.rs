@@ -66,6 +66,21 @@ pub fn set_render_hash_root(root: &Path) {
     let _ = RENDER_HASH_ROOT.set(root.to_path_buf());
 }
 
+/// Emitting for the TypeScript 7 content mapper, where svelte2tsx runs
+/// with a span map and writes a few shapes differently.
+static CONTENT_MAPPER_MODE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// Emit the way svelte2tsx does for the content mapper. Call once
+/// before emit; later calls are ignored.
+pub fn set_content_mapper_mode(on: bool) {
+    let _ = CONTENT_MAPPER_MODE.set(on);
+}
+
+/// svelte2tsx's `spanMapGenerator` being set: the content mapper.
+pub(crate) fn content_mapper_mode() -> bool {
+    CONTENT_MAPPER_MODE.get().copied().unwrap_or(false)
+}
+
 /// Major version of the project's installed `svelte`, when known.
 static SVELTE_MAJOR: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
 

@@ -331,6 +331,7 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
         .ok()
         .and_then(|v| v.parse().ok());
     svn_emit::set_svelte_major(major);
+    svn_emit::set_content_mapper_mode(true);
     let shims: Arc<str> = shim_references().into();
     let out = Arc::new(Mutex::new(std::io::stdout()));
     // Transforms run on the pool while requests keep coming; the scope

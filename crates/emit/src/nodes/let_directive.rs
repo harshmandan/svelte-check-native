@@ -224,12 +224,22 @@ pub(crate) fn emit_let_slot_destructure(
     // tolerates the missing TokenMap on `$$_$$` because the
     // diagnostic mapper drops unmapped synthesised positions
     // anyway).
-    let _ = write!(
-        buf,
-        "{indent}const {{ /*\u{03A9}ignore_start\u{03A9}*/$$_$$/*\u{03A9}ignore_end\u{03A9}*/"
-    );
-    for d in let_destructures {
-        buf.push_str(", ");
+    // For the content mapper svelte2tsx writes no dummy (`{const {`
+    // and `;;` after the access): with a span map, unused names are
+    // reported on their own.
+    let dummy = !crate::util::content_mapper_mode();
+    if dummy {
+        let _ = write!(
+            buf,
+            "{indent}const {{ /*\u{03A9}ignore_start\u{03A9}*/$$_$$/*\u{03A9}ignore_end\u{03A9}*/"
+        );
+    } else {
+        let _ = write!(buf, "{indent}const {{ ");
+    }
+    for (i, d) in let_destructures.iter().enumerate() {
+        if dummy || i > 0 {
+            buf.push_str(", ");
+        }
         // Push a TokenMap entry for the NAME bytes so a tsgo
         // diagnostic on the destructure (TS2339 "Property 'X' does
         // not exist on type 'Slots[Y]'") survives `translate_position`
@@ -259,7 +269,7 @@ pub(crate) fn emit_let_slot_destructure(
             buf.append_with_source("\"", child);
             buf.append_with_source(slot_name, name_range);
             buf.append_with_source("\"", after_name);
-            buf.push_str("]; $$_$$;\n");
+            buf.push_str(if dummy { "]; $$_$$;\n" } else { "];;\n" });
         }
         None if slot_name == "default" => {
             // A diagnostic on the slot access (a component whose slots
@@ -271,13 +281,11 @@ pub(crate) fn emit_let_slot_destructure(
                 Some(last) => buf.append_with_source(&access, last.tail_anchor),
                 None => buf.push_str(&access),
             }
-            buf.push_str("; $$_$$;\n");
+            buf.push_str(if dummy { "; $$_$$;\n" } else { ";;\n" });
         }
         None => {
-            let _ = writeln!(
-                buf,
-                " }} = {inst_local}.$$slot_def[\"{slot_name}\"]; $$_$$;"
-            );
+            let tail = if dummy { " $$_$$;" } else { ";" };
+            let _ = writeln!(buf, " }} = {inst_local}.$$slot_def[\"{slot_name}\"];{tail}");
         }
     }
 }

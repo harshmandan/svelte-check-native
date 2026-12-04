@@ -36,6 +36,11 @@ pub struct RawDiagnostic {
     /// Span length recovered from a `~~~~` underline on a following line,
     /// if present. None when no underline could be parsed.
     pub span_length: Option<u32>,
+    /// The message chain below `message`: the indented lines the
+    /// compiler prints right after the header, indentation kept
+    /// (`  ` per level). svelte-check's default mode reports only the
+    /// first line; its TypeScript 7 mode flattens the whole chain.
+    pub chain: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -61,6 +66,11 @@ pub fn parse(stdout: &str) -> Vec<RawDiagnostic> {
     let mut i = 0;
     while i < lines.len() {
         if let Some(mut diagnostic) = parse_header(lines[i]) {
+            diagnostic.chain = lines[i + 1..]
+                .iter()
+                .take_while(|line| line.starts_with("  ") && !line.trim().is_empty())
+                .map(|line| line.to_string())
+                .collect();
             // No file path => no source context line; keep span = None.
             if !diagnostic.file.as_os_str().is_empty() {
                 // Look up to 4 subsequent lines for an underline `~~~~`.
@@ -140,6 +150,7 @@ fn parse_anchored_header(line: &str, sep_idx: usize, severity: Severity) -> Opti
         code,
         message,
         span_length: None,
+        chain: Vec::new(),
     })
 }
 
@@ -158,6 +169,7 @@ fn parse_bare_header(rest: &str, severity: Severity) -> Option<RawDiagnostic> {
         code,
         message,
         span_length: None,
+        chain: Vec::new(),
     })
 }
 

@@ -55,11 +55,23 @@ pub struct Ts7Inputs<'a> {
     pub mapper_exe: &'a Path,
     /// The environment variable the mapper reads its shim list from.
     pub shims_env: &'a str,
+    /// More environment for the mapper: what makes its emit the same as
+    /// the check's (`svelte-check-native --content-mapper` reads them).
+    pub mapper_env: &'a [(&'a str, OsString)],
     pub include_suggestions: bool,
 }
 
+/// What a check returns: each project's run, and the shim files the
+/// content mapper referenced (in order), which the virtual text of every
+/// `.svelte` file starts with.
+#[derive(Debug)]
+pub struct Ts7Output {
+    pub projects: Vec<ProjectRun>,
+    pub shims: Vec<PathBuf>,
+}
+
 /// Check the root project and every project it references.
-pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Vec<ProjectRun>, CheckError> {
+pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Ts7Output, CheckError> {
     let layout = CacheLayout::for_workspace(inputs.workspace);
     cache::ensure_version_stamp(&layout.root)?;
     let dir = layout.root.join("ts7");
@@ -114,7 +126,10 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Vec<ProjectRun>, CheckError> {
                 OsString::from("--runExternalCode"),
                 OsString::from("--noEmit"),
             ],
-            &[(inputs.shims_env, shims_value.clone())],
+            &[(inputs.shims_env, shims_value.clone())]
+                .into_iter()
+                .chain(inputs.mapper_env.iter().cloned())
+                .collect::<Vec<_>>(),
         )?;
         runs.push(ProjectRun {
             tsconfig: project,
@@ -122,7 +137,10 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Vec<ProjectRun>, CheckError> {
             output,
         });
     }
-    Ok(runs)
+    Ok(Ts7Output {
+        projects: runs,
+        shims,
+    })
 }
 
 /// The package TypeScript resolves our content mapper from: its

@@ -2110,6 +2110,7 @@ mod tests {
             code: 1109, // "Expression expected."
             message: "Expression expected.".into(),
             span_length: None,
+            chain: Vec::new(),
         }];
         let out = overlay_syntax_failures(&raw, &layout, &std::collections::HashMap::new());
         assert_eq!(out.len(), 1);
@@ -2177,6 +2178,7 @@ mod tests {
             code,
             message: String::new(),
             span_length: None,
+            chain: Vec::new(),
         };
         let raw = vec![
             // Two syntax errors in the same overlay — one guard entry.
@@ -2214,6 +2216,7 @@ mod tests {
             code: 2322,
             message: "x".to_string(),
             span_length: None,
+            chain: Vec::new(),
         };
         let mapped = map_diagnostic(raw, &layout, &map, &HashSet::new(), true).expect("mapped");
         assert_eq!(mapped.source_path, PathBuf::from("/proj/src/Foo.svelte"));
@@ -2232,6 +2235,7 @@ mod tests {
             code: 1000,
             message: "x".to_string(),
             span_length: None,
+            chain: Vec::new(),
         };
         let mapped =
             map_diagnostic(raw, &layout, &HashMap::new(), &HashSet::new(), true).expect("mapped");
@@ -2264,6 +2268,7 @@ mod tests {
             code: 7031,
             message: "Binding element 'fetch' implicitly has an 'any' type.".to_string(),
             span_length: Some(5),
+            chain: Vec::new(),
         };
         assert!(
             map_diagnostic(
@@ -2326,6 +2331,7 @@ mod tests {
             code: 1,
             message: "x".to_string(),
             span_length: None,
+            chain: Vec::new(),
         };
         assert!(map_diagnostic(raw_before, &layout, &map, &HashSet::new(), true).is_none());
         let raw_after = RawDiagnostic {
@@ -2336,6 +2342,7 @@ mod tests {
             code: 1,
             message: "x".to_string(),
             span_length: None,
+            chain: Vec::new(),
         };
         assert!(map_diagnostic(raw_after, &layout, &map, &HashSet::new(), true).is_none());
     }
@@ -2375,6 +2382,7 @@ mod tests {
             code: 1,
             message: "x".to_string(),
             span_length: None,
+            chain: Vec::new(),
         };
         // 15 is in range [10, 20) — offset 5 from overlay_start (10),
         // applied to source_start (50) = source line 55.
@@ -2415,6 +2423,7 @@ mod tests {
             code: 1,
             message: "x".to_string(),
             span_length: None,
+            chain: Vec::new(),
         };
         assert!(map_diagnostic(raw, &layout, &map, &HashSet::new(), true).is_none());
     }
@@ -2435,6 +2444,7 @@ mod tests {
             code: 1,
             message: "x".to_string(),
             span_length: None,
+            chain: Vec::new(),
         };
         let mapped = map_diagnostic(raw, &layout, &map, &HashSet::new(), true);
         // Empty line map for an overlay file now drops the diagnostic
@@ -2459,6 +2469,7 @@ mod tests {
             code: 1,
             message: "x".to_string(),
             span_length: None,
+            chain: Vec::new(),
         };
         let mapped = map_diagnostic(raw, &layout, &HashMap::new(), &HashSet::new(), true);
         // Without any line-map entry, diagnostics against an overlay
@@ -2489,6 +2500,7 @@ mod tests {
             code: 2345,
             message: "original message".to_string(),
             span_length: None,
+            chain: Vec::new(),
         };
         let mapped = map_diagnostic(raw, &layout, &map, &HashSet::new(), true).expect("mapped");
         assert_eq!(mapped.column, 42);
@@ -2554,6 +2566,7 @@ mod tests {
             code: 2344,
             message: "Type 'X' does not satisfy the constraint".to_string(),
             span_length: Some(1),
+            chain: Vec::new(),
         };
         let mapped =
             map_diagnostic(raw, &layout, &HashMap::new(), &HashSet::new(), true).expect("mapped");
@@ -2816,6 +2829,7 @@ mod tests {
             code: 2345,
             message: "mismatch".to_string(),
             span_length: Some(4),
+            chain: Vec::new(),
         };
         let mapped = map_diagnostic(raw, &layout, &m, &HashSet::new(), true).expect("mapped");
         assert_eq!(mapped.line, 5, "line must follow the token span");
@@ -2852,6 +2866,7 @@ mod tests {
             code,
             message: message.to_string(),
             span_length: Some(span),
+            chain: Vec::new(),
         }
     }
 
@@ -2976,6 +2991,7 @@ mod tests {
                 code,
                 message: "unused".to_string(),
                 span_length: Some(3),
+                chain: Vec::new(),
             };
             assert!(
                 map_diagnostic(raw, &layout, &m, &HashSet::new(), true).is_none(),
@@ -2993,6 +3009,7 @@ mod tests {
             code: 2322,
             message: "not assignable".to_string(),
             span_length: Some(3),
+            chain: Vec::new(),
         };
         assert!(
             map_diagnostic(real, &layout, &m, &HashSet::new(), true).is_some(),
@@ -3051,6 +3068,7 @@ mod tests {
             code: 2554,
             message: message.to_string(),
             span_length: Some(3),
+            chain: Vec::new(),
         };
         // 3-required-params contract: the synthetic 2-arg call site is
         // the artefact — drop.
@@ -3149,6 +3167,7 @@ mod tests {
             code,
             message: "x".to_string(),
             span_length: Some(1),
+            chain: Vec::new(),
         };
         assert!(
             map_diagnostic(diag(7028), &layout, &m, &HashSet::new(), true).is_none(),
@@ -3201,6 +3220,7 @@ mod tests {
             message: "An object literal cannot have multiple properties with the same name."
                 .to_string(),
             span_length: Some(6),
+            chain: Vec::new(),
         };
         let mapped = map_diagnostic(raw, &layout, &m, &HashSet::new(), true)
             .expect("user-code duplicate key must survive the attribute-key filter");
@@ -3251,6 +3271,7 @@ mod tests {
             message: "An object literal cannot have multiple properties with the same name."
                 .to_string(),
             span_length: Some(10),
+            chain: Vec::new(),
         };
         let mapped = map_diagnostic(raw, &layout, &m, &HashSet::new(), true)
             .expect("duplicate component prop keys are reported");
@@ -3311,6 +3332,7 @@ mod tests {
             message: "An object literal cannot have multiple properties with the same name."
                 .to_string(),
             span_length: Some(10),
+            chain: Vec::new(),
         };
         assert!(
             map_diagnostic(raw, &layout, &m, &HashSet::new(), true).is_none(),

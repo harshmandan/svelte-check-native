@@ -26,8 +26,16 @@ fn shim_references() -> String {
     let Some(list) = std::env::var_os(SHIMS_ENV) else {
         return String::new();
     };
-    std::env::split_paths(&list)
+    let paths: Vec<std::path::PathBuf> = std::env::split_paths(&list)
         .filter(|p| !p.as_os_str().is_empty())
+        .collect();
+    shim_prefix(&paths)
+}
+
+/// The `/// <reference path=…>` lines the virtual text starts with.
+pub(crate) fn shim_prefix(paths: &[std::path::PathBuf]) -> String {
+    paths
+        .iter()
         .map(|p| {
             let path = p.to_string_lossy().replace('\\', "/");
             format!("/// <reference path={path:?} />\n")
@@ -126,6 +134,17 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
         let same = ts.get(vs as usize..ve as usize) == source.get(ss as usize..se as usize);
         out.push([vs, ve - vs, ss, se - ss, if same { 0 } else { 1 }]);
     }
+    // Code inside ignore markers stays unmapped, as svelte2tsx leaves
+    // its own: TypeScript then marks a problem there as in virtual code,
+    // and the check drops it. A verbatim span is cut around the region;
+    // an atom (lengths differ) that touches one is dropped.
+    let ignored = ignore_regions(ts);
+    if !ignored.is_empty() {
+        out = out
+            .into_iter()
+            .flat_map(|m| clip_ignored(m, &ignored))
+            .collect();
+    }
     // Virtual spans must not overlap: keep the earliest, then the tightest.
     out.sort_by_key(|m| (m[0], m[1]));
     let mut kept: Vec<[u32; 5]> = Vec::with_capacity(out.len());
@@ -137,16 +156,78 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
     kept
 }
 
-fn transform(file: &Path, source: &str, shims: &str) -> Value {
+/// The byte ranges of `/*svn:ignore_start*/ … /*svn:ignore_end*/`
+/// regions in the virtual text, markers included.
+fn ignore_regions(text: &str) -> Vec<(u32, u32)> {
+    let (open, close) = (
+        svn_typecheck::IGNORE_START_MARKER,
+        svn_typecheck::IGNORE_END_MARKER,
+    );
+    let mut regions = Vec::new();
+    let mut from = 0;
+    while let Some(start) = text[from..].find(open).map(|i| i + from) {
+        let end = text[start..]
+            .find(close)
+            .map_or(text.len(), |i| start + i + close.len());
+        regions.push((start as u32, end as u32));
+        from = end;
+    }
+    regions
+}
+
+/// `mapping` without the parts inside `ignored` (sorted, disjoint).
+fn clip_ignored(mapping: [u32; 5], ignored: &[(u32, u32)]) -> Vec<[u32; 5]> {
+    let [v_start, v_len, o_start, _, kind] = mapping;
+    let v_end = v_start + v_len;
+    let overlapping: Vec<&(u32, u32)> = ignored
+        .iter()
+        .filter(|(s, e)| *s < v_end && *e > v_start)
+        .collect();
+    if overlapping.is_empty() {
+        return vec![mapping];
+    }
+    if kind != 0 {
+        return Vec::new();
+    }
+    let mut pieces = Vec::new();
+    let mut cursor = v_start;
+    for (s, e) in overlapping
+        .into_iter()
+        .chain(std::iter::once(&(v_end, v_end)))
+    {
+        let piece_end = (*s).min(v_end);
+        if piece_end > cursor {
+            let shift = cursor - v_start;
+            pieces.push([
+                cursor,
+                piece_end - cursor,
+                o_start + shift,
+                piece_end - cursor,
+                0,
+            ]);
+        }
+        cursor = cursor.max(*e);
+    }
+    pieces
+}
+
+/// A component's virtual text and its mappings: the shim references,
+/// then the emitted TypeScript. `None` when svelte2tsx would refuse the
+/// file. Also how the check finds what a diagnostic in unmapped code
+/// points at.
+pub(crate) fn virtual_code(
+    file: &Path,
+    source: &str,
+    shims: &str,
+) -> (Option<(String, Vec<[u32; 5]>)>, bool) {
     let (doc, _section_errors) = svn_parser::parse_sections(source);
     let (fragment, _template_errors) =
         svn_parser::parse_all_template_runs(source, &doc.template.text_runs);
     let summary = svn_analyze::walk_template(&fragment, source);
     let is_ts = svn_parser::is_ts_svelte(source);
     let mut emitted = svn_emit::emit_document_with_lang(&doc, &fragment, &summary, file, is_ts);
-    let extension = if is_ts { ".ts" } else { ".js" };
     if emitted.rejected_by_svelte2tsx {
-        return json!({ "text": "", "extension": extension, "mappings": [], "diagnostics": [] });
+        return (None, is_ts);
     }
     // The shim references go first; shift every virtual offset past them.
     let prefix = shims.len() as u32;
@@ -157,13 +238,44 @@ fn transform(file: &Path, source: &str, shims: &str) -> Value {
     let mut text = String::with_capacity(shims.len() + emitted.typescript.len());
     text.push_str(shims);
     text.push_str(&std::mem::take(&mut emitted.typescript));
-    json!({ "text": text, "extension": extension, "mappings": maps, "diagnostics": [] })
+    (Some((text, maps)), is_ts)
 }
+
+fn transform(file: &Path, source: &str, shims: &str) -> Value {
+    let (code, is_ts) = virtual_code(file, source, shims);
+    let extension = if is_ts { ".ts" } else { ".js" };
+    match code {
+        Some((text, maps)) => {
+            json!({ "text": text, "extension": extension, "mappings": maps, "diagnostics": [] })
+        }
+        None => json!({ "text": "", "extension": extension, "mappings": [], "diagnostics": [] }),
+    }
+}
+
+/// Whether byte `offset` of a component's virtual text lies inside an
+/// ignore region.
+pub(crate) fn in_ignore_region(text: &str, offset: usize) -> bool {
+    ignore_regions(text)
+        .iter()
+        .any(|(start, end)| (*start as usize) <= offset && offset < (*end as usize))
+}
+
+/// The environment variables the check passes for the emit settings
+/// it uses itself, so the virtual text it rebuilds is byte for byte
+/// the mapper's: the render-name root, and the Svelte major (empty when
+/// there is no `svelte` install).
+pub(crate) const ROOT_ENV: &str = "SVN_MAPPER_ROOT";
+pub(crate) const SVELTE_MAJOR_ENV: &str = "SVN_MAPPER_SVELTE_MAJOR";
 
 /// Serve TypeScript's requests on stdin until it closes the stream.
 pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
-    // The TypeScript 7 mode checks Svelte 5 only.
-    svn_emit::set_svelte_major(Some(5));
+    if let Some(root) = std::env::var_os(ROOT_ENV) {
+        svn_emit::set_render_hash_root(Path::new(&root));
+    }
+    let major = std::env::var(SVELTE_MAJOR_ENV)
+        .ok()
+        .and_then(|v| v.parse().ok());
+    svn_emit::set_svelte_major(major);
     let shims: Arc<str> = shim_references().into();
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let mut reader = BufReader::new(std::io::stdin().lock());

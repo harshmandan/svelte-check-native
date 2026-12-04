@@ -45,17 +45,30 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         Ok(exe) => exe,
         Err(err) => return run_failed(&svn_typecheck::CheckError::from(err)),
     };
-    let runs = match svn_typecheck::ts7::check(&svn_typecheck::ts7::Ts7Inputs {
+    let svelte_major = svn_typecheck::workspace_svelte_major(check.workspace)
+        .map(|major| major.to_string())
+        .unwrap_or_default();
+    let mapper_env = [
+        (
+            content_mapper::ROOT_ENV,
+            check.workspace.as_os_str().to_owned(),
+        ),
+        (content_mapper::SVELTE_MAJOR_ENV, svelte_major.into()),
+    ];
+    let output = match svn_typecheck::ts7::check(&svn_typecheck::ts7::Ts7Inputs {
         workspace: check.workspace,
         tsconfig: check.tsconfig,
         compiler: &compiler,
         mapper_exe: &mapper_exe,
         shims_env: content_mapper::SHIMS_ENV,
+        mapper_env: &mapper_env,
         include_suggestions: check.include_suggestions,
     }) {
-        Ok(runs) => runs,
+        Ok(output) => output,
         Err(err) => return run_failed(&err),
     };
+    let runs = output.projects;
+    let shim_prefix = content_mapper::shim_prefix(&output.shims);
 
     // The program's files, across the projects, first occurrence first.
     let mut program_files: Vec<PathBuf> = Vec::new();
@@ -78,6 +91,8 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     }
 
     let mut diagnostics: Vec<svn_typecheck::CheckDiagnostic> = Vec::new();
+    // Problems in virtual code without a place in the original file.
+    let mut virtual_code: HashMap<PathBuf, Vec<&svn_typecheck::RawDiagnostic>> = HashMap::new();
     // Each failure with the project directory and the file it names.
     let mut failures: Vec<(PathBuf, Option<PathBuf>, &svn_typecheck::RawDiagnostic)> = Vec::new();
     for run in &runs {
@@ -96,8 +111,15 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             if !check.sources.js || !should_check_file(&file) {
                 continue;
             }
+            if raw.chain.iter().any(|line| line.contains(IN_VIRTUAL_CODE)) {
+                virtual_code.entry(file).or_default().push(raw);
+                continue;
+            }
             diagnostics.push(to_check_diagnostic(file, raw));
         }
+    }
+    for (file, raws) in virtual_code {
+        diagnostics.extend(unmapped_diagnostics(&file, &raws, &shim_prefix));
     }
     if !failures.is_empty() {
         output::print_failure(
@@ -204,11 +226,88 @@ fn to_check_diagnostic(
         end_column,
         severity: raw.severity,
         code: svn_typecheck::DiagnosticCode::Numeric(raw.code),
-        message: raw.message.clone(),
+        message: flattened_message(raw),
         source,
         code_description_url: None,
         position_unknown: raw.line == 0,
     }
+}
+
+/// The marker TypeScript chains under a problem in virtual code with
+/// no corresponding place in the original file (TS18074).
+const IN_VIRTUAL_CODE: &str = "This location is in virtual code produced by the content mapper";
+
+/// The message with its chain, as svelte-check flattens it: each level
+/// on its own line, indented two spaces per level, without TS18074.
+fn flattened_message(raw: &svn_typecheck::RawDiagnostic) -> String {
+    let mut message = raw.message.clone();
+    for line in raw
+        .chain
+        .iter()
+        .filter(|line| !line.contains(IN_VIRTUAL_CODE))
+    {
+        message.push('\n');
+        message.push_str(line);
+    }
+    message
+}
+
+/// Problems in a component's virtual code that map nowhere in it
+/// (svelte-check's `virtualCodeDiagnostics.ts`): one inside an ignore
+/// region of the virtual code is dropped; any other is reported at 1:1
+/// without a code frame, saying it is in generated code. The virtual
+/// text is rebuilt with the mapper's own emit to see where each lies.
+fn unmapped_diagnostics(
+    file: &Path,
+    raws: &[&svn_typecheck::RawDiagnostic],
+    shim_prefix: &str,
+) -> Vec<svn_typecheck::CheckDiagnostic> {
+    let text = std::fs::read_to_string(file)
+        .ok()
+        .and_then(|source| content_mapper::virtual_code(file, &source, shim_prefix).0)
+        .map(|(text, _)| text);
+    raws.iter()
+        .filter(|raw| {
+            let offset = text
+                .as_deref()
+                .and_then(|text| utf16_offset(text, raw.line, raw.column));
+            !matches!((text.as_deref(), offset), (Some(text), Some(offset))
+                if content_mapper::in_ignore_region(text, offset))
+        })
+        .map(|raw| {
+            let mut diagnostic = to_check_diagnostic(file.to_path_buf(), raw);
+            diagnostic.line = 1;
+            diagnostic.column = 1;
+            diagnostic.end_line = 1;
+            diagnostic.end_column = 1;
+            diagnostic.position_unknown = true;
+            diagnostic.message.push_str(
+                "\n(in code generated for this Svelte file, without a corresponding location)",
+            );
+            diagnostic
+        })
+        .collect()
+}
+
+/// The byte offset of 1-based `line` / UTF-16 `column` in `text`.
+fn utf16_offset(text: &str, line: u32, column: u32) -> Option<usize> {
+    let start = if line <= 1 {
+        0
+    } else {
+        text.match_indices('\n')
+            .nth(line as usize - 2)
+            .map(|(i, _)| i + 1)?
+    };
+    let mut units = column.saturating_sub(1) as usize;
+    let mut offset = start;
+    for ch in text[start..].chars() {
+        if units == 0 || ch == '\n' {
+            break;
+        }
+        units = units.saturating_sub(ch.len_utf16());
+        offset += ch.len_utf8();
+    }
+    Some(offset)
 }
 
 /// The Svelte compiler's diagnostics for one component: a fatal parse

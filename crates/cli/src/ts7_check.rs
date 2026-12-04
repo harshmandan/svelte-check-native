@@ -274,31 +274,123 @@ fn unmapped_diagnostics(
     raws: &[&svn_typecheck::RawDiagnostic],
     shim_prefix: &str,
 ) -> Vec<svn_typecheck::CheckDiagnostic> {
-    let text = std::fs::read_to_string(file)
-        .ok()
-        .and_then(|source| content_mapper::virtual_code(file, &source, shim_prefix).0)
-        .map(|code| code.text);
-    raws.iter()
-        .filter(|raw| {
-            let offset = text
-                .as_deref()
-                .and_then(|text| utf16_offset(text, raw.line, raw.column));
-            !matches!((text.as_deref(), offset), (Some(text), Some(offset))
-                if content_mapper::in_ignore_region(text, offset))
-        })
-        .map(|raw| {
-            let mut diagnostic = to_check_diagnostic(file.to_path_buf(), raw);
-            diagnostic.line = 1;
-            diagnostic.column = 1;
-            diagnostic.end_line = 1;
-            diagnostic.end_column = 1;
-            diagnostic.position_unknown = true;
-            diagnostic.message.push_str(
-                "\n(in code generated for this Svelte file, without a corresponding location)",
-            );
-            diagnostic
-        })
-        .collect()
+    let source = std::fs::read_to_string(file).ok();
+    let code = source
+        .as_deref()
+        .and_then(|source| content_mapper::virtual_code(file, source, shim_prefix).0);
+    let mut out = Vec::new();
+    for raw in raws {
+        let offset = code
+            .as_ref()
+            .and_then(|code| utf16_offset(&code.text, raw.line, raw.column));
+        if let (Some(code), Some(offset), Some(source)) = (&code, offset, source.as_deref()) {
+            if matches!(raw.code, 2769 | 2345)
+                && let Some(store) = store_argument_at(&code.text, offset)
+            {
+                out.extend(store_misuse(file, source, code, store, raw));
+                continue;
+            }
+            if content_mapper::in_ignore_region(&code.text, offset) {
+                continue;
+            }
+        }
+        let mut diagnostic = to_check_diagnostic(file.to_path_buf(), raw);
+        diagnostic.line = 1;
+        diagnostic.column = 1;
+        diagnostic.end_line = 1;
+        diagnostic.end_column = 1;
+        diagnostic.position_unknown = true;
+        diagnostic.message.push_str(
+            "\n(in code generated for this Svelte file, without a corresponding location)",
+        );
+        out.push(diagnostic);
+    }
+    out
+}
+
+/// The store name `x` when `offset` is on the argument of a hidden
+/// `let $x = __svn_store_get(x)`.
+fn store_argument_at(text: &str, offset: usize) -> Option<&str> {
+    let is_ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let start = text[..offset]
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| is_ident(*c))
+        .last()
+        .map_or(offset, |(i, _)| i);
+    let end = offset
+        + text[offset..]
+            .find(|c: char| !is_ident(c))
+            .unwrap_or(text.len() - offset);
+    let name = text.get(start..end).filter(|name| !name.is_empty())?;
+    let call = format!("let ${name} = __svn_store_get(");
+    text[..start].ends_with(&call).then_some(name)
+}
+
+/// svelte-check's store misuse relocation (`virtualCodeDiagnostics.ts`):
+/// one diagnostic per `$x` reference that maps into the original file,
+/// saying `x` isn't a store, followed by the original message.
+fn store_misuse(
+    file: &Path,
+    source: &str,
+    code: &content_mapper::VirtualCode,
+    store: &str,
+    raw: &svn_typecheck::RawDiagnostic,
+) -> Vec<svn_typecheck::CheckDiagnostic> {
+    let reference = format!("${store}");
+    let is_ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let message = format!(
+        "Cannot use '{store}' as a store. '{store}' needs to be an object with a subscribe method on it.\n\n{}",
+        flattened_message(raw)
+    );
+    let mut out = Vec::new();
+    for (at, _) in code.text.match_indices(&reference) {
+        let before = code.text[..at].chars().next_back();
+        let after = code.text[at + reference.len()..].chars().next();
+        if before.is_some_and(|c| is_ident(c) || c == '.') || after.is_some_and(is_ident) {
+            continue;
+        }
+        let Some(original) = map_to_original(&code.mappings, at) else {
+            continue;
+        };
+        if source.get(original..original + reference.len()) != Some(reference.as_str()) {
+            continue;
+        }
+        let (line, column) = line_utf16_column(source, original);
+        let (end_line, end_column) = line_utf16_column(source, original + reference.len());
+        let mut diagnostic = to_check_diagnostic(file.to_path_buf(), raw);
+        diagnostic.line = line;
+        diagnostic.column = column;
+        diagnostic.end_line = end_line;
+        diagnostic.end_column = end_column;
+        diagnostic.message = message.clone();
+        out.push(diagnostic);
+    }
+    out
+}
+
+/// The original byte a virtual byte maps to through the span map: its
+/// place in a verbatim span, the start of an atom's original range.
+fn map_to_original(mappings: &[[u32; 5]], virtual_offset: usize) -> Option<usize> {
+    let at = virtual_offset as u32;
+    let span = mappings
+        .iter()
+        .find(|[start, len, ..]| *start <= at && at < start + len)?;
+    let [v_start, _, o_start, _, kind] = *span;
+    Some(if kind == 0 {
+        (o_start + (at - v_start)) as usize
+    } else {
+        o_start as usize
+    })
+}
+
+/// 1-based line and UTF-16 column of byte `offset` in `text`.
+fn line_utf16_column(text: &str, offset: usize) -> (u32, u32) {
+    let before = &text[..offset.min(text.len())];
+    let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+    let line = before.matches('\n').count() as u32 + 1;
+    let column = before[line_start..].encode_utf16().count() as u32 + 1;
+    (line, column)
 }
 
 /// The byte offset of 1-based `line` / UTF-16 `column` in `text`.

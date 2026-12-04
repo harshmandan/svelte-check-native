@@ -1029,12 +1029,14 @@ fn write_quoted_prop_key_with_source(
 /// `children`) resolves to the name's last character.
 ///
 /// With a span map (the content mapper) svelte2tsx maps the `props` key to
-/// the whole component name instead, so such a diagnostic starts there.
+/// the whole tag name instead (`svelte:component` for a dynamic one), so
+/// such a diagnostic starts there.
 fn write_props_key(buf: &mut EmitBuffer, inst: &svn_analyze::ComponentInstantiation) {
     if crate::util::content_mapper_mode()
-        && let svn_analyze::ComponentCtor::Ensured { range, .. } = &inst.ctor
+        && matches!(inst.ctor, svn_analyze::ComponentCtor::Ensured { .. })
     {
-        buf.append_with_source("props", *range);
+        let name = svn_core::Range::new(inst.node_start + 1, inst.tag_name_end);
+        buf.append_with_source("props", name);
         buf.push(':');
         return;
     }

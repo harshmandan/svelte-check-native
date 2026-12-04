@@ -79,6 +79,13 @@ pub fn rewrite(content: &str, lang: ScriptLang) -> String {
         collect_root_declared(stmt, &mut declared_vars);
     }
 
+    // For the content mapper: the top-level `let`s svelte2tsx lets a
+    // `$:` comma list name as dependencies (see `comma_operand_edits`).
+    let lets = if crate::util::content_mapper_mode() {
+        top_level_lets(&parsed.program)
+    } else {
+        HashSet::new()
+    };
     let mut edits: Vec<Edit> = Vec::new();
     for stmt in &parsed.program.body {
         let Statement::LabeledStatement(labeled) = stmt else {
@@ -87,7 +94,12 @@ pub fn rewrite(content: &str, lang: ScriptLang) -> String {
         if labeled.label.name.as_str() != "$" {
             continue;
         }
-        edits.push(classify_and_rewrite(labeled, content, &declared_vars));
+        edits.push(classify_and_rewrite(
+            labeled,
+            content,
+            &declared_vars,
+            &lets,
+        ));
     }
 
     // Apply edits in reverse byte order so earlier positions don't
@@ -228,6 +240,7 @@ fn classify_and_rewrite(
     labeled: &LabeledStatement<'_>,
     content: &str,
     declared: &HashSet<SmolStr>,
+    lets: &HashSet<SmolStr>,
 ) -> Edit {
     let full_start = labeled.span.start as usize;
     let full_end = labeled.span.end as usize;
@@ -379,12 +392,152 @@ fn classify_and_rewrite(
     //   splice with the arrow into a call chain
     //   `…then(…)(() => {…})`. The semicolon forces the prior
     //   statement to terminate.
-    let original = &content[full_start..full_end];
+    let original = if crate::util::content_mapper_mode() {
+        comma_operand_edits(labeled, content, lets)
+    } else {
+        content[full_start..full_end].to_string()
+    };
     Edit {
         start: full_start,
         end: full_end,
         replacement: format!(";() => {{ {original} }};"),
     }
+}
+
+/// The `$:` statement's text with svelte2tsx's content-mapper rewrite of
+/// its comma lists (`reactiveStatementDiagnostics.ts`): listing `let`s
+/// as dependencies (`$: a, b, update()`) is intended, so every operand
+/// but the last that is a top-level `let` or a `$store` becomes
+/// `__sveltets_2_any(a)` (a call has side effects), and any other
+/// operand without side effects `(b, __sveltets_2_any(0))`, so that
+/// TypeScript's "left side of comma operator is unused" (2695) lands on
+/// the operand itself. For the statement's expression, or each
+/// expression statement directly in a `$: { … }` block.
+fn comma_operand_edits(
+    labeled: &LabeledStatement<'_>,
+    content: &str,
+    lets: &HashSet<SmolStr>,
+) -> String {
+    let start = labeled.span.start as usize;
+    let end = labeled.span.end as usize;
+    let mut expressions: Vec<&Expression<'_>> = Vec::new();
+    match &labeled.body {
+        Statement::ExpressionStatement(e) => expressions.push(&e.expression),
+        Statement::BlockStatement(block) => {
+            for inner in &block.body {
+                if let Statement::ExpressionStatement(e) = inner {
+                    expressions.push(&e.expression);
+                }
+            }
+        }
+        _ => {}
+    }
+    // `(offset, inserted text)`, applied back to front.
+    let mut inserts: Vec<(usize, &'static str)> = Vec::new();
+    for expression in expressions {
+        let Expression::SequenceExpression(sequence) = expression else {
+            continue;
+        };
+        let Some((_, operands)) = sequence.expressions.split_last() else {
+            continue;
+        };
+        for operand in operands {
+            let span = operand.span();
+            let (from, to) = (span.start as usize, span.end as usize);
+            let store_or_let = matches!(operand, Expression::Identifier(id)
+                if lets.contains(id.name.as_str())
+                    || (id.name.starts_with('$') && id.name.as_str() != "$"));
+            if store_or_let {
+                inserts.push((from, "__sveltets_2_any("));
+                inserts.push((to, ")"));
+            } else if !has_side_effects(operand) {
+                inserts.push((from, "("));
+                inserts.push((to, ", __sveltets_2_any(0))"));
+            }
+        }
+    }
+    inserts.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    let mut out = content[start..end].to_string();
+    for (at, text) in inserts {
+        out.insert_str(at - start, text);
+    }
+    out
+}
+
+/// Whether evaluating `expression` can have an effect: a call, `new`, a
+/// tagged template, `await`, `delete`, an assignment or `++` / `--`
+/// anywhere in it outside a function or class body.
+fn has_side_effects(expression: &Expression<'_>) -> bool {
+    use oxc_ast_visit::Visit;
+    struct Finder(bool);
+    impl<'a> Visit<'a> for Finder {
+        fn visit_expression(&mut self, it: &Expression<'a>) {
+            if self.0 {
+                return;
+            }
+            match it {
+                Expression::CallExpression(_)
+                | Expression::NewExpression(_)
+                | Expression::TaggedTemplateExpression(_)
+                | Expression::AwaitExpression(_)
+                | Expression::AssignmentExpression(_)
+                | Expression::UpdateExpression(_) => self.0 = true,
+                Expression::UnaryExpression(u)
+                    if u.operator == oxc_syntax::operator::UnaryOperator::Delete =>
+                {
+                    self.0 = true;
+                }
+                // Not evaluated here.
+                Expression::FunctionExpression(_)
+                | Expression::ArrowFunctionExpression(_)
+                | Expression::ClassExpression(_) => {}
+                _ => oxc_ast_visit::walk::walk_expression(self, it),
+            }
+        }
+    }
+    let mut finder = Finder(false);
+    finder.visit_expression(expression);
+    finder.0
+}
+
+/// The script's top-level `let`s (svelte2tsx's `getTopLevelLets`):
+/// declared with `let` / `export let`, and the names a `$: name = …`
+/// assigns.
+fn top_level_lets(program: &oxc_ast::ast::Program<'_>) -> HashSet<SmolStr> {
+    let mut lets = HashSet::new();
+    for stmt in &program.body {
+        let declaration = match stmt {
+            Statement::VariableDeclaration(d) => Some(&**d),
+            Statement::ExportDeclaration(e) => match &e.declaration {
+                Declaration::VariableDeclaration(d) => Some(&**d),
+                _ => None,
+            },
+            Statement::LabeledStatement(labeled) if labeled.label.name.as_str() == "$" => {
+                if let Statement::ExpressionStatement(e) = &labeled.body
+                    && let Expression::AssignmentExpression(assign) = &e.expression
+                    && matches!(assign.operator, oxc_ast::ast::AssignmentOperator::Assign)
+                {
+                    if let oxc_ast::ast::AssignmentTarget::AssignmentTargetIdentifier(id) =
+                        &assign.left
+                    {
+                        lets.insert(SmolStr::from(id.name.as_str()));
+                    } else {
+                        lets.extend(collect_destructure_names(&assign.left));
+                    }
+                }
+                None
+            }
+            _ => None,
+        };
+        if let Some(declaration) = declaration
+            && declaration.kind == oxc_ast::ast::VariableDeclarationKind::Let
+        {
+            for declarator in &declaration.declarations {
+                collect_from_pattern(&declarator.id, &mut lets);
+            }
+        }
+    }
+    lets
 }
 
 /// Collect every identifier name introduced by a destructuring

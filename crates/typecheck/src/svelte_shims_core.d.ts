@@ -622,6 +622,11 @@ declare const __svn_create_component_any: typeof __sveltets_2_createComponentAny
  * the original (possibly uninitialised-shaped) type.
  */
 declare function __svn_any(x: any): any;
+/**
+ * svelte2tsx's own name. The content mapper's `$:` comma-list rewrite
+ * (`$: a, b, update()` → `__sveltets_2_any(a), …`) calls it.
+ */
+declare function __sveltets_2_any(...dummy: any[]): any;
 
 /**
  * Type-erasing wrapper that returns `{}` regardless of its inputs.

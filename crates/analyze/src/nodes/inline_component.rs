@@ -231,6 +231,7 @@ pub(crate) fn collect_instantiation_inner(
             element_directives,
             start_tag_end: start_tag_end(range_start, range_end, children, source),
             node_start: range_start,
+            tag_name_end,
             fills_parent_slot,
         });
 }

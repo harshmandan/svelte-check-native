@@ -123,6 +123,18 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     for (file, raws) in virtual_code {
         diagnostics.extend(unmapped_diagnostics(&file, &raws, &shim_prefix));
     }
+    if check.sources.js {
+        let check_js = svn_core::tsconfig::load(check.tsconfig)
+            .ok()
+            .and_then(|config| config.compiler_options.check_js)
+            .unwrap_or(false);
+        for file in program_files
+            .iter()
+            .filter(|f| is_svelte(f) && should_check_file(f))
+        {
+            apply_template_directives(file, check_js, &mut diagnostics);
+        }
+    }
     // svelte-check's TypeScript 7 post-processing of `.svelte` files
     // (`middleware/diagnostics.ts` `transformDiagnostics`).
     let mut file_rules: HashMap<PathBuf, Option<SvelteFileRules>> = HashMap::new();
@@ -508,6 +520,151 @@ impl SvelteFileRules {
         // Deprecations of generated names (`'$$_…'`, `'$$_….$on'`).
         !(code == 6387 && d.message.contains("'$$_"))
     }
+}
+
+/// A template comment `<!-- @ts-expect-error -->` / `<!-- @ts-ignore -->`
+/// that ends its line is, for svelte2tsx's content mapper, the same
+/// TypeScript directive in the virtual code, whose template keeps the
+/// original line structure (`Comment.ts`). TypeScript's rule then holds
+/// for the template's lines: a problem is suppressed when the nearest
+/// line above it that is neither blank nor only comments holds the
+/// directive, and an `@ts-expect-error` that suppressed nothing is
+/// reported on its comment (2578). Our emit spreads one template line
+/// over several, so the rule is applied to the mapped positions here.
+/// Suggestions are never suppressed; nothing applies where TypeScript
+/// doesn't check the file.
+fn apply_template_directives(
+    file: &Path,
+    check_js: bool,
+    diagnostics: &mut Vec<svn_typecheck::CheckDiagnostic>,
+) {
+    let Ok(source) = std::fs::read_to_string(file) else {
+        return;
+    };
+    if !source.contains("@ts-") {
+        return;
+    }
+    let ts = svn_parser::is_ts_svelte(&source);
+    if !(ts || check_js || source.contains("@ts-check")) || source.contains("@ts-nocheck") {
+        return;
+    }
+    let directives = template_directives(&source);
+    if directives.is_empty() {
+        return;
+    }
+    let lines: Vec<&str> = source.split('\n').collect();
+    let only_comments = |line: &str| {
+        let mut rest = line.trim();
+        while let Some(stripped) = rest.strip_prefix("<!--") {
+            let Some(end) = stripped.find("-->") else {
+                return false;
+            };
+            rest = stripped[end + 3..].trim_start();
+        }
+        rest.is_empty()
+    };
+    let mut used = vec![false; directives.len()];
+    diagnostics.retain(|d| {
+        if d.source_path != file
+            || d.position_unknown
+            || matches!(d.severity, svn_typecheck::Severity::Hint)
+        {
+            return true;
+        }
+        let mut line = d.line.saturating_sub(1);
+        while line >= 1 {
+            if let Some(i) = directives.iter().position(|dir| dir.line == line) {
+                used[i] = true;
+                return false;
+            }
+            if !lines
+                .get(line as usize - 1)
+                .is_some_and(|text| only_comments(text))
+            {
+                break;
+            }
+            line -= 1;
+        }
+        true
+    });
+    for (directive, used) in directives.iter().zip(used) {
+        if used || !directive.expect_error {
+            continue;
+        }
+        let (line, column) = line_utf16_column(&source, directive.range.0);
+        let (end_line, end_column) = line_utf16_column(&source, directive.range.1);
+        diagnostics.push(svn_typecheck::CheckDiagnostic {
+            source_path: file.to_path_buf(),
+            line,
+            column,
+            end_line,
+            end_column,
+            severity: svn_typecheck::Severity::Error,
+            code: svn_typecheck::DiagnosticCode::Numeric(2578),
+            message: "Unused '@ts-expect-error' directive.".to_string(),
+            source: if ts {
+                svn_typecheck::DiagnosticSource::Ts
+            } else {
+                svn_typecheck::DiagnosticSource::Js
+            },
+            code_description_url: None,
+            position_unknown: false,
+        });
+    }
+}
+
+struct TemplateDirective {
+    /// 1-based line of the comment.
+    line: u32,
+    expect_error: bool,
+    /// Byte range of the whole comment.
+    range: (usize, usize),
+}
+
+/// The template's directive comments: outside the top-level `<script>`
+/// and `<style>` tags, ending their line.
+fn template_directives(source: &str) -> Vec<TemplateDirective> {
+    let skipped: Vec<(usize, usize)> = top_level_tags(source, "script")
+        .chain(top_level_tags(source, "style"))
+        .map(|(_, range)| range)
+        .collect();
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(at) = source[from..].find("<!--").map(|i| i + from) {
+        let Some(end) = source[at + 4..].find("-->").map(|i| at + 4 + i + 3) else {
+            break;
+        };
+        from = end;
+        if skipped.iter().any(|&(s, e)| at >= s && at < e) {
+            continue;
+        }
+        let rest = &source[end..];
+        let line_rest = &rest[..rest.find('\n').unwrap_or(rest.len())];
+        if !line_rest.trim().is_empty() {
+            continue;
+        }
+        let data = source[at + 4..end - 3].trim_start();
+        let directive = match data.strip_prefix("@ts-expect-error") {
+            Some(after) => Some((true, after)),
+            None => data.strip_prefix("@ts-ignore").map(|after| (false, after)),
+        };
+        let Some((expect_error, after)) = directive else {
+            continue;
+        };
+        if after
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        {
+            continue;
+        }
+        out.push(TemplateDirective {
+            line: source[..at].matches('\n').count() as u32 + 1,
+            expect_error,
+            range: (at, end),
+        });
+    }
+    out
 }
 
 /// `<tag …>` start tags at the top level of a component, each with the

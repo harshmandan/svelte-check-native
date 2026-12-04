@@ -124,6 +124,15 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
                 let lead = (vt.len() - vt.trim_start().len()) as u32;
                 let len = vt.trim().len() as u32;
                 out.push([vs + lead, len, ss + off as u32, len, 0]);
+            } else if let Some(runs) =
+                inserted_into(vt, st.trim()).filter(|_| !st.trim().is_empty())
+            {
+                // The source line with text inserted (the `$:` comma-list
+                // rewrite): each source stretch keeps its own place.
+                let lead = (st.len() - st.trim_start().len()) as u32;
+                for (v, s, len) in runs {
+                    out.push([vs + v, len, ss + lead + s, len, 0]);
+                }
             } else if ve > vs && se > ss {
                 out.push([vs, ve - vs, ss, se - ss, 1]);
             }
@@ -153,6 +162,29 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
             .collect();
     }
     innermost_spans(out)
+}
+
+/// When `emitted` is `source` with only text inserted, the stretches of
+/// `source` in it as `(emitted offset, source offset, length)`, matched
+/// leftmost.
+fn inserted_into(emitted: &str, source: &str) -> Option<Vec<(u32, u32, u32)>> {
+    let (e, s) = (emitted.as_bytes(), source.as_bytes());
+    let mut runs: Vec<(u32, u32, u32)> = Vec::new();
+    let mut i = 0;
+    for (j, &b) in s.iter().enumerate() {
+        while i < e.len() && e[i] != b {
+            i += 1;
+        }
+        if i == e.len() {
+            return None;
+        }
+        match runs.last_mut() {
+            Some((v, from, len)) if *v + *len == i as u32 && *from + *len == j as u32 => *len += 1,
+            _ => runs.push((i as u32, j as u32, 1)),
+        }
+        i += 1;
+    }
+    Some(runs)
 }
 
 /// Virtual spans must not overlap. The emitter's maps nest (a component

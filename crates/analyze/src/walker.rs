@@ -414,6 +414,10 @@ pub struct ComponentInstantiation {
     /// (i.e. inside the right `{#each}` / `{#if}` / `{#snippet}` body)
     /// when re-walking the template fragment.
     pub node_start: u32,
+    /// End of the tag name in the start tag (svelte2tsx's `tagNameEnd`):
+    /// `node_start + 1 ..tag_name_end` is the name, `svelte:component`
+    /// included.
+    pub tag_name_end: u32,
     /// SVELTE-4-COMPAT: the component's nearest enclosing element,
     /// component or snippet is a component, so a text `slot="x"` on it
     /// names a slot of that parent (and its `let:` names read that slot)

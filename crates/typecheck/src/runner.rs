@@ -133,6 +133,28 @@ pub fn run(
     extended_diagnostics: bool,
     include_suggestions: bool,
 ) -> Result<RunOutput, RunError> {
+    run_with(
+        tsgo,
+        overlay_tsconfig,
+        workspace,
+        extended_diagnostics,
+        include_suggestions,
+        &[],
+        &[],
+    )
+}
+
+/// [`run`] with more compiler arguments and environment variables for
+/// the compiler (and the processes it starts, such as a content mapper).
+pub fn run_with(
+    tsgo: &TsgoBinary,
+    overlay_tsconfig: &Path,
+    workspace: &Path,
+    extended_diagnostics: bool,
+    include_suggestions: bool,
+    extra_args: &[std::ffi::OsString],
+    env: &[(&str, std::ffi::OsString)],
+) -> Result<RunOutput, RunError> {
     let mut args: Vec<std::ffi::OsString> = vec![
         "--project".into(),
         overlay_tsconfig.into(),
@@ -149,6 +171,7 @@ pub fn run(
         args.push("--noUnusedLocals".into());
         args.push("--noUnusedParameters".into());
     }
+    args.extend(extra_args.iter().cloned());
     // TS 7.0 parallelism knobs, exposed via env vars while we
     // validate impact. Eventually become first-class CLI flags on
     // `svelte-check-native`. See `notes/ts7-tracking.md`.
@@ -181,6 +204,9 @@ pub fn run(
         c
     };
     cmd.current_dir(workspace);
+    for (name, value) in env {
+        cmd.env(name, value);
+    }
     // The compiler is a short-lived Go process whose parse phase
     // allocates in one large burst; with default GC pacing a
     // significant share of that phase goes to the collector returning

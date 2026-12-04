@@ -348,9 +348,10 @@ pub(crate) fn emit_default_export_declarations_ts(
     );
     if let Some(g) = generics {
         let g_args = generic_arg_names(g);
+        let g_alias = crate::util::generic_alias_params(g);
         let _ = writeln!(
             buf,
-            "type __svn_component_default<{g}> = InstanceType<typeof __svn_component_default<{g_args}>>;"
+            "type __svn_component_default<{g_alias}> = InstanceType<typeof __svn_component_default<{g_args}>>;"
         );
     } else {
         let _ = writeln!(

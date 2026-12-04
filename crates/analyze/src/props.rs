@@ -187,8 +187,7 @@ pub struct PropsInfo {
     pub props_with_unknown: bool,
     /// A `$props()` call initialises a top-level declarator. With no
     /// destructure and no annotation (`let props = $props()`), upstream
-    /// names a `$$ComponentProps` alias it never declares, so the
-    /// component's props resolve to `any`.
+    /// types the component's props as `Record<string, any>`.
     pub props_rune: bool,
     /// The first `$props()` call binds an object pattern
     /// (`let { … } = $props()`), the only shape upstream's best-effort

@@ -35,7 +35,7 @@ for the current scoreboard (`notes/ROADMAP.md`), open work
   missing tsrs fails instead of falling back.
 - **Upstream submodule:** `language-tools/` is a pinned submodule of
   `sveltejs/language-tools` — used as the source of truth for upstream's
-  CLI behavior, the 63 `.v5` test fixtures from `svelte2tsx` that form
+  CLI behavior, the 75 `.v5` test fixtures from `svelte2tsx` that form
   our parity gate, and the `isKitFile` / `findFiles` algorithms whose
   output we mirror byte-for-byte.
 - **Strictness:** We are not stricter or lax-er than the upstream. The
@@ -454,7 +454,7 @@ cargo test --test emit_snapshots` accepts deliberate emit changes;
 default mode fails on any mismatch with a contextual diff. Hundreds
 of snapshots across three corpora:
 
-- `svelte2tsx_v5/` — upstream's 63 `.v5` samples (full-component).
+- `svelte2tsx_v5/` — upstream's 75 `.v5` samples (full-component).
 - `htmlx2jsx/` — upstream's template-control-flow samples,
   filtered against a Svelte-4 skip list.
 - `bugs/` — our grey-box fixtures (one per regression-locked bug).

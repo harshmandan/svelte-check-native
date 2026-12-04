@@ -106,9 +106,9 @@ pub fn kit_prop_decl(name: &str, kind: RouteKind) -> Option<&'static str> {
 /// renders one into it), and a pattern with non-simple elements
 /// (`...rest`, nested patterns, computed keys) widens the result with
 /// `& Record<string, any>` — or is bare `Record<string, any>` when
-/// nothing else was pushed. With nothing pushed and nothing to widen,
-/// upstream declares no props type at all and the component's props
-/// resolve to `any`; `None` tells the caller to do the same.
+/// nothing else was pushed. With nothing pushed and nothing to widen
+/// the component takes no props: `None` tells the caller to type them
+/// `Record<string, never>` and leave the destructure unannotated.
 pub fn synthesize_route_props_type(
     kind: RouteKind,
     prop_keys: &[&str],
@@ -213,7 +213,7 @@ mod tests {
     }
 
     #[test]
-    fn synth_returns_none_when_nothing_is_typed() {
+    fn synth_returns_none_when_no_prop_is_typed() {
         assert_eq!(
             synthesize_route_props_type(RouteKind::Page, &["heading"], false),
             None

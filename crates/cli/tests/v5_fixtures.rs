@@ -1,6 +1,6 @@
 //! svelte2tsx `.v5` fixture parity suite.
 //!
-//! Walks the 63 Svelte-5-only fixtures from upstream svelte2tsx's test
+//! Walks the Svelte-5-only (`.v5`) fixtures from upstream svelte2tsx's test
 //! corpus and asserts our binary produces zero TypeScript errors against each.
 //! Each fixture is a known-good Svelte 5 component so any error we
 //! report is a real fidelity gap.
@@ -80,14 +80,14 @@ fn v5_fixtures_suite() {
     eprintln!("\n{summary_line}");
 
     // Gate on the parity-pass count. Format:
-    //   "v5 fixtures: 47/63 (40 clean, 7 within-baseline), 16 failed"
+    //   "v5 fixtures: 59/75 (41 clean, 18 within-baseline), 16 failed"
     // Lock the floor at the current baseline so regressions fail CI;
     // bump MIN_PASSED upward whenever we land more parity wins.
     //
     // Subprocess-failure path (no summary line) → 0/0 → MIN_PASSED
     // assertion fires immediately.
     let (passed, failed, skipped) = parse_summary(summary_line);
-    const MIN_PASSED: usize = 52;
+    const MIN_PASSED: usize = 59;
     // `declaration-tag-async.v5` awaits in a template expression; the
     // compiler rejects that with `experimental_async` unless the
     // project enables `experimental.async`, which these bare samples

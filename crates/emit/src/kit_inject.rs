@@ -12,7 +12,7 @@
 //! Shipped branches:
 //!
 //! - `+server.ts` HTTP handlers (`GET` / `POST` / `PUT` / `PATCH` /
-//!   `DELETE` / `OPTIONS` / `HEAD` / `fallback`) — inject
+//!   `DELETE` / `OPTIONS` / `HEAD` / `QUERY` / `fallback`) — inject
 //!   `: import('./$types.js').RequestEvent` on the single untyped
 //!   parameter, plus a return-type constraint (`Promise<Response>` for
 //!   `async`, else `Response | Promise<Response>`) when the handler has
@@ -59,7 +59,7 @@ use crate::jsdoc::{attached_jsdoc_tags, has_satisfies_tag, has_type_tag};
 /// per the SvelteKit runtime. Order matches upstream svelte2tsx's
 /// `insertApiMethod` sequence for parity.
 const SERVER_HANDLER_NAMES: &[&str] = &[
-    "GET", "PUT", "POST", "PATCH", "DELETE", "OPTIONS", "HEAD", "fallback",
+    "GET", "PUT", "POST", "PATCH", "DELETE", "OPTIONS", "HEAD", "QUERY", "fallback",
 ];
 
 /// Local view onto the centralised classifier — the only shapes
@@ -1327,6 +1327,13 @@ export async function POST({ request }) { return new Response(''); }
 ";
         let got = inject(&server_path(), source).unwrap();
         assert!(got.contains("{ url }: import('./$types.js').RequestEvent"));
+        assert!(got.contains("{ request }: import('./$types.js').RequestEvent"));
+    }
+
+    #[test]
+    fn injects_on_query_handler() {
+        let source = "export async function QUERY({ request }) { return new Response(''); }";
+        let got = inject(&server_path(), source).unwrap();
         assert!(got.contains("{ request }: import('./$types.js').RequestEvent"));
     }
 

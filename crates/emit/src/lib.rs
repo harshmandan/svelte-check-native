@@ -627,8 +627,8 @@ fn emit_document_with_render_name(
     // see `sveltekit::synthesize_route_props_type`). It runs for JS
     // components too, unless a leading `@type` comment already types
     // the declaration. The outer `Some` says the route branch applies;
-    // an inner `None` means it produced no type and upstream leaves the
-    // props `any`.
+    // an inner `None` means no prop is typed: the component takes no
+    // props (`Record<string, never>`) and the destructure stays bare.
     //
     // For TS the result feeds `props_info.type_text`, so the
     // `$$ComponentProps` alias and the destructure annotation both
@@ -654,7 +654,7 @@ fn emit_document_with_render_name(
     let route_props_override: Option<String> = match &route_props_synth {
         Some(Some(body)) if is_ts => Some(body.clone()),
         Some(Some(_)) => None,
-        Some(None) => Some("any".to_string()),
+        Some(None) => Some("Record<string, never>".to_string()),
         None => None,
     };
     let synth_override: Option<String> = route_props_override.or_else(|| {
@@ -671,16 +671,22 @@ fn emit_document_with_render_name(
             if route_props_synth.is_some() {
                 return None;
             }
-            // `let props = $props()` with nothing to name: upstream's
-            // `$$ComponentProps` alias goes undeclared and the props
-            // type is `any`.
+            // `$props()` with no prop to name: `let props = $props()`
+            // takes any props, `let {} = $props()` takes none. Upstream
+            // declares the alias for both but annotates neither binding.
             (raw_props_info.props_rune
                 && raw_props_info.type_text.is_none()
                 && !raw_props_info.props_with_unknown
                 && raw_props_info.destructures[..raw_props_info.first_props_call_len]
                     .iter()
                     .all(|d| d.local_only || d.is_rest))
-            .then(|| "any".to_string())
+            .then(|| {
+                if raw_props_info.props_object_pattern {
+                    "Record<string, never>".to_string()
+                } else {
+                    "Record<string, any>".to_string()
+                }
+            })
         })
     });
     // Two-step construction with no post-build mutation: emit-time
@@ -1110,15 +1116,21 @@ fn emit_document_with_render_name(
     // rename/find-references to work seamlessly and for the
     // destructure's `data`/`form`/etc. locals to pick up the
     // synthesized route type rather than `$props()`'s loose return.
-    let will_emit_component_props_alias = props_info
+    // A synthesised type is always aliased in TS, an annotation only
+    // when it is a `{ … }` literal. `Record<string, never>` (no prop to
+    // name) is aliased but, as upstream, never annotates the binding.
+    let ty_is_literal = props_info
         .type_text
         .as_deref()
-        .is_some_and(|t| t.trim_start().starts_with('{'))
+        .is_some_and(|t| t.trim_start().starts_with('{'));
+    let should_alias = props_info.type_text.is_some()
         && match props_info.source {
             svn_analyze::PropsSource::SynthesisedFromDestructure => is_ts,
-            svn_analyze::PropsSource::RuneAnnotation => true,
+            svn_analyze::PropsSource::RuneAnnotation => ty_is_literal,
             _ => false,
         };
+    let will_emit_component_props_alias =
+        should_alias && props_info.type_text.as_deref() != Some("Record<string, never>");
     // SVELTE-4-COMPAT: when `type NAME = $$Generic[<args>];` declarations
     // synthesised the render-fn's generic param list (see
     // `synthesise_generics_from_dollar_generic`), blank those
@@ -1254,10 +1266,17 @@ fn emit_document_with_render_name(
     // `Function`, `= {}` → `Record<string, any>`, `= null` → widen
     // to `any`, …) so the synthesised typedef matches upstream's
     // shape on the synth path.
+    // A `$props()` with no prop to name still gets the typedef
+    // (`Record<string, any>` / `Record<string, never>`), unannotated.
     let synthesised_js_props_typedef = if let (false, Some(route)) = (is_ts, &route_props_synth) {
-        route.clone()
+        route.clone().or_else(|| props_info.type_text.clone())
     } else if !is_ts {
-        if should_synthesise_js_props(&props_info) {
+        if matches!(
+            props_info.source,
+            svn_analyze::PropsSource::SynthesisedFromDestructure
+        ) {
+            props_info.type_text.clone()
+        } else if should_synthesise_js_props(&props_info) {
             synthesise_js_props_typedef_body(&props_info)
         } else {
             None
@@ -1283,7 +1302,7 @@ fn emit_document_with_render_name(
         buf.push_str("\n");
     }
 
-    // TS overlay: wrap inline-literal Props types in a module-scope
+    // TS overlay: wrap synthesised and inline-literal Props types in a
     // `type $$ComponentProps = …;` alias and swap the literal for the
     // alias name in downstream emit. Two cases feed this path:
     //
@@ -1299,20 +1318,10 @@ fn emit_document_with_render_name(
     // Consumer error messages then reference `$$ComponentProps` as the
     // target type rather than the inlined literal structure — matches
     // upstream byte-for-byte on excess-prop errors.
-    let ty_is_literal = props_info
-        .type_text
-        .as_deref()
-        .is_some_and(|t| t.trim_start().starts_with('{'));
-    // svelte2tsx moves a `$props()` annotation into the
-    // alias whatever the script's language: in a JavaScript component
-    // the alias is itself type syntax (TS8008 on its name), and the
-    // annotation it replaces is fenced off.
-    let should_alias = ty_is_literal
-        && match props_info.source {
-            svn_analyze::PropsSource::SynthesisedFromDestructure => is_ts,
-            svn_analyze::PropsSource::RuneAnnotation => true,
-            _ => false,
-        };
+    // svelte2tsx moves a `$props()` annotation into the alias (see
+    // `should_alias` above) whatever the script's language: in a
+    // JavaScript component the alias is itself type syntax (TS8008 on
+    // its name), and the annotation it replaces is fenced off.
     // Alias placement: ALWAYS body-local when emitting `type
     // $$ComponentProps = …`. Two reasons body-scope is the right home:
     //

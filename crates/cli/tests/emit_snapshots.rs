@@ -11,7 +11,7 @@
 //! Inputs come from three corpora, walked in order:
 //!
 //! 1. `language-tools/packages/svelte2tsx/test/svelte2tsx/samples/*.v5/`
-//!    — upstream's 63 Svelte-5 svelte2tsx samples.
+//!    — upstream's Svelte-5 (`.v5`) svelte2tsx samples.
 //! 2. `language-tools/packages/svelte2tsx/test/htmlx2jsx/samples/`
 //!    — ~147 template-control-flow samples, minus Svelte-4-only ones
 //!    listed in SKIP_HTMLX.

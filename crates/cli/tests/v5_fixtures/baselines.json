@@ -340,6 +340,74 @@
                     "code": 2307
                 }
             ]
+        },
+        "ts-span-component-bindings.v5": {
+            "reason": "Imports `./Child.svelte`, which the sample does not include. Default svelte-check reports the missing module (TS2307); `--tsgo` cannot, and our tsgo-mode enhancement restores it.",
+            "expected_errors": [
+                {
+                    "file": "src/input.svelte",
+                    "line": 1,
+                    "column": 22,
+                    "code": 2307
+                }
+            ]
+        },
+        "ts-span-reactive-comma.v5": {
+            "reason": "A span-mapping sample: `$: a, b, c` leaves comma operands unused, which upstream reports three times at the statement (TS2695).",
+            "expected_errors": [
+                {
+                    "file": "src/input.svelte",
+                    "line": 5,
+                    "column": 7,
+                    "code": 2695
+                },
+                {
+                    "file": "src/input.svelte",
+                    "line": 5,
+                    "column": 7,
+                    "code": 2695
+                },
+                {
+                    "file": "src/input.svelte",
+                    "line": 5,
+                    "column": 7,
+                    "code": 2695
+                }
+            ]
+        },
+        "ts-span-template-directives.v5": {
+            "reason": "A span-mapping sample: template directives read properties that `number` lacks, one TS2339 each, as upstream reports.",
+            "expected_errors": [
+                {
+                    "file": "src/input.svelte",
+                    "line": 5,
+                    "column": 16,
+                    "code": 2339
+                },
+                {
+                    "file": "src/input.svelte",
+                    "line": 9,
+                    "column": 16,
+                    "code": 2339
+                },
+                {
+                    "file": "src/input.svelte",
+                    "line": 11,
+                    "column": 16,
+                    "code": 2339
+                }
+            ]
+        },
+        "ts-span-transition-arguments.v5": {
+            "reason": "A span-mapping sample that puts `in:` beside `transition:` on one element; the Svelte compiler rejects it (transition_conflict), as upstream reports.",
+            "expected_errors": [
+                {
+                    "file": "src/input.svelte",
+                    "line": 7,
+                    "column": 38,
+                    "code": "transition_conflict"
+                }
+            ]
         }
     }
 }

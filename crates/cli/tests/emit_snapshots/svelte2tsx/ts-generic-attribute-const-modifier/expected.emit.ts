@@ -23,6 +23,6 @@ interface $$IsomorphicComponent {
     z_$$bindings?: ReturnType<__svn_Render_e40e2c10<any>['bindings']>;
 }
 const __svn_component_default: $$IsomorphicComponent = null as any;
-type __svn_component_default<const T extends readonly string[]> = InstanceType<typeof __svn_component_default<T>>;
+type __svn_component_default<T extends readonly string[]> = InstanceType<typeof __svn_component_default<T>>;
 export default __svn_component_default;
 

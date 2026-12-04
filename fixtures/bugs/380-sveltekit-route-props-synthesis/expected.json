@@ -1,6 +1,18 @@
 {
     "errors": [
         {
+            "file": "src/lib/Use.svelte",
+            "line": 3,
+            "column": 9,
+            "code": 2322
+        },
+        {
+            "file": "src/lib/Use.svelte",
+            "line": 3,
+            "column": 21,
+            "code": 2322
+        },
+        {
             "file": "src/routes/+page.svelte",
             "line": 3,
             "column": 14,

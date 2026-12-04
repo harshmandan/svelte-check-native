@@ -241,6 +241,37 @@ pub(crate) fn generic_arg_names(generics: &str) -> String {
     names.join(", ")
 }
 
+/// The `generics=` parameter list for a type alias: each parameter's
+/// text from its name on, dropping the `const` / `in` / `out`
+/// modifiers a type alias can't carry (TS1277). Mirrors svelte2tsx's
+/// `Generics.toTypeAliasDefinitionString`. Falls back to the list as
+/// written when it does not parse.
+pub(crate) fn generic_alias_params(generics: &str) -> String {
+    const PREFIX: &str = "function __svn_generics<";
+    let wrapped = format!("{PREFIX}{generics}>() {{}}");
+    let alloc = oxc_allocator::Allocator::default();
+    let parsed = svn_parser::parse_script_body(&alloc, &wrapped, svn_parser::ScriptLang::Ts);
+    let params: Vec<&str> = parsed
+        .program
+        .body
+        .first()
+        .and_then(|stmt| match stmt {
+            oxc_ast::ast::Statement::FunctionDeclaration(f) => f.type_parameters.as_deref(),
+            _ => None,
+        })
+        .map(|tps| {
+            tps.params
+                .iter()
+                .filter_map(|p| wrapped.get(p.name.span.start as usize..p.span.end as usize))
+                .collect()
+        })
+        .unwrap_or_default();
+    if params.is_empty() {
+        return generics.to_string();
+    }
+    params.join(", ")
+}
+
 /// Extract the `generics=` attribute value from the instance `<script>`
 /// if present.
 ///

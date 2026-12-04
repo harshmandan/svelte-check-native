@@ -449,7 +449,22 @@ pub(crate) fn emit_render_body_return(
             buf,
             "    return {{ props: {{ ...__svn_ensure_right_props<{lets_shape}>("
         );
-        buf.push_str("__svn_any(\"\") as $$Props");
+        // svelte2tsx's span map puts a problem with the check (the
+        // argument) on the `$$Props` declaration's name.
+        match (
+            crate::util::content_mapper_mode(),
+            props_info.dollar_props_name_span,
+            doc.instance_script.as_ref(),
+        ) {
+            (true, Some((start, end)), Some(script)) => {
+                let base = script.content_range.start;
+                buf.append_with_source(
+                    "__svn_any(\"\") as $$Props",
+                    svn_core::Range::new(base + start, base + end),
+                );
+            }
+            _ => buf.push_str("__svn_any(\"\") as $$Props"),
+        }
         // The component's other exports (functions, classes, consts)
         // join the props type beside `$$Props`, so `bind:` reaches them
         // (upstream `createPropsStr`).

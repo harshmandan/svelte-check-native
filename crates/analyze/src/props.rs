@@ -161,6 +161,10 @@ pub struct PropsInfo {
     /// Byte span of `type_text` in the script content, when it is the
     /// user's own `$props()` annotation or type argument.
     pub type_span: Option<(u32, u32)>,
+    /// Byte span of the name in `interface $$Props` / `type $$Props`
+    /// (script content), for a `$$Props` component: where svelte2tsx's
+    /// span map puts the check that `$$Props` fits the exports.
+    pub dollar_props_name_span: Option<(u32, u32)>,
     /// Leading named-type reference in `type_text`, if any. Populated
     /// only when `type_text` starts with an identifier-ish token
     /// (e.g. `Props`, `Props<T>`, `ChannelMessageProps`). `None` for
@@ -224,6 +228,7 @@ impl PropsInfo {
         let mut destructures: Vec<PropInfo> = Vec::new();
         let mut type_text: Option<String> = None;
         let mut type_span: Option<(u32, u32)> = None;
+        let mut dollar_props_name_span: Option<(u32, u32)> = None;
         let mut props_source = PropsSource::None;
         let mut props_with_unknown = false;
         let mut first_props_call_len = 0usize;
@@ -303,9 +308,10 @@ impl PropsInfo {
 
         if type_text.is_none() {
             // Shape 3: Svelte-4 `interface $$Props { ... }`.
-            if dollar_props_decl_name_span(program).is_some() {
+            if let Some(span) = dollar_props_decl_name_span(program) {
                 type_text = Some("$$Props".to_string());
                 props_source = PropsSource::LegacyInterface;
+                dollar_props_name_span = Some((span.start, span.end));
             }
         }
 
@@ -330,6 +336,7 @@ impl PropsInfo {
             source: props_source,
             type_text,
             type_span,
+            dollar_props_name_span,
             type_root_name,
             destructures,
             first_props_call_len,

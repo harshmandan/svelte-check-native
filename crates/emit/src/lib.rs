@@ -775,12 +775,13 @@ fn emit_document_with_render_name(
     // typed dispatchers. Pre-fix native folded both into one
     // intersection string and bubble overrode BOTH (round-6 #1) —
     // upstream's "untyped overrides bubble" wasn't captured.
-    let (synthesized_typed_events, synthesized_untyped_events, dispatched_event_names): (
-        Option<String>,
-        Option<String>,
-        Vec<String>,
-    ) = if has_strict_events_decl {
-        (None, None, Vec::new())
+    let (
+        synthesized_typed_events,
+        synthesized_untyped_events,
+        dispatched_event_names,
+        dispatcher_typings,
+    ): (Option<String>, Option<String>, Vec<String>, Vec<String>) = if has_strict_events_decl {
+        (None, None, Vec::new(), Vec::new())
     } else {
         let typed_args: Vec<String> = parsed_instance
             .as_ref()
@@ -930,32 +931,7 @@ fn emit_document_with_render_name(
                 .join(", ");
             Some(format!("{{ {body} }}"))
         };
-        (typed, untyped, untyped_names)
-    };
-    // svelte2tsx's events object lists the bubbled events, then the
-    // dispatched ones (`ComponentEvents.toDefString`), so a name in both
-    // is a duplicate property — TS1117 in code with no source location,
-    // which the content mapper's run reports at 1:1 the way upstream's
-    // does. Our events type has no such object; for the content mapper
-    // an unmapped statement with the same duplicates stands in for it.
-    let duplicate_event_names: Vec<&String> = if crate::util::content_mapper_mode() {
-        let bubbled: std::collections::HashSet<&str> = summary
-            .bubbled_dom_events
-            .iter()
-            .map(|ev| ev.name.as_str())
-            .chain(
-                summary
-                    .bubbled_component_events
-                    .iter()
-                    .map(|ev| ev.event_name.as_str()),
-            )
-            .collect();
-        dispatched_event_names
-            .iter()
-            .filter(|name| bubbled.contains(name.as_str()))
-            .collect()
-    } else {
-        Vec::new()
+        (typed, untyped, untyped_names, typed_args)
     };
     // Reviewer item #3c part 2: bare `<button on:click>` directives on
     // a DOM element forward the native DOM event to a parent listener.
@@ -1584,6 +1560,21 @@ fn emit_document_with_render_name(
     // block — `$$Events` resolves to the user's declaration at
     // module scope, no body-local synth needed.
     let lax_index_signature = "{ [evt: string]: CustomEvent<any> }";
+    // For the content mapper the events are svelte2tsx's own object
+    // (`ComponentEvents.toDefString`), evaluated where svelte2tsx
+    // evaluates it — the render function's return — and typed from
+    // there: its problems (a duplicate name, a component out of scope
+    // there, an event the element doesn't have) are the ones
+    // svelte2tsx's virtual code has.
+    let events_object: Option<String> = (crate::util::content_mapper_mode()
+        && !has_strict_events_decl
+        && events_combined.is_some())
+    .then(|| upstream_events_object(&dispatcher_typings, summary, &dispatched_event_names));
+    let events_combined = if events_object.is_some() {
+        Some("typeof __svn_events".to_string())
+    } else {
+        events_combined
+    };
     let events_alias_body: Option<String> = if let Some(collected) = events_combined.as_deref() {
         if narrow_events {
             Some(format!("({collected})"))
@@ -1824,6 +1815,9 @@ fn emit_document_with_render_name(
         .as_ref()
         .map(|s| s.export_type_infos.as_slice())
         .unwrap_or(&[]);
+    if let Some(object) = &events_object {
+        let _ = writeln!(buf, "    const __svn_events = {object};");
+    }
     emit_render_body_return(
         &mut buf,
         doc,
@@ -1954,14 +1948,6 @@ fn emit_document_with_render_name(
     // `./Foo.svelte.svn.ts` would short-circuit the runes-module
     // fallback.
 
-    if !duplicate_event_names.is_empty() {
-        let keys: Vec<String> = duplicate_event_names
-            .iter()
-            .chain(duplicate_event_names.iter())
-            .map(|name| format!("{name:?}: 0"))
-            .collect();
-        let _ = writeln!(buf, "({{ {} }});", keys.join(", "));
-    }
     let (out, line_map, token_map) = buf.finish();
     let overlay_line_starts = compute_line_starts(&out);
     let source_line_starts = compute_line_starts(doc.source);
@@ -2516,6 +2502,60 @@ mod style_tag_tests {
         let many = format!("<style{} />", " a=\"1\"".repeat(40));
         assert!(!svelte2tsx_removes_style(&many));
     }
+}
+
+/// svelte2tsx's events object (`ComponentEvents.toDefString`): the
+/// typed dispatchers' typings spread, then each bubbled event in the
+/// order it was first forwarded (`EventHandler.bubbledEvents`: an
+/// element's forward replaces the entry, a component's joins it, several
+/// becoming a union), then each dispatched name as a plain custom event.
+fn upstream_events_object(
+    dispatcher_typings: &[String],
+    summary: &svn_analyze::TemplateSummary,
+    dispatched: &[String],
+) -> String {
+    // `(position, name, expression, from a component)`.
+    let mut forwards: Vec<(u32, &str, String, bool)> = Vec::new();
+    for ev in &summary.bubbled_dom_events {
+        let helper = match ev.scope {
+            svn_analyze::BubbledDomEventScope::Element => "__sveltets_2_mapElementEvent",
+            svn_analyze::BubbledDomEventScope::SvelteBody => "__sveltets_2_mapBodyEvent",
+            svn_analyze::BubbledDomEventScope::SvelteWindow => "__sveltets_2_mapWindowEvent",
+        };
+        let expr = format!("{helper}('{}')", ev.name);
+        forwards.push((ev.position, ev.name.as_str(), expr, false));
+    }
+    for ev in &summary.bubbled_component_events {
+        let expr = format!(
+            "__sveltets_2_bubbleEventDef(__sveltets_2_instanceOf({}).$$events_def, '{}')",
+            ev.component_root, ev.event_name
+        );
+        forwards.push((ev.position, ev.event_name.as_str(), expr, true));
+    }
+    forwards.sort_by_key(|(position, ..)| *position);
+    let mut bubbled: Vec<(&str, Vec<String>)> = Vec::new();
+    for (_, name, expr, from_component) in forwards {
+        match bubbled.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, exprs)) if from_component => exprs.push(expr),
+            Some((_, exprs)) => *exprs = vec![expr],
+            None => bubbled.push((name, vec![expr])),
+        }
+    }
+    let mut parts: Vec<String> = dispatcher_typings
+        .iter()
+        .map(|typing| format!("...__sveltets_2_toEventTypings<{typing}>()"))
+        .collect();
+    for (name, exprs) in bubbled {
+        let value = match exprs.as_slice() {
+            [one] => one.clone(),
+            many => format!("__sveltets_2_unionType({})", many.join(",")),
+        };
+        parts.push(format!("'{name}':{value}"));
+    }
+    for name in dispatched {
+        parts.push(format!("'{name}': __sveltets_2_customEvent"));
+    }
+    format!("{{{}}}", parts.join(", "))
 }
 
 #[cfg(test)]

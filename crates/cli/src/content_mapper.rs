@@ -270,11 +270,13 @@ fn clip_ignored(mapping: [u32; 5], ignored: &[(u32, u32)]) -> Vec<[u32; 5]> {
 /// then the emitted TypeScript. `None` when svelte2tsx would refuse the
 /// file. Also how the check finds what a diagnostic in unmapped code
 /// points at.
-pub(crate) fn virtual_code(
-    file: &Path,
-    source: &str,
-    shims: &str,
-) -> (Option<(String, Vec<[u32; 5]>)>, bool) {
+/// A component's virtual text and its span mappings.
+pub(crate) struct VirtualCode {
+    pub text: String,
+    pub mappings: Vec<[u32; 5]>,
+}
+
+pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<VirtualCode>, bool) {
     let (doc, _section_errors) = svn_parser::parse_sections(source);
     let (fragment, _template_errors) =
         svn_parser::parse_all_template_runs(source, &doc.template.text_runs);
@@ -293,16 +295,25 @@ pub(crate) fn virtual_code(
     let mut text = String::with_capacity(shims.len() + emitted.typescript.len());
     text.push_str(shims);
     text.push_str(&std::mem::take(&mut emitted.typescript));
-    (Some((text, maps)), is_ts)
+    (
+        Some(VirtualCode {
+            text,
+            mappings: maps,
+        }),
+        is_ts,
+    )
 }
 
 fn transform(file: &Path, source: &str, shims: &str) -> Value {
     let (code, is_ts) = virtual_code(file, source, shims);
     let extension = if is_ts { ".ts" } else { ".js" };
     match code {
-        Some((text, maps)) => {
-            json!({ "text": text, "extension": extension, "mappings": maps, "diagnostics": [] })
-        }
+        Some(code) => json!({
+            "text": code.text,
+            "extension": extension,
+            "mappings": code.mappings,
+            "diagnostics": [],
+        }),
         None => json!({ "text": "", "extension": extension, "mappings": [], "diagnostics": [] }),
     }
 }

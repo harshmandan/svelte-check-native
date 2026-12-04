@@ -12,6 +12,14 @@ use std::process::{Command, Output};
 /// A workspace whose `node_modules/@typescript` is the repository's,
 /// or `None` when the repository has no TypeScript 7.1 alias installed.
 fn workspace(dir: &Path, content_mappers: bool) -> Option<()> {
+    workspace_with(
+        dir,
+        content_mappers,
+        "<script lang=\"ts\">\n\tlet count: number = 'one';\n</script>\n\n<p>{count}</p>\n",
+    )
+}
+
+fn workspace_with(dir: &Path, content_mappers: bool, component: &str) -> Option<()> {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let typescript = repo.join("node_modules/@typescript").canonicalize().ok()?;
     let version = std::fs::read_to_string(typescript.join("native/package.json")).ok()?;
@@ -33,11 +41,7 @@ fn workspace(dir: &Path, content_mappers: bool) -> Option<()> {
         ),
     )
     .unwrap();
-    std::fs::write(
-        dir.join("src/App.svelte"),
-        "<script lang=\"ts\">\n\tlet count: number = 'one';\n</script>\n\n<p>{count}</p>\n",
-    )
-    .unwrap();
+    std::fs::write(dir.join("src/App.svelte"), component).unwrap();
     Some(())
 }
 
@@ -86,4 +90,19 @@ fn a_project_without_content_mappers_fails() {
         "{out:?}"
     );
     assert_eq!(out.status.code(), Some(1), "{out:?}");
+}
+
+#[test]
+fn generated_code_problems_svelte2tsx_avoids_are_not_reported() {
+    // A repeated event handler gets its own `createElement` call (no
+    // duplicate property), and a `bind:contentRect` assignment sits in
+    // an ignore region of the virtual code.
+    let tmp = tempfile::tempdir().unwrap();
+    let component = "<script lang=\"ts\">\n\tlet r: DOMRectReadOnly = $state(undefined as any);\n\tconst a = () => {};\n</script>\n\n<div on:click={a} on:click bind:contentRect={r}></div>\n";
+    if workspace_with(tmp.path(), true, component).is_none() {
+        return;
+    }
+    let out = run(tmp.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains(" 0 ERRORS "), "{out:?}");
 }

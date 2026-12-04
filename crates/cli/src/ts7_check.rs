@@ -123,6 +123,16 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     for (file, raws) in virtual_code {
         diagnostics.extend(unmapped_diagnostics(&file, &raws, &shim_prefix));
     }
+    // The same TypeScript diagnostic is reported once per file
+    // (`dedupeLspDiagnostics`: range, severity, code, source, message).
+    let mut seen_ts = HashSet::new();
+    diagnostics.retain(|d| {
+        seen_ts.insert((
+            d.source_path.clone(),
+            (d.line, d.column, d.end_line, d.end_column),
+            format!("{:?}|{:?}|{:?}|{}", d.severity, d.code, d.source, d.message),
+        ))
+    });
     if !failures.is_empty() {
         output::print_failure(
             check.output_format,
@@ -267,7 +277,7 @@ fn unmapped_diagnostics(
     let text = std::fs::read_to_string(file)
         .ok()
         .and_then(|source| content_mapper::virtual_code(file, &source, shim_prefix).0)
-        .map(|(text, _)| text);
+        .map(|code| code.text);
     raws.iter()
         .filter(|raw| {
             let offset = text

@@ -33,6 +33,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { isTsSvelte, svelte2tsxOptions } from './svelte-check-tsgo.mjs';
@@ -47,8 +48,22 @@ const require = createRequire(path.join(PINNED, 'package.json'));
 const compilers = {};
 let svelte2tsx, s2tVersion;
 try {
-    ({ svelte2tsx } = require('svelte2tsx'));
-    s2tVersion = require('svelte2tsx/package.json').version;
+    // Unreleased upstream emit changes are not on npm: SVELTE2TSX_BUILD
+    // names a built `packages/svelte2tsx` of a language-tools checkout at
+    // the submodule's commit, used in place of the pinned package.
+    const build = process.env.SVELTE2TSX_BUILD;
+    const s2tRequire = build ? createRequire(path.join(path.resolve(build), 'package.json')) : require;
+    ({ svelte2tsx } = s2tRequire(build ? path.resolve(build) : 'svelte2tsx'));
+    s2tVersion = s2tRequire(build ? path.join(path.resolve(build), 'package.json') : 'svelte2tsx/package.json').version;
+    if (build) {
+        const head = (dir) =>
+            execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+        const [built, pinned] = [head(path.resolve(build)), head(path.join(ROOT, 'language-tools'))];
+        if (built !== pinned) {
+            throw new Error(`SVELTE2TSX_BUILD is at ${built}, the submodule at ${pinned}`);
+        }
+        s2tVersion += ` built from ${built.slice(0, 8)}`;
+    }
     for (const [major, name] of [
         [5, 'svelte'],
         [4, 'svelte4'],
@@ -59,14 +74,18 @@ try {
         }
         compilers[major] = { parse, VERSION };
     }
-} catch {
+} catch (e) {
+    if (process.env.SVELTE2TSX_BUILD) {
+        console.error(String(e));
+        process.exit(2);
+    }
     console.error('missing pinned deps: run `(cd scripts/upstream-emit && npm install)`');
     process.exit(2);
 }
 const submoduleVersion = JSON.parse(
     fs.readFileSync(path.join(ROOT, 'language-tools/packages/svelte2tsx/package.json'), 'utf8')
 ).version;
-if (s2tVersion !== submoduleVersion) {
+if (s2tVersion.split(' ')[0] !== submoduleVersion) {
     console.error(
         `svelte2tsx ${s2tVersion} is pinned but the submodule is at ${submoduleVersion}; ` +
             'update scripts/upstream-emit/package.json and reinstall'

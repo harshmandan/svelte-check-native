@@ -67,6 +67,7 @@ pub fn parse_str(source: &str, path: PathBuf) -> Result<TsConfigFile, ParseError
     let exclude = take_opt_string_array(&mut root, "exclude");
     let files = take_opt_string_array(&mut root, "files");
     let references = take_references(&mut root);
+    let content_mappers = root.remove("contentMappers");
 
     Ok(TsConfigFile {
         config_dir_keys: Vec::new(),
@@ -77,6 +78,7 @@ pub fn parse_str(source: &str, path: PathBuf) -> Result<TsConfigFile, ParseError
         exclude,
         files,
         references,
+        content_mappers,
     })
 }
 

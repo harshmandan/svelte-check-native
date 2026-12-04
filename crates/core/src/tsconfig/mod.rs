@@ -52,6 +52,10 @@ pub struct TsConfigFile {
 
     pub references: Vec<Reference>,
 
+    /// The raw top-level `contentMappers` value (TypeScript 7.1), which
+    /// a child config replaces outright when it sets one.
+    pub content_mappers: Option<serde_json::Value>,
+
     /// Raw `compilerOptions` keys whose value contained `${configDir}`
     /// and was resolved by the loader.
     ///

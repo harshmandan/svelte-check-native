@@ -415,29 +415,8 @@ pub fn build(
     // `"rootDir": "."`), the overlay's `extends` already inherits it
     // correctly, and writing the base's resolved value here would
     // shadow the override.
-    let mut config_dir_key_order: Vec<&String> = Vec::new();
-    {
-        let mut seen: HashSet<&str> = HashSet::new();
-        for file in chain.iter() {
-            for key in &file.config_dir_keys {
-                if seen.insert(key.as_str()) {
-                    config_dir_key_order.push(key);
-                }
-            }
-        }
-    }
-    for key in config_dir_key_order {
-        if compiler_options.contains_key(key) {
-            continue;
-        }
-        let Some((file, value)) =
-            svn_core::tsconfig::winning_field(&chain, |f| f.compiler_options.raw.get(key))
-        else {
-            continue;
-        };
-        if file.config_dir_keys.contains(key) {
-            compiler_options.insert(key.clone(), value.clone());
-        }
+    for (key, value) in config_dir_options(&chain) {
+        compiler_options.entry(key).or_insert(value);
     }
     //
     // Without a real `svelte` install our shim declares the `svelte`
@@ -838,6 +817,37 @@ fn overlay_types_entry(entry: &str, anchor_dir: &Path) -> String {
 /// package subpaths — resolves through `node_modules`.
 fn is_filesystem_types_entry(entry: &str) -> bool {
     entry.starts_with('.') || entry.starts_with('/')
+}
+
+/// The compiler options of `chain` (entry config first) whose winning
+/// declaration used `${configDir}`, with the value the loader resolved
+/// against the user's entry config, in first-declared order.
+///
+/// A generated root config that `extends` the user's makes the compiler
+/// resolve `${configDir}` against the generated config's directory, so
+/// every such option has to be re-emitted resolved. Only when the
+/// winning declaration itself used the placeholder: an override with a
+/// plain value is inherited correctly as it is.
+pub(crate) fn config_dir_options(chain: &[TsConfigFile]) -> Vec<(String, Value)> {
+    let mut order: Vec<&String> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for file in chain {
+        for key in &file.config_dir_keys {
+            if seen.insert(key.as_str()) {
+                order.push(key);
+            }
+        }
+    }
+    order
+        .into_iter()
+        .filter_map(|key| {
+            let (file, value) =
+                svn_core::tsconfig::winning_field(chain, |f| f.compiler_options.raw.get(key))?;
+            file.config_dir_keys
+                .contains(key)
+                .then(|| (key.clone(), value.clone()))
+        })
+        .collect()
 }
 
 /// Collapse `..` segments without touching the filesystem. Pure path

@@ -789,6 +789,9 @@ fn merge_into(base: &mut TsConfigFile, child: TsConfigFile) {
     if child.exclude.is_some() {
         base.exclude = child.exclude;
     }
+    if child.content_mappers.is_some() {
+        base.content_mappers = child.content_mappers;
+    }
     if child.files.is_some() {
         base.files = child.files;
     }

@@ -52,7 +52,10 @@ pub(crate) fn emit_animation_directive(
     // parameters, or a narrower element type) lands on the last
     // character of the directive name, which is where upstream's
     // source map resolves text inserted right after the name.
-    let synthetic_args = format!("(__svn_map_element_tag({tag_arg}), __svn_AnimationMove");
+    let synthetic_args = format!(
+        "({}, __svn_AnimationMove",
+        crate::util::map_element_tag_call(&tag_arg)
+    );
     let name_tail = svn_core::Range::new(name_end.saturating_sub(1), name_end);
     buf.push_str(indent);
     buf.push_str("__svn_ensure_animation(");

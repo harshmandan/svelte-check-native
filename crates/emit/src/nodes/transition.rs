@@ -69,7 +69,7 @@ pub(crate) fn emit_transition_directive(
             buf.push_str("__svn_ensure_transition(");
             let inner_overlay_start = buf.len() as u32;
             buf.append_with_source(name, name_range);
-            let _ = write!(buf, "(__svn_map_element_tag({tag_arg}), (");
+            let _ = write!(buf, "({}, (", crate::util::map_element_tag_call(&tag_arg));
             buf.append_with_source(params, *expression_range);
             buf.push(')');
             push_transition_rest(buf, name, name_range);
@@ -84,7 +84,7 @@ pub(crate) fn emit_transition_directive(
             buf.push_str("__svn_ensure_transition(");
             let inner_overlay_start = buf.len() as u32;
             buf.append_with_source(name, name_range);
-            let _ = write!(buf, "(__svn_map_element_tag({tag_arg})");
+            let _ = write!(buf, "({}", crate::util::map_element_tag_call(&tag_arg));
             push_transition_rest(buf, name, name_range);
             buf.push(')');
             push_inner_call_token_map(buf, inner_overlay_start, name_range);

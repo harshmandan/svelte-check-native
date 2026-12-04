@@ -127,7 +127,8 @@ pub(crate) fn emit_dom_action_decls(
                     "{indent}const __svn_action_{index} = __svn_ensure_action("
                 );
                 buf.append_with_source(action, name_range);
-                let _ = write!(buf, "(__svn_map_element_tag({tag_arg}), (",);
+                write_action_element_argument(buf, tag_arg.as_str(), name_range);
+                buf.push_str(", (");
                 buf.append_with_source(params, *expression_range);
                 buf.push_str(")));\n");
             }
@@ -137,7 +138,8 @@ pub(crate) fn emit_dom_action_decls(
                     "{indent}const __svn_action_{index} = __svn_ensure_action("
                 );
                 buf.append_with_source(action, name_range);
-                let _ = writeln!(buf, "(__svn_map_element_tag({tag_arg})));");
+                write_action_element_argument(buf, tag_arg.as_str(), name_range);
+                buf.push_str("));\n");
             }
         }
     }
@@ -174,4 +176,16 @@ pub(crate) fn emit_use_directives_inline_legacy(
 ) {
     let indices = emit_dom_action_decls(buf, source, tag_name, attributes, depth, action_counter);
     emit_dom_action_void_refs(buf, &indices, depth);
+}
+
+/// `(` and the element argument of an action call. For the content
+/// mapper svelte2tsx maps them to the action's name, so a problem with
+/// the element (an action for another element type) is reported there.
+fn write_action_element_argument(buf: &mut EmitBuffer, tag_arg: &str, name_range: svn_core::Range) {
+    let argument = format!("({}", crate::util::map_element_tag_call(tag_arg));
+    if crate::util::content_mapper_mode() {
+        buf.append_with_source(&argument, name_range);
+    } else {
+        buf.push_str(&argument);
+    }
 }

@@ -81,6 +81,18 @@ pub(crate) fn content_mapper_mode() -> bool {
     CONTENT_MAPPER_MODE.get().copied().unwrap_or(false)
 }
 
+/// The call that types a directive function's element argument:
+/// `svelteHTML.mapElementTag('tag')` for the content mapper, as
+/// svelte2tsx writes it, else our `__svn_map_element_tag('tag')`
+/// (the same overloads without svelte2tsx's `any` fallback).
+pub(crate) fn map_element_tag_call(tag_arg: &str) -> String {
+    if content_mapper_mode() {
+        format!("svelteHTML.mapElementTag({tag_arg})")
+    } else {
+        format!("__svn_map_element_tag({tag_arg})")
+    }
+}
+
 /// Major version of the project's installed `svelte`, when known.
 static SVELTE_MAJOR: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
 

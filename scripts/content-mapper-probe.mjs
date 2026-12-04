@@ -53,6 +53,10 @@ fs.writeFileSync(
     generated,
     JSON.stringify({
         extends: `./${tsconfig}`,
+        // TS 7.1 compares a mapped file's module format with its declaration
+        // output's (TS18125), even under noEmit. An outDir outside the
+        // package (`type: module`) reads as CommonJS and fails every file.
+        compilerOptions: { outDir: './node_modules/.cache/svn-mapper-out' },
         contentMappers: [{ package: path.resolve(mapperPackage) }]
     })
 );

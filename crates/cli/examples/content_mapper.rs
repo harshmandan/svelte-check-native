@@ -12,7 +12,7 @@
 //! The package manifest that points TypeScript at this binary is written
 //! by `scripts/content-mapper-probe.mjs`.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 

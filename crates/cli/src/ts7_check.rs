@@ -123,6 +123,18 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     for (file, raws) in virtual_code {
         diagnostics.extend(unmapped_diagnostics(&file, &raws, &shim_prefix));
     }
+    // svelte-check's TypeScript 7 post-processing of `.svelte` files
+    // (`middleware/diagnostics.ts` `transformDiagnostics`).
+    let mut file_rules: HashMap<PathBuf, Option<SvelteFileRules>> = HashMap::new();
+    diagnostics.retain(|d| {
+        if !is_svelte(&d.source_path) {
+            return true;
+        }
+        let rules = file_rules
+            .entry(d.source_path.clone())
+            .or_insert_with(|| SvelteFileRules::read(&d.source_path));
+        rules.as_ref().is_none_or(|rules| rules.keeps(d))
+    });
     // The same TypeScript diagnostic is reported once per file
     // (`dedupeLspDiagnostics`: range, severity, code, source, message).
     let mut seen_ts = HashSet::new();
@@ -243,6 +255,99 @@ fn to_check_diagnostic(
         code_description_url: None,
         position_unknown: raw.line == 0,
     }
+}
+
+/// What svelte-check's TypeScript 7 mode drops from a component's
+/// TypeScript diagnostics (`transformDiagnostics`): all of them under a
+/// CoffeeScript script; under a pug template, everything inside it and
+/// the "unused" hints; the `$` label of `$:`; deprecations of generated
+/// names.
+struct SvelteFileRules {
+    text: String,
+    coffee: bool,
+    pug_template: Option<(usize, usize)>,
+}
+
+impl SvelteFileRules {
+    fn read(path: &Path) -> Option<Self> {
+        let text = std::fs::read_to_string(path).ok()?;
+        let coffee = top_level_tags(&text, "script")
+            .any(|(open, _)| matches!(lang_attribute(open), Some("coffee" | "coffeescript")));
+        let pug_template = top_level_tags(&text, "template")
+            .find(|(open, _)| lang_attribute(open) == Some("pug"))
+            .map(|(_, range)| range);
+        Some(Self {
+            text,
+            coffee,
+            pug_template,
+        })
+    }
+
+    fn keeps(&self, d: &svn_typecheck::CheckDiagnostic) -> bool {
+        let svn_typecheck::DiagnosticCode::Numeric(code) = d.code else {
+            return true;
+        };
+        if self.coffee {
+            return false;
+        }
+        let start = byte_at(&self.text, d.line, d.column);
+        let end = byte_at(&self.text, d.end_line, d.end_column);
+        if let Some((from, to)) = self.pug_template
+            && (matches!(code, 6133 | 6192) || (from <= start && end <= to))
+        {
+            return false;
+        }
+        if code == 7028
+            && self.text.get(start..end) == Some("$")
+            && self.text[end..].trim_start().starts_with(':')
+        {
+            return false;
+        }
+        // Deprecations of generated names (`'$$_…'`, `'$$_….$on'`).
+        !(code == 6387 && d.message.contains("'$$_"))
+    }
+}
+
+/// `<tag …>` start tags at the top level of a component, each with the
+/// tag's whole range (through its end tag).
+fn top_level_tags<'t>(text: &'t str, tag: &str) -> impl Iterator<Item = (&'t str, (usize, usize))> {
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        loop {
+            let start = text[from..].find(&open)? + from;
+            let after = text[start + open.len()..].chars().next()?;
+            from = start + open.len();
+            if !(after.is_whitespace() || after == '>') {
+                continue;
+            }
+            let open_end = text[start..].find('>')? + start + 1;
+            let end = text[open_end..]
+                .find(&close)
+                .map_or(text.len(), |i| open_end + i + close.len());
+            from = end;
+            return Some((&text[start..open_end], (start, end)));
+        }
+    })
+}
+
+/// The `lang` attribute's value in a start tag.
+fn lang_attribute(open_tag: &str) -> Option<&str> {
+    let at = open_tag.find("lang=")? + "lang=".len();
+    let rest = &open_tag[at..];
+    let quote = rest.chars().next()?;
+    if quote == '"' || quote == '\'' {
+        rest[1..].split(quote).next()
+    } else {
+        rest.split(|c: char| c.is_whitespace() || c == '>').next()
+    }
+}
+
+/// The byte of 1-based `line` / UTF-16 `column` in `text` (its end
+/// when past it).
+fn byte_at(text: &str, line: u32, column: u32) -> usize {
+    utf16_offset(text, line, column).unwrap_or(text.len())
 }
 
 /// The marker TypeScript chains under a problem in virtual code with

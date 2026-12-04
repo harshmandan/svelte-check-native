@@ -1,16 +1,18 @@
-//! Prototype: our emitter as a TypeScript 7.1 content mapper.
+//! Our emitter as a TypeScript 7.1 content mapper: the binary's hidden
+//! `--content-mapper` mode, which the TypeScript 7 mode names in the
+//! package it points the project's `contentMappers` at.
 //!
 //! TypeScript 7.1 runs a content mapper as a child process and asks it,
 //! over JSON-RPC on stdio (LSP framing), to turn each `.svelte` file into
-//! TypeScript plus span mappings back to the original text. This binary
-//! answers those requests with our own parse → analyze → emit, so
-//! `tsc -p <tsconfig> --runExternalCode` can check a Svelte project
-//! without the overlay directory.
+//! TypeScript plus span mappings back to the original text
+//! (`initialize`, `openProject`, `transform`, `closeProject`). This
+//! answers with our own parse → analyze → emit, the transforms running
+//! concurrently on a thread pool.
 //!
-//! Measurement prototype only: no SvelteKit route typing, no Svelte
-//! config, mappings built from the emitter's line and token maps.
-//! The package manifest that points TypeScript at this binary is written
-//! by `scripts/content-mapper-probe.mjs`.
+//! The virtual text starts with a `/// <reference path=…>` to each shim
+//! the parent run lists in `SVN_MAPPER_SHIMS` (separated like `PATH`),
+//! so the emitted helpers resolve without touching the project's
+//! `files`, the way svelte2tsx references its own shims.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -21,13 +23,20 @@ use serde_json::{Value, json};
 /// The shim files every transform references, so the emitted helpers
 /// (`__svn_*`) resolve without listing the shims in the tsconfig.
 fn shim_references() -> String {
-    std::env::var("SVN_MAPPER_SHIMS")
-        .unwrap_or_default()
-        .split(':')
-        .filter(|p| !p.is_empty())
-        .map(|p| format!("/// <reference path={p:?} />\n"))
+    let Some(list) = std::env::var_os(SHIMS_ENV) else {
+        return String::new();
+    };
+    std::env::split_paths(&list)
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(|p| {
+            let path = p.to_string_lossy().replace('\\', "/");
+            format!("/// <reference path={path:?} />\n")
+        })
         .collect()
 }
+
+/// The environment variable the parent run lists the shim files in.
+pub(crate) const SHIMS_ENV: &str = "SVN_MAPPER_SHIMS";
 
 fn read_message(reader: &mut impl BufRead) -> Option<Value> {
     let mut length = None;
@@ -81,11 +90,15 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
     for e in &emitted.line_map {
         for n in e.overlay_start_line..e.overlay_end_line {
             let m = e.source_start_line + (n - e.overlay_start_line);
-            let (Some((vs, ve)), Some((ss, se))) = (line_text(ov, ts, n), line_text(src, source, m))
+            let (Some((vs, ve)), Some((ss, se))) =
+                (line_text(ov, ts, n), line_text(src, source, m))
             else {
                 continue;
             };
-            let (vt, st) = (&ts[vs as usize..ve as usize], &source[ss as usize..se as usize]);
+            let (vt, st) = (
+                &ts[vs as usize..ve as usize],
+                &source[ss as usize..se as usize],
+            );
             if vt == st {
                 if ve > vs {
                     out.push([vs, ve - vs, ss, se - ss, 0]);
@@ -147,11 +160,13 @@ fn transform(file: &Path, source: &str, shims: &str) -> Value {
     json!({ "text": text, "extension": extension, "mappings": maps, "diagnostics": [] })
 }
 
-fn main() {
+/// Serve TypeScript's requests on stdin until it closes the stream.
+pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
+    // The TypeScript 7 mode checks Svelte 5 only.
+    svn_emit::set_svelte_major(Some(5));
     let shims: Arc<str> = shim_references().into();
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let mut reader = BufReader::new(std::io::stdin().lock());
-    let pool = rayon::ThreadPoolBuilder::new().build().ok();
     while let Some(msg) = read_message(&mut reader) {
         let Some(id) = msg.get("id").cloned() else {
             continue;

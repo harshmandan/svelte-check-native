@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Prototype probe: type-check a Svelte project with TypeScript 7.1's
 // content mappers, using a mapper binary that speaks the content-mapper
-// protocol (ours: `crates/cli/examples/content_mapper.rs`; upstream's:
+// protocol (ours: `svelte-check-native --content-mapper`; upstream's:
 // `@sveltejs/ts-content-mapper`).
 //
 // Writes a tsconfig beside the project's own that extends it and adds the
@@ -34,7 +34,7 @@ const out = opt('out');
 let mapperPackage = opt('mapper-package');
 let scratch;
 if (!mapperPackage) {
-    const bin = path.resolve(opt('mapper', path.join(repo, 'target/release/examples/content_mapper')));
+    const bin = path.resolve(opt('mapper', path.join(repo, 'target/release/svelte-check-native')));
     scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'svn-mapper-'));
     mapperPackage = path.join(scratch, 'mapper');
     fs.mkdirSync(mapperPackage);
@@ -43,7 +43,7 @@ if (!mapperPackage) {
         JSON.stringify({
             name: 'svelte-check-native-mapper',
             version: '0.0.0',
-            typescript: { contentMapper: { exec: [bin], extensions: ['.svelte'] } }
+            typescript: { contentMapper: { exec: [bin, '--content-mapper'], extensions: ['.svelte'] } }
         })
     );
 }

@@ -10,6 +10,7 @@
 
 #![cfg_attr(test, allow(clippy::expect_used, clippy::unwrap_used))]
 
+mod content_mapper;
 mod discovery;
 mod fallback_transpile;
 mod output;
@@ -253,6 +254,9 @@ const DEEP_STACK: usize = 256 * 1024 * 1024;
 /// memory up front (Linux with `vm.overcommit_memory=2`) may refuse
 /// [`DEEP_STACK`] for every thread, and a smaller stack still holds far
 /// more nesting than the platform default.
+/// The argument TypeScript starts the binary with as a content mapper.
+const CONTENT_MAPPER_ARG: &str = "--content-mapper";
+
 const STACK_SIZES: [usize; 3] = [DEEP_STACK, 64 * 1024 * 1024, 16 * 1024 * 1024];
 
 fn main() -> ExitCode {
@@ -266,6 +270,12 @@ fn main() -> ExitCode {
             .build()
             .ok()
     });
+    // Started by TypeScript as the project's content mapper (the
+    // TypeScript 7 mode): not a check, and not a flag users pass.
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(CONTENT_MAPPER_ARG)) {
+        content_mapper::serve(pool.map(|(_, pool)| pool));
+        return ExitCode::SUCCESS;
+    }
     let Some((stack, pool)) = pool else {
         eprintln!(
             "svelte-check-native: could not start threads with room for deeply nested \

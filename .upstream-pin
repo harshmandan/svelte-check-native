@@ -7,8 +7,8 @@
 # manual review pass confirms no behavior gap or test gap.
 
 [language-tools]
-sha = "34a6fffc5022883564deaf9569722832316f5894"
-note = "svelte-check@4.7.8 + unreleased main: svelte2tsx hoists a script's leading // @ts-check / // @ts-nocheck to the top of the generated file (#3111); --tsconfig path normalized before reading (#3169); TS 7 language-server features (#3111, #3183) and --tsgo-experimental-api fixes (#3168, #3154) out of scope"
+sha = "562635b348e107d82fa264e04b0d1a2b2b36ffb4"
+note = "svelte-check@4.7.8 + unreleased master: untyped $props() typed Record<string, any> / Record<string, never> (#3192), no const on the generic export alias (#3196), QUERY handlers (#3239), bind: key mapped to the directive start (#3213), package.json imports as overlay paths (#3143), tsrs bin by package name (#3214), vite config without the Svelte plugin continues the config search (#3242); --experimental-ts7 (content mappers, #3193 and follow-ups) is the TS 7.1 direction, ported separately"
 
 [svelte-compiler]
 # The Svelte compiler repo tracked locally under

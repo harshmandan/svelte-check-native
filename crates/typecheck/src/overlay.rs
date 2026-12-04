@@ -854,7 +854,7 @@ pub(crate) fn config_dir_options(chain: &[TsConfigFile]) -> Vec<(String, Value)>
 /// arithmetic — necessary because `Path::canonicalize` requires the path
 /// to exist, and rootDirs entries from extends chains often point at
 /// locations that won't exist for every user.
-fn normalize(p: &Path) -> PathBuf {
+pub(crate) fn normalize(p: &Path) -> PathBuf {
     use std::path::Component;
     let mut out = PathBuf::new();
     for c in p.components() {

@@ -149,7 +149,25 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
             continue;
         }
         let same = ts.get(vs as usize..ve as usize) == source.get(ss as usize..se as usize);
+        // Generated text anchored on the one source character next to
+        // it imitates svelte2tsx's sourcemap, which ties inserted text to
+        // its neighbour; its span map leaves inserted text unmapped.
+        if !same && se - ss <= 1 && ve - vs > 1 {
+            continue;
+        }
         out.push([vs, ve - vs, ss, se - ss, if same { 0 } else { 1 }]);
+    }
+    // TypeScript refuses a span that starts or ends inside a character
+    // (a token mapped to the first byte of a no-break space), so each is
+    // widened to whole characters on both sides.
+    for m in &mut out {
+        let (vs, ve) = char_bounds(ts, m[0], m[0] + m[1]);
+        let (ss, se) = char_bounds(source, m[2], m[2] + m[3]);
+        if (vs, ve, ss, se) != (m[0], m[0] + m[1], m[2], m[2] + m[3]) {
+            let same = ve - vs == se - ss
+                && ts.get(vs as usize..ve as usize) == source.get(ss as usize..se as usize);
+            *m = [vs, ve - vs, ss, se - ss, if same { 0 } else { 1 }];
+        }
     }
     // Code inside ignore markers stays unmapped, as svelte2tsx leaves
     // its own: TypeScript then marks a problem there as in virtual code,
@@ -162,6 +180,19 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
             .collect();
     }
     innermost_spans(out)
+}
+
+/// `start..end` widened to the character boundaries around it in `text`.
+fn char_bounds(text: &str, start: u32, end: u32) -> (u32, u32) {
+    let mut start = (start as usize).min(text.len());
+    let mut end = (end as usize).min(text.len()).max(start);
+    while !text.is_char_boundary(start) {
+        start -= 1;
+    }
+    while !text.is_char_boundary(end) {
+        end += 1;
+    }
+    (start as u32, end as u32)
 }
 
 /// When `emitted` is `source` with only text inserted, the stretches of

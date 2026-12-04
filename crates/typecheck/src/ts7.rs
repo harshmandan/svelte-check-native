@@ -112,7 +112,15 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Ts7Output, CheckError> {
             .as_ref()
             .and_then(Value::as_array)
             .is_some_and(|list| !list.is_empty());
-        let generated = dir.join(format!("tsconfig.{index}.json"));
+        // Beside the project, so what TypeScript looks up from the root
+        // config's folder (`node_modules/@types`, the packages a `types`
+        // entry names) is what it finds from the project's own.
+        let project_dir = project.parent().unwrap_or(inputs.workspace);
+        let generated_dir = cache::CacheLayout::for_workspace(project_dir)
+            .root
+            .join("ts7");
+        std::fs::create_dir_all(&generated_dir)?;
+        let generated = generated_dir.join(format!("tsconfig.{index}.json"));
         let config = generated_config(&project, &chain, mappers, &mapper_package);
         cache::write_if_changed(&generated, &serde_json::to_string_pretty(&config)?)?;
 
@@ -175,11 +183,48 @@ fn generated_config(
 ) -> Value {
     let mut config = Map::new();
     config.insert("extends".into(), json!(project.to_string_lossy()));
-    let options: Map<String, Value> = crate::overlay::config_dir_options(chain)
+    let project_dir = project.parent().unwrap_or(Path::new(""));
+    let mut options: Map<String, Value> = crate::overlay::config_dir_options(chain)
         .into_iter()
         .collect();
+    // A path-shaped `types` entry resolves from the root config's folder
+    // (`extends` doesn't rebase it), which for svelte-check is the
+    // project's.
+    if let Some((_, types)) =
+        svn_core::tsconfig::winning_field(chain, |f| f.compiler_options.types.as_deref())
+        && types
+            .iter()
+            .any(|t| t.starts_with('.') && !Path::new(t).is_absolute())
+    {
+        let types: Vec<String> = types
+            .iter()
+            .map(|t| {
+                if t.starts_with('.') {
+                    crate::overlay::normalize(&project_dir.join(t))
+                        .to_string_lossy()
+                        .into_owned()
+                } else {
+                    t.clone()
+                }
+            })
+            .collect();
+        options.entry("types").or_insert(json!(types));
+    }
     if !options.is_empty() {
         config.insert("compilerOptions".into(), Value::Object(options));
+    }
+    // Without `files` or `include` anywhere, TypeScript takes every file
+    // under the root config's folder (its wildcards skip `node_modules`
+    // and the like on their own): the project's folder for svelte-check.
+    if !chain.is_empty()
+        && !chain
+            .iter()
+            .any(|f| f.files.is_some() || f.include.is_some())
+    {
+        config.insert(
+            "include".into(),
+            json!([project_dir.join("**/*").to_string_lossy()]),
+        );
     }
     if let Some(Value::Array(entries)) = content_mappers {
         let entries = entries

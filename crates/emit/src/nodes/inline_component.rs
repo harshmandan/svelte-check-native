@@ -713,6 +713,30 @@ fn emit_component_element_directives(
                 buf.push_str(inner);
                 buf.push_str(wrapper);
                 buf.append_with_source(d.name.as_str(), name_range);
+                if crate::util::content_mapper_mode() {
+                    // svelte2tsx's span-map shape: the element argument
+                    // maps to the directive name, and a transition gets
+                    // the arguments Svelte passes.
+                    buf.push('(');
+                    buf.append_with_source("undefined.mapElementTag('undefined')", name_range);
+                    if d.kind == DirectiveKind::Animate {
+                        buf.push_str(",__svn_AnimationMove");
+                    }
+                    if let Some((text, range)) = expression {
+                        buf.push_str(",(");
+                        buf.append_with_source(text, range);
+                        buf.push(')');
+                    }
+                    if d.kind != DirectiveKind::Animate {
+                        crate::nodes::transition::push_transition_rest(
+                            buf,
+                            d.name.as_str(),
+                            name_range,
+                        );
+                    }
+                    buf.push_str("));\n");
+                    continue;
+                }
                 buf.append_with_source(tail, anchor);
                 if let Some((text, range)) = expression {
                     buf.append_with_source(",(", anchor);

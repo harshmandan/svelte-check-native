@@ -976,9 +976,18 @@ fn emit_dom_bind_attribute(buf: &mut EmitBuffer, parts: DomBindAttribute<'_>, de
                 svn_core::Range::new(equals - parts.key_text.len() as u32, equals + 1),
             );
         }
+        // The shorthand's quoted key: with a span map (the content
+        // mapper) svelte2tsx maps it to the whole `bind:NAME`.
         None => buf.append_with_source(
             &format!("\"{}\"", parts.key_text),
-            svn_core::Range::new(parts.key_anchor, parts.key_anchor + 1),
+            svn_core::Range::new(
+                parts.key_anchor,
+                if crate::util::content_mapper_mode() {
+                    parts.key_anchor + parts.key_text.len() as u32
+                } else {
+                    parts.key_anchor + 1
+                },
+            ),
         ),
     }
     buf.push_str(": (");

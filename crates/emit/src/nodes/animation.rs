@@ -60,7 +60,14 @@ pub(crate) fn emit_animation_directive(
     buf.push_str(indent);
     buf.push_str("__svn_ensure_animation(");
     buf.append_with_source(name, name_range);
-    buf.append_with_source(&synthetic_args, name_tail);
+    if crate::util::content_mapper_mode() {
+        // svelte2tsx's span map: the element argument maps to the name.
+        buf.push('(');
+        buf.append_with_source(&crate::util::map_element_tag_call(&tag_arg), name_range);
+        buf.push_str(", __svn_AnimationMove");
+    } else {
+        buf.append_with_source(&synthetic_args, name_tail);
+    }
     match &d.value {
         Some(svn_parser::DirectiveValue::Expression {
             expression_range, ..

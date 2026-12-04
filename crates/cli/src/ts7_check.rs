@@ -135,6 +135,12 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             apply_template_directives(file, check_js, &mut diagnostics);
         }
     }
+    // svelte-check asks the TypeScript 7 API for syntactic, semantic and
+    // suggestion diagnostics, never declaration diagnostics; `tsc
+    // --noEmit` adds those under `declaration` / `composite`.
+    diagnostics.retain(|d| {
+        !matches!(d.code, svn_typecheck::DiagnosticCode::Numeric(code) if is_declaration_emit_code(code))
+    });
     // svelte-check's TypeScript 7 post-processing of `.svelte` files
     // (`middleware/diagnostics.ts` `transformDiagnostics`).
     let mut file_rules: HashMap<PathBuf, Option<SvelteFileRules>> = HashMap::new();
@@ -225,6 +231,21 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         check.threshold,
         check.fail_on_warnings,
     )
+}
+
+/// The codes only TypeScript's declaration emitter reports: a name the
+/// declaration file can't reference, a type it can't write, and the
+/// `isolatedDeclarations` requirements.
+fn is_declaration_emit_code(code: u32) -> bool {
+    matches!(
+        code,
+        2527 | 2742
+            | 2883
+            | 4002..=4108
+            | 4118
+            | 6232
+            | 9005..=9039
+    ) && !matches!(code, 4104 | 4105)
 }
 
 /// `path` with `.` and `..` folded without touching the filesystem, so

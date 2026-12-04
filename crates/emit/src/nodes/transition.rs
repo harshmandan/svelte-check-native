@@ -98,7 +98,7 @@ pub(crate) fn emit_transition_directive(
 /// (a `{ direction }`), mapped to the directive name, with the copy of
 /// the name in an ignore region (an undefined name is reported once, at
 /// the name).
-fn push_transition_rest(buf: &mut EmitBuffer, name: &str, name_range: svn_core::Range) {
+pub(crate) fn push_transition_rest(buf: &mut EmitBuffer, name: &str, name_range: svn_core::Range) {
     if !crate::util::content_mapper_mode() {
         return;
     }

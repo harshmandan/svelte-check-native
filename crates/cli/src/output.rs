@@ -99,6 +99,25 @@ fn passes_threshold(severity: svn_typecheck::Severity, threshold: &str) -> bool 
     }
 }
 
+/// svelte-check's `writer.failure(err)`: a run that cannot report
+/// diagnostics at all. Human formats print `${err}` (`<name>: <message>`,
+/// e.g. `Error: …` or `SvelteCheckTs7Error: …`); machine formats print
+/// `<ms> FAILURE <JSON message>`. Nothing else goes to stdout.
+pub(crate) fn print_failure(output_format: &str, error_name: &str, message: &str) {
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    if output_format.starts_with("machine") {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let json = serde_json::to_string(message).unwrap_or_else(|_| format!("\"{message}\""));
+        outln!(out, "{now_ms} FAILURE {json}");
+    } else {
+        outln!(out, "{error_name}: {message}");
+    }
+    stdout_write_ok(out.flush());
+}
+
 pub(crate) fn print_diagnostics(
     workspace: &Path,
     diagnostics: &[svn_typecheck::CheckDiagnostic],

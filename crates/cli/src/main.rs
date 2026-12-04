@@ -158,6 +158,13 @@ struct Cli {
     #[arg(long = "tsgo-experimental-api", default_value_t = false)]
     tsgo_experimental_api: bool,
 
+    /// Use svelte-check's experimental TypeScript 7 mode, where
+    /// TypeScript 7.1+ reads `.svelte` files through a content mapper.
+    /// Implied by TypeScript 7.1+ as `typescript` (or tsrs 7.1+ with no
+    /// TypeScript 5 or 6 as `typescript`).
+    #[arg(long = "experimental-ts7", default_value_t = false)]
+    experimental_ts7: bool,
+
     /// Force ANSI colors.
     #[arg(long, default_value_t = false)]
     color: bool,
@@ -318,14 +325,6 @@ fn run() -> ExitCode {
         );
         return ExitCode::from(2);
     }
-    if cli.no_tsconfig {
-        eprintln!(
-            "svelte-check-native: --no-tsconfig is not supported. A tsconfig/\
-             jsconfig is required (this mirrors `svelte-check --tsgo`, whose \
-             tsgo path also requires one)."
-        );
-        return ExitCode::from(2);
-    }
     if cli.ignore.is_some() {
         // Upstream: `--ignore` only takes effect with `--no-tsconfig`
         // (options.ts:88). Since we don't support that mode, `--ignore`
@@ -336,28 +335,6 @@ fn run() -> ExitCode {
         );
         return ExitCode::from(2);
     }
-    if cli.tsgo_experimental_api {
-        // Accepted for drop-in compat (upstream's test-sanity.js passes
-        // it), but it selects nothing: every run checks the way
-        // `svelte-check --tsgo` does. Upstream's API mode serves `.svelte`
-        // types through a filesystem proxy and can report different
-        // results, so the notice says which mode the output matches.
-        // Printed in warning yellow (33) — same color the tool uses for
-        // WARNING diagnostics — honoring --color/--no-color; Auto checks
-        // stderr since the notice goes there.
-        let color = match resolve_color_mode(cli.color, cli.no_color) {
-            ColorMode::Always => true,
-            ColorMode::Never => false,
-            ColorMode::Auto => std::io::IsTerminal::is_terminal(&std::io::stderr()),
-        };
-        let msg = "svelte-check-native: --tsgo-experimental-api is ignored — results match `svelte-check --tsgo` and can differ from upstream's API mode.";
-        if color {
-            eprintln!("\x1b[33m{msg}\x1b[0m");
-        } else {
-            eprintln!("{msg}");
-        }
-    }
-
     // Coding agents set marker env vars on the tools they spawn; like
     // upstream, `CLAUDECODE=1` makes machine output the default.
     //
@@ -434,9 +411,69 @@ fn run() -> ExitCode {
         return ExitCode::from(0);
     }
 
-    let tsconfig = match resolve_tsconfig(&workspace, cli.tsconfig.as_deref()) {
-        Ok(path) => path,
-        Err(msg) => {
+    // Which mode svelte-check runs (`options.ts`, `typescriptVersions.ts`):
+    // its TypeScript 7 mode when asked for or implied by TypeScript 7.1+,
+    // else the default (`--tsgo`) mode, which needs TypeScript 5 or 6 as
+    // `typescript`. `TSGO_BIN` pins the engine and skips the switch.
+    let tsconfig_lookup =
+        (!cli.no_tsconfig).then(|| resolve_tsconfig(&workspace, cli.tsconfig.as_deref()));
+    let project_dir = match &tsconfig_lookup {
+        Some(Ok(path)) => path.parent().unwrap_or(&workspace).to_path_buf(),
+        _ => workspace.clone(),
+    };
+    let engine_pinned = std::env::var_os("TSGO_BIN").is_some();
+    // svelte-check reads `typescript` from its own install location.
+    let own_location = std::env::current_exe()
+        .ok()
+        .and_then(|exe| dunce::canonicalize(exe).ok())
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| project_dir.clone());
+    let implied_ts7 = if cli.experimental_ts7 || engine_pinned {
+        None
+    } else {
+        svn_typecheck::ts_version::implied_typescript7(&own_location, &project_dir)
+    };
+    let ts7_mode = cli.experimental_ts7 || implied_ts7.is_some();
+
+    if ts7_mode {
+        if let Some(code) = validate_ts7_options(&cli, implied_ts7.as_ref(), &tsconfig_lookup) {
+            return code;
+        }
+    } else {
+        if cli.no_tsconfig {
+            eprintln!(
+                "svelte-check-native: --no-tsconfig is not supported. A tsconfig/\
+                 jsconfig is required (this mirrors `svelte-check --tsgo`, whose \
+                 tsgo path also requires one)."
+            );
+            return ExitCode::from(2);
+        }
+        if cli.tsgo_experimental_api {
+            // Accepted for drop-in compat (upstream's test-sanity.js passes
+            // it), but it selects nothing: every run checks the way
+            // `svelte-check --tsgo` does. Upstream's API mode serves `.svelte`
+            // types through a filesystem proxy and can report different
+            // results, so the notice says which mode the output matches.
+            // Printed in warning yellow (33) — same color the tool uses for
+            // WARNING diagnostics — honoring --color/--no-color; Auto checks
+            // stderr since the notice goes there.
+            let color = match resolve_color_mode(cli.color, cli.no_color) {
+                ColorMode::Always => true,
+                ColorMode::Never => false,
+                ColorMode::Auto => std::io::IsTerminal::is_terminal(&std::io::stderr()),
+            };
+            let msg = "svelte-check-native: --tsgo-experimental-api is ignored — results match `svelte-check --tsgo` and can differ from upstream's API mode.";
+            if color {
+                eprintln!("\x1b[33m{msg}\x1b[0m");
+            } else {
+                eprintln!("{msg}");
+            }
+        }
+    }
+
+    let tsconfig = match tsconfig_lookup {
+        Some(Ok(path)) => path,
+        Some(Err(msg)) => {
             if msg.ends_with("svelte-check failed") {
                 eprintln!("Error: {msg}");
             } else {
@@ -444,7 +481,20 @@ fn run() -> ExitCode {
             }
             return ExitCode::from(2);
         }
+        // `--no-tsconfig` was rejected above in either mode.
+        None => return ExitCode::from(2),
     };
+
+    if ts7_mode {
+        if let Some(code) = set_up_ts7(&tsconfig, &output) {
+            return code;
+        }
+    } else if !engine_pinned
+        && let Some(problem) = svn_typecheck::ts_version::typescript6_problem(&own_location)
+    {
+        output::print_failure(&output, "Error", &problem);
+        return ExitCode::from(1);
+    }
     if cli.debug_paths {
         return run_debug_paths(&workspace, Some(&tsconfig));
     }
@@ -676,6 +726,93 @@ fn resolve_color_mode(force_on: bool, force_off: bool) -> ColorMode {
 /// `--debug-paths`: print every resolved binary / file the run would
 /// use, then exit. Useful when "which tsgo did it pick?" or "is bun
 /// even being found?" comes up.
+/// svelte-check's checks of the CLI args in its TypeScript 7 mode
+/// (`validateTs7Options`): flags of the default mode are errors, and a
+/// tsconfig is required. Like upstream's (an uncaught `Error`), they go
+/// to stderr and exit 1.
+fn validate_ts7_options(
+    cli: &Cli,
+    implied: Option<&svn_typecheck::ts_version::ImpliedTs7>,
+    tsconfig: &Option<Result<PathBuf, String>>,
+) -> Option<ExitCode> {
+    use svn_typecheck::ts_version::ImpliedTs7;
+    let reason = match implied {
+        None => "--experimental-ts7".to_string(),
+        Some(ImpliedTs7::TypeScript { version }) => format!(
+            "With TypeScript {version} as `typescript`, svelte-check uses its experimental TypeScript 7 support, which"
+        ),
+        Some(ImpliedTs7::Tsrs { version }) => format!(
+            "With tsrs {version} (and no TypeScript 5 or 6 as `typescript`), svelte-check uses its experimental TypeScript 7 support, which"
+        ),
+    };
+    let conflicts: Vec<&str> = [
+        (cli.incremental, "--incremental"),
+        (cli.tsgo, "--tsgo"),
+        (cli.tsgo_experimental_api, "--tsgo-experimental-api"),
+        (cli.no_tsconfig, "--no-tsconfig"),
+    ]
+    .into_iter()
+    .filter_map(|(set, flag)| set.then_some(flag))
+    .collect();
+    if !conflicts.is_empty() {
+        let suffix = if implied.is_some() && conflicts.iter().any(|c| *c != "--no-tsconfig") {
+            " (--incremental, --tsgo and --tsgo-experimental-api need TypeScript 5 or 6 as `typescript`)"
+        } else {
+            ""
+        };
+        eprintln!(
+            "Error: Invalid svelte-check CLI args: {reason} cannot be used with {}{suffix}",
+            conflicts.join(", ")
+        );
+        return Some(ExitCode::from(1));
+    }
+    if matches!(tsconfig, Some(Err(_))) && cli.tsconfig.is_none() {
+        eprintln!(
+            "Error: Invalid svelte-check CLI args: {reason} requires a tsconfig/jsconfig file"
+        );
+        return Some(ExitCode::from(1));
+    }
+    None
+}
+
+/// The TypeScript 7 mode's setup (`ts7/index.ts`): Svelte 5 only, the
+/// project's TypeScript 7.1+, and the banner on stderr. Failures are
+/// `SvelteCheckTs7Error`s. The resolved compiler checks the project.
+fn set_up_ts7(tsconfig: &Path, output_format: &str) -> Option<ExitCode> {
+    use svn_typecheck::ts_version;
+    let failure = |message: &str| {
+        output::print_failure(output_format, "SvelteCheckTs7Error", message);
+        Some(ExitCode::from(1))
+    };
+    let dir = tsconfig.parent().unwrap_or(tsconfig);
+    if let Some(problem) = ts_version::svelte4_problem(dir) {
+        return failure(&problem);
+    }
+    let package = match ts_version::resolve_typescript7(dir) {
+        Ok(package) => package,
+        Err(problem) => return failure(&problem),
+    };
+    eprintln!(
+        "svelte-check: experimental TypeScript 7 support, with TypeScript {} ({})",
+        package.version, package.module_name
+    );
+    let binary = package
+        .package_json
+        .parent()
+        .and_then(svn_typecheck::discovery::binary_of_package);
+    match binary {
+        Some(binary) => svn_typecheck::discovery::set_engine_override(binary),
+        None => {
+            return failure(&format!(
+                "Unsupported TypeScript version {} ({}): it has no compiler to run.",
+                package.version,
+                package.package_json.display()
+            ));
+        }
+    }
+    None
+}
+
 fn run_debug_paths(workspace: &Path, tsconfig: Option<&Path>) -> ExitCode {
     println!("workspace:        {}", workspace.display());
     match tsconfig {

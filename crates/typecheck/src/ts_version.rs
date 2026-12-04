@@ -12,9 +12,11 @@
 //!   default mode: [`typescript6_problem`] says why.
 //!
 //! svelte-check resolves `typescript` from its own install location for
-//! the mode switch. Ours is a native binary with no `node_modules` of
-//! its own; the npm package that ships it is installed in the project,
-//! so the project directory stands in for that location.
+//! the mode switch (`require.resolve('typescript/package.json')`), and
+//! tsrs and the engine from the project. Our equivalent of that location
+//! is the directory of the running binary: inside the project's
+//! `node_modules` for an npm install, so its ancestors reach the same
+//! `typescript` svelte-check's would.
 
 use std::path::{Path, PathBuf};
 
@@ -96,8 +98,8 @@ pub enum ImpliedTs7 {
 /// The TypeScript 7.1+ that makes svelte-check use its TypeScript 7
 /// mode without the flag (`getImpliedTypeScript7`). Next to TypeScript
 /// 5 or 6 as `typescript`, tsrs (like the alias) needs the flag.
-pub fn implied_typescript7(project_directory: &Path) -> Option<ImpliedTs7> {
-    let typescript = find_package("typescript", project_directory);
+pub fn implied_typescript7(own_location: &Path, project_directory: &Path) -> Option<ImpliedTs7> {
+    let typescript = find_package("typescript", own_location);
     if let Some(ts) = &typescript {
         if is_supported_typescript7(&ts.version) {
             return Some(ImpliedTs7::TypeScript {
@@ -117,8 +119,8 @@ pub fn implied_typescript7(project_directory: &Path) -> Option<ImpliedTs7> {
 
 /// Why the default mode can't run, if it can't (`getTypeScript6Problem`):
 /// it needs TypeScript 5 or 6 as `typescript`.
-pub fn typescript6_problem(project_directory: &Path) -> Option<String> {
-    let Some(ts) = find_package("typescript", project_directory) else {
+pub fn typescript6_problem(own_location: &Path) -> Option<String> {
+    let Some(ts) = find_package("typescript", own_location) else {
         return Some(
             "svelte-check requires TypeScript, but it could not find the `typescript` package. \
              Install TypeScript 6 with: npm install --save-dev typescript@^6\n\
@@ -224,7 +226,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         install(tmp.path(), "typescript", "7.1.0");
         assert_eq!(
-            implied_typescript7(tmp.path()),
+            implied_typescript7(tmp.path(), tmp.path()),
             Some(ImpliedTs7::TypeScript {
                 version: "7.1.0".into()
             })
@@ -237,16 +239,16 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         install(tmp.path(), "tsrs", "7.1.0-beta.tsrs5");
         assert!(matches!(
-            implied_typescript7(tmp.path()),
+            implied_typescript7(tmp.path(), tmp.path()),
             Some(ImpliedTs7::Tsrs { .. })
         ));
         install(tmp.path(), "typescript", "7.0.2");
         assert!(matches!(
-            implied_typescript7(tmp.path()),
+            implied_typescript7(tmp.path(), tmp.path()),
             Some(ImpliedTs7::Tsrs { .. })
         ));
         install(tmp.path(), "typescript", "6.0.3");
-        assert_eq!(implied_typescript7(tmp.path()), None);
+        assert_eq!(implied_typescript7(tmp.path(), tmp.path()), None);
         assert_eq!(typescript6_problem(tmp.path()), None);
     }
 

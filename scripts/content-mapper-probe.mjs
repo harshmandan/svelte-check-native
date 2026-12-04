@@ -27,7 +27,7 @@ const opt = (name, fallback) => {
 
 const target = path.resolve(opt('target', '.'));
 const tsconfig = opt('tsconfig', 'tsconfig.json');
-const tsc = path.resolve(opt('tsc', path.join(repo, 'node_modules/.bin/tsc')));
+const tsc = path.resolve(opt('tsc', path.join(repo, 'node_modules/@typescript/native/bin/tsc')));
 const runs = Number(opt('runs', '1'));
 const out = opt('out');
 

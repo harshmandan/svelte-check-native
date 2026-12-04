@@ -39,7 +39,8 @@
     "publish": "npm run build:all && npm run prepare-release && node scripts/publish-all.mjs"
   },
   "devDependencies": {
+    "@typescript/native": "npm:typescript@7.1.0-dev.20261124.1",
     "@typescript/native-preview": ">=7.0.0-dev.0",
-    "typescript": "7.1.0-dev.20261124.1"
+    "typescript": "^6.0.3"
   }
 }

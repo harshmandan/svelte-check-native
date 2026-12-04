@@ -1,7 +1,8 @@
-//! `SVN_ENGINE` picks the compiler family. TypeScript is the default
-//! and tsrs is only ever used when asked for, even when both are
-//! installed. A missing engine fails the check the way a missing
-//! TypeScript does: the error, `svelte-check failed`, exit 1. Stand-in compilers (shell scripts at each engine's
+//! Which compiler the default mode runs: svelte-check's order puts
+//! TypeScript 7 under the `@typescript/native` alias before tsrs, and
+//! `SVN_ENGINE=tsrs` asks for tsrs alone. A missing engine fails the
+//! check the way a missing TypeScript does: the error, `svelte-check
+//! failed`, exit 1. Stand-in compilers (shell scripts at each engine's
 //! platform-package path) report which one ran.
 
 #![cfg(unix)]
@@ -43,6 +44,16 @@ fn workspace(dir: &Path, typescript: bool, tsrs: bool) -> Option<()> {
     .unwrap();
     std::fs::write(dir.join("src/a.ts"), "const a: number = 1;\n").unwrap();
     if typescript {
+        // The alias install: the `typescript` package under
+        // `@typescript/native`, whose `tsc` runs the platform binary.
+        let alias = dir.join("node_modules/@typescript/native");
+        std::fs::create_dir_all(alias.join("bin")).unwrap();
+        std::fs::write(
+            alias.join("package.json"),
+            r#"{"name":"typescript","version":"7.0.2","bin":{"tsc":"./bin/tsc"}}"#,
+        )
+        .unwrap();
+        std::fs::write(alias.join("bin/tsc"), "#!/usr/bin/env node\n").unwrap();
         stand_in(
             &dir.join(format!("node_modules/@typescript/{ts_dir}/lib/tsc")),
             "typescript",
@@ -74,7 +85,7 @@ fn stdout(out: &Output) -> String {
 }
 
 #[test]
-fn typescript_is_used_by_default_when_both_are_installed() {
+fn the_alias_is_used_before_tsrs() {
     let tmp = tempfile::tempdir().unwrap();
     if workspace(tmp.path(), true, true).is_none() {
         return;
@@ -116,18 +127,11 @@ fn asking_for_a_missing_tsrs_fails_like_a_missing_typescript() {
 }
 
 #[test]
-fn tsrs_alone_is_not_used_by_default() {
+fn tsrs_alone_is_used() {
     let tmp = tempfile::tempdir().unwrap();
     if workspace(tmp.path(), false, true).is_none() {
         return;
     }
     let out = run(tmp.path(), None);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(1), "stderr:\n{stderr}");
-    assert!(
-        stderr.trim_end().ends_with("svelte-check failed"),
-        "stderr:\n{stderr}"
-    );
-    assert!(stderr.contains("SVN_ENGINE=tsrs"), "stderr:\n{stderr}");
-    assert!(!stdout(&out).contains("checked by tsrs"), "{out:?}");
+    assert!(stdout(&out).contains("checked by tsrs"), "{out:?}");
 }

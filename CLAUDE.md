@@ -22,17 +22,19 @@ for the current scoreboard (`notes/ROADMAP.md`), open work
   all shipped in the v0.2 parity push. Parity gate: a 1000-file
   mid-migration SvelteKit workspace type-checks clean, tying upstream
   `svelte-check --tsgo` at 0 real errors.
-- **No bundled TypeScript.** We discover the user's native-compiler
-  install in `node_modules`: stable `typescript` 7+ is preferred (the
-  supported release channel), `@typescript/native-preview` (tsgo) is
-  the fallback — including when `typescript` is installed but below 7,
-  so a project can keep `typescript@6` for its own toolchain while
-  checking with tsgo. `typescript` at 6 and below is never used as the
-  engine (its `bin/tsc` is the JS compiler). Platform-native binaries
-  win over JS wrappers within each engine. `TSGO_BIN` env var is the
-  override. `SVN_ENGINE=tsrs` opts into tsrs (oxc-project/tsrs, a Rust
-  port of the TS 7 checker); it is never picked without that, and a
-  missing tsrs fails instead of falling back.
+- **No bundled TypeScript.** We discover the user's install in
+  `node_modules`, with svelte-check's own version switch
+  (`crates/typecheck/src/ts_version.rs`): TypeScript 7.1+ as
+  `typescript` (or `--experimental-ts7`) selects the TypeScript 7 mode
+  (content mappers, being ported — see `notes/TS7_MODE_PLAN.md`);
+  otherwise the default `--tsgo` mode needs TypeScript 5/6 as
+  `typescript` and runs TypeScript 7 from `@typescript/native`, then
+  `@typescript/native-preview`, then `tsrs` — never `typescript`
+  itself. TypeScript 7.0 as `typescript` fails, as upstream does.
+  Platform-native binaries win over JS wrappers within each package.
+  `TSGO_BIN` env var is the override (and skips the switch);
+  `SVN_ENGINE=tsrs` asks for tsrs alone. This repo mirrors upstream's
+  dev setup: `typescript@6` plus the 7.1 nightly as `@typescript/native`.
 - **Upstream submodule:** `language-tools/` is a pinned submodule of
   `sveltejs/language-tools` — used as the source of truth for upstream's
   CLI behavior, the 75 `.v5` test fixtures from `svelte2tsx` that form

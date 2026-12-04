@@ -1,77 +1,49 @@
-//! Locate the native TypeScript compiler (TypeScript 7 `tsc` / tsgo).
+//! Locate the TypeScript 7 compiler the default (`--tsgo`) mode runs.
 //!
-//! Two npm packages ship it: stable `typescript` 7+ (the supported
-//! release channel going forward) and `@typescript/native-preview`
-//! (tsgo, the nightly channel). Both are supported; when both are
-//! installed, **stable `typescript` 7+ wins**, with tsgo as the
-//! fallback — including when `typescript` is installed but below 7.
+//! svelte-check's `--tsgo` needs TypeScript 5 or 6 as the project's
+//! `typescript` (checked before this runs, see `ts_version`) and runs
+//! TypeScript 7 from beside it, never `typescript` itself
+//! (`tryParseTs7Version`). Each package is resolved across the whole
+//! tree, nearest `node_modules` first, before the next is tried:
 //!
-//! That version gate is load-bearing: at 6 and below the `typescript`
-//! package's `bin/tsc` is the JavaScript compiler, not the native
-//! one, and nearly every workspace has some `typescript` installed
-//! for its own toolchain. Without the gate we'd spawn classic `tsc`
-//! in exactly the projects that installed tsgo to avoid it — the gate
-//! is what lets a project keep `typescript@6` for its build while
-//! type-checking with tsgo.
-//!
-//! Resolution order at each ancestor `node_modules`, closest first —
-//! engine preference dominates, and within each engine the
-//! platform-native binary beats the JS wrapper (skips Node.js startup
-//! overhead, ~50-100 ms per check):
-//! 1. `TSGO_BIN` env var (absolute path to an executable or wrapper).
-//! 2. Stable TypeScript 7+ —
-//!    `node_modules/@typescript/typescript-<platform>/lib/tsc[.exe]`
-//!    (the scoped platform packages only exist for 7+, so no version
-//!    gate is needed), then `node_modules/typescript/bin/tsc` gated
-//!    on the installed package's `version` being 7+, then the same
-//!    wrapper at `node_modules/@typescript/native/bin/tsc` — the
-//!    npm-alias convention (`@typescript/native@npm:typescript@7`)
-//!    for projects that keep `typescript@6` as their own toolchain.
-//!    Each package runs the bin its `name` declares (`tsc`, `tsgo`
-//!    for native-preview, `tsrs`), so a port installed under the
-//!    alias runs its own compiler.
-//! 3. tsgo —
+//! 1. `TSGO_BIN` env var (absolute path to an executable or wrapper),
+//!    then a compiler a mode chose up front ([`set_engine_override`]:
+//!    the TypeScript 7 mode resolves its own).
+//! 2. `node_modules/@typescript/native` — the npm alias
+//!    (`@typescript/native@npm:typescript@7`) that keeps TypeScript 6 as
+//!    `typescript`. The package runs the bin its `name` declares (`tsc`
+//!    for `typescript`, `tsgo` for native-preview, `tsrs`), gated on its
+//!    version being 7+.
+//! 3. `@typescript/native-preview` (tsgo) —
 //!    `node_modules/@typescript/native-preview-<platform>/lib/tsgo[.exe]`,
-//!    then `node_modules/@typescript/native-preview/bin/tsgo.js`.
+//!    then `node_modules/@typescript/native-preview/bin/tsgo.js`, then
+//!    `@typescript+native-preview@*` entries in the pnpm / bun stores
+//!    (`node_modules/.pnpm/...`, `node_modules/.bun/...`; highest semver
+//!    first), for installs that hoist nothing.
+//! 4. tsrs (see below).
 //!
-//! A wrapper hit at step 2 or 3 is upgraded to the platform-native
-//! binary sitting beside the wrapper's *canonical* location when one
-//! exists — symlinked stores (pnpm, bun) hoist only the wrapper
-//! package, keeping the version-matched platform package next to it
-//! inside the store entry.
-//! 4. pnpm / bun per-package-store fallbacks:
-//!    `node_modules/.pnpm/<pkg>@*/node_modules/...` and
-//!    `node_modules/.bun/<pkg>@*/node_modules/...`, same engine
-//!    preference and the same 7+ gate on `typescript@*` entries.
-//!    Needed when `shamefully-hoist=false` (default in pnpm 8+) or
-//!    `symlink=false` prevents the hoisted paths above from existing.
-//!    When multiple versions are installed, the highest semver wins.
-//!
-//! Both packages ship the JS wrapper and install a platform-specific
-//! package as an optionalDependency containing the real binary. We
-//! invoke the native form when one is present and fall back to the
-//! wrapper otherwise (e.g. on a platform with no native package).
+//! svelte-check spawns the JS wrapper with `node`; we spawn the
+//! platform-native binary when there is one (skips Node.js startup,
+//! ~50-100 ms per check). A `tsc` or `tsgo` wrapper is upgraded to the
+//! native binary beside the wrapper's *canonical* location — symlinked
+//! stores (pnpm, bun) hoist only the wrapper package, keeping the
+//! version-matched platform package next to it inside the store entry.
 //!
 //! Returns a [`TsgoBinary`] handle that the runner uses to spawn the
 //! correct command (a `.js` wrapper has to be invoked via `node`; a native
 //! binary is invoked directly).
 //!
-//! ## tsrs (opt-in)
+//! ## tsrs
 //!
 //! `tsrs` (oxc-project/tsrs) is a Rust port of the TypeScript 7 checker
-//! with the same command line. It is only used when asked for with
-//! `SVN_ENGINE=tsrs`, and then it replaces the search above entirely:
-//! it is pinned to its own TypeScript commit, not the version the
-//! project installed, so picking it silently would check against a
-//! compiler the user never chose. Asked for and missing is an error,
-//! never a fallback to TypeScript. Not asked for, it is never picked —
-//! even when it is the only compiler installed (the not-found error
-//! then says how to opt in). Lookup per ancestor: the platform package
+//! with the same command line, the last fallback above. `SVN_ENGINE=tsrs`
+//! asks for it outright: it then replaces the search entirely, and a
+//! missing tsrs is an error, never a fallback to TypeScript. Lookup per
+//! ancestor: the platform package
 //! `node_modules/@tsrs/<platform>[-gnu|-musl]/tsrs[.exe]`, then the
 //! `node_modules/tsrs/bin/tsrs` wrapper (upgraded to the native sibling
 //! of its canonical location, as above), then `tsrs@*` entries in the
-//! pnpm / bun stores, highest version first. `TSGO_BIN` still wins over
-//! both engines.
+//! pnpm / bun stores, highest version first. `TSGO_BIN` still wins.
 
 use std::path::{Path, PathBuf};
 
@@ -87,27 +59,18 @@ pub struct TsgoBinary {
 /// Errors when looking for TypeScript.
 #[derive(Debug, thiserror::Error)]
 pub enum DiscoveryError {
+    /// svelte-check's `formatTsGoNotFoundError('--tsgo')`.
     #[error(
-        "could not find a native TypeScript compiler. Install \
-         `typescript` (7+) or `@typescript/native-preview` as a \
-         devDependency, or set TSGO_BIN to an absolute path. Searched \
-         upward from {searched_from} (hoisted under node_modules, or \
-         isolated under .pnpm/.bun). TypeScript 6 and below is not \
-         supported as a check engine."
+        "svelte-check --tsgo requires TypeScript 7 installed as `@typescript/native` (or \
+         `@typescript/native-preview`, or `tsrs`) next to TypeScript 6 as `typescript`. You can \
+         set up both versions with an npm alias:\n\
+         npm install --save-dev typescript@~6 @typescript/native@npm:typescript@7\n\
+         For TypeScript 7.1, svelte-check --experimental-ts7 is recommended instead (see the README).\n"
     )]
     NotFound { searched_from: PathBuf },
 
     #[error("TSGO_BIN points at {path} which does not exist")]
     EnvBinNotFound { path: PathBuf },
-
-    #[error(
-        "could not find a native TypeScript compiler. Install \
-         `typescript` (7+) or `@typescript/native-preview` as a \
-         devDependency, or set TSGO_BIN to an absolute path. Searched \
-         upward from {searched_from}. `tsrs` is installed but is only \
-         used when asked for: set SVN_ENGINE=tsrs to check with it."
-    )]
-    NotFoundTsrsInstalled { searched_from: PathBuf },
 
     #[error(
         "SVN_ENGINE=tsrs, but tsrs is not installed. Install `tsrs` as a \
@@ -121,12 +84,12 @@ pub enum DiscoveryError {
     UnknownEngine { value: String },
 }
 
-/// Which compiler family to look for. See the module docs' tsrs section.
+/// Which compiler family to look for. See the module docs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Engine {
-    /// The project's TypeScript 7 (`typescript` 7+, then tsgo).
+    /// svelte-check's order: the alias, the preview, then tsrs.
     TypeScript,
-    /// tsrs, only when asked for.
+    /// tsrs alone (`SVN_ENGINE=tsrs`).
     Tsrs,
 }
 
@@ -145,8 +108,8 @@ impl Engine {
     }
 }
 
-/// Locate the native TypeScript compiler — stable `typescript` 7+
-/// preferred, `@typescript/native-preview` (tsgo) as the fallback.
+/// Locate the TypeScript 7 compiler of the default mode — see the
+/// module docs for the order.
 pub fn discover(workspace: &Path) -> Result<TsgoBinary, DiscoveryError> {
     if let Ok(env_path) = std::env::var("TSGO_BIN") {
         let path = PathBuf::from(env_path);
@@ -164,8 +127,47 @@ pub fn discover(workspace: &Path) -> Result<TsgoBinary, DiscoveryError> {
             .unwrap_or(false);
         return Ok(TsgoBinary { path, needs_node });
     }
+    if let Some(chosen) = ENGINE_OVERRIDE.get() {
+        return Ok(chosen.clone());
+    }
     let engine = Engine::parse(std::env::var("SVN_ENGINE").ok().as_deref())?;
     discover_engine(workspace, engine)
+}
+
+/// The compiler a mode chose up front (the TypeScript 7 mode resolves
+/// its TypeScript itself), which [`discover`] returns from then on
+/// unless `TSGO_BIN` is set.
+static ENGINE_OVERRIDE: std::sync::OnceLock<TsgoBinary> = std::sync::OnceLock::new();
+
+/// Make [`discover`] return `binary` for the rest of the process.
+/// Only the first call takes effect.
+pub fn set_engine_override(binary: TsgoBinary) {
+    let _ = ENGINE_OVERRIDE.set(binary);
+}
+
+/// The compiler of the TypeScript 7 package installed at `pkg_root`:
+/// the bin its `name` declares (`tsc`, `tsgo`, `tsrs`), upgraded to the
+/// platform-native `tsc` beside a `typescript` wrapper's canonical
+/// location when there is one. `None` for a package below 7 or one
+/// with no such bin on disk.
+pub fn binary_of_package(pkg_root: &Path) -> Option<TsgoBinary> {
+    package_wrapper(pkg_root).map(upgrade_to_native)
+}
+
+/// Same store-sibling preference as the preview wrapper: spawn the
+/// version-matched native `tsc` directly when the wrapper's canonical
+/// location has one. Only for `tsc`: another package's bin stays as is.
+fn upgrade_to_native(found: TsgoBinary) -> TsgoBinary {
+    if found.path.file_name().is_none_or(|name| name != "tsc") {
+        return found;
+    }
+    match native_beside_wrapper(&found.path, stable_platform_native_path().as_ref()) {
+        Some(native) => TsgoBinary {
+            path: native,
+            needs_node: false,
+        },
+        None => found,
+    }
 }
 
 /// [`discover`] without the environment: look for `engine` only.
@@ -173,56 +175,34 @@ pub fn discover_engine(workspace: &Path, engine: Engine) -> Result<TsgoBinary, D
     let searched_from = workspace.to_path_buf();
     match engine {
         Engine::Tsrs => find_tsrs(workspace).ok_or(DiscoveryError::TsrsNotFound { searched_from }),
-        Engine::TypeScript => find_typescript(workspace).ok_or_else(|| {
-            if find_tsrs(workspace).is_some() {
-                DiscoveryError::NotFoundTsrsInstalled { searched_from }
-            } else {
-                DiscoveryError::NotFound { searched_from }
-            }
-        }),
+        Engine::TypeScript => {
+            find_typescript(workspace).ok_or(DiscoveryError::NotFound { searched_from })
+        }
     }
 }
 
 fn find_typescript(workspace: &Path) -> Option<TsgoBinary> {
-    // Stable 7+ before preview (tsgo); native before wrapper within
-    // each engine — see module docs.
+    // svelte-check's order (`tryParseTs7Version`): each package resolved
+    // across the whole tree before the next is tried.
+    svn_core::walk_up_dirs(workspace, |dir| {
+        stable_typescript_wrapper(dir, TS7_ALIAS_DIR).map(upgrade_to_native)
+    })
+    .or_else(|| find_native_preview(workspace))
+    .or_else(|| find_tsrs(workspace))
+}
+
+/// The `@typescript/native` alias directory under `node_modules`.
+const TS7_ALIAS_DIR: &str = "@typescript/native";
+
+/// `@typescript/native-preview` (tsgo), nearest first: the platform
+/// binary, then the wrapper (upgraded to the native sibling of its
+/// canonical location), then the pnpm / bun stores.
+fn find_native_preview(workspace: &Path) -> Option<TsgoBinary> {
     let native_relatives = [
         stable_platform_native_path(),
         preview_platform_native_path(),
     ];
-
     svn_core::walk_up_dirs(workspace, |dir| {
-        // Stable TypeScript 7+.
-        if let Some(rel) = &native_relatives[0] {
-            let candidate = dir.join(rel);
-            if candidate.is_file() {
-                return Some(TsgoBinary {
-                    path: candidate,
-                    needs_node: false,
-                });
-            }
-        }
-        // Canonical `typescript` first, then the `@typescript/native`
-        // npm-alias convention for projects that pin `typescript` at 6
-        // and install the 7 engine under the alias.
-        for pkg_dir in ["typescript", "@typescript/native"] {
-            if let Some(found) = stable_typescript_wrapper(dir, pkg_dir) {
-                // Same store-sibling preference as the preview wrapper
-                // below: spawn the version-matched native binary
-                // directly when the wrapper's canonical location has
-                // one.
-                if let Some(native) =
-                    native_beside_wrapper(&found.path, native_relatives[0].as_ref())
-                {
-                    return Some(TsgoBinary {
-                        path: native,
-                        needs_node: false,
-                    });
-                }
-                return Some(found);
-            }
-        }
-        // tsgo (native-preview) fallback.
         if let Some(rel) = &native_relatives[1] {
             let candidate = dir.join(rel);
             if candidate.is_file() {
@@ -388,7 +368,11 @@ fn tsrs_platform_native_paths() -> Vec<PathBuf> {
 /// for `@typescript/native-preview`, `tsrs` for tsrs — so a TypeScript
 /// 7 port installed under the alias runs its own compiler.
 fn stable_typescript_wrapper(dir: &Path, pkg_dir: &str) -> Option<TsgoBinary> {
-    let pkg_root = dir.join("node_modules").join(pkg_dir);
+    package_wrapper(&dir.join("node_modules").join(pkg_dir))
+}
+
+/// [`stable_typescript_wrapper`] for a package directory.
+fn package_wrapper(pkg_root: &Path) -> Option<TsgoBinary> {
     let text = std::fs::read_to_string(pkg_root.join("package.json")).ok()?;
     let pkg: serde_json::Value = serde_json::from_str(&text).ok()?;
     let (bin, default) = match pkg.get("name")?.as_str()? {
@@ -397,7 +381,7 @@ fn stable_typescript_wrapper(dir: &Path, pkg_dir: &str) -> Option<TsgoBinary> {
         "tsrs" => ("tsrs", "bin/tsrs"),
         _ => return None,
     };
-    let wrapper = package_bin(&pkg_root, bin, default);
+    let wrapper = package_bin(pkg_root, bin, default);
     if !wrapper.is_file() {
         return None;
     }
@@ -450,21 +434,16 @@ fn find_in_package_store(
         dir.join(svn_core::NODE_MODULES_DIR).join(".pnpm"),
         dir.join(svn_core::NODE_MODULES_DIR).join(".bun"),
     ] {
-        for (prefix, wrapper_tail) in [
-            ("typescript@", "typescript/bin/tsc"),
-            (
-                "@typescript+native-preview@",
-                "@typescript/native-preview/bin/tsgo.js",
-            ),
-        ] {
+        for (prefix, wrapper_tail) in [(
+            "@typescript+native-preview@",
+            "@typescript/native-preview/bin/tsgo.js",
+        )] {
             let Ok(entries) = std::fs::read_dir(&manager_root) else {
                 continue;
             };
             // Collect every version in this package family and sort
             // newest-first by parsed semver. Lexicographic sorting would
             // mis-order a multi-digit version or preview suffix.
-            // `typescript@*` entries carry the 7+ engine gate: below
-            // that, `bin/tsc` is the JavaScript compiler.
             let mut candidates: Vec<PathBuf> = entries
                 .filter_map(|e| e.ok())
                 .map(|e| e.path())
@@ -472,10 +451,6 @@ fn find_in_package_store(
                     p.file_name()
                         .and_then(|s| s.to_str())
                         .is_some_and(|name| name.starts_with(prefix))
-                })
-                .filter(|p| {
-                    prefix != "typescript@"
-                        || version_from_store_entry(p).is_some_and(|v| v.major >= 7)
                 })
                 .collect();
             candidates.sort_by(|a, b| {
@@ -669,14 +644,35 @@ mod tests {
         wrapper
     }
 
-    #[test]
-    fn discovers_typescript_wrapper_in_local_node_modules() {
-        let tmp = tempdir().unwrap();
-        let wrapper = write_typescript_pkg(tmp.path(), "7.0.2");
+    /// Write a stub TypeScript 7 under the `@typescript/native` alias
+    /// (wrapper + package.json named `typescript`) under
+    /// `root/node_modules` and return the wrapper path.
+    fn write_alias_pkg(root: &Path, version: &str) -> PathBuf {
+        let pkg_dir = root.join("node_modules/@typescript/native");
+        let wrapper = pkg_dir.join("bin/tsc");
+        fs::create_dir_all(wrapper.parent().unwrap()).unwrap();
+        fs::write(&wrapper, "#!/usr/bin/env node\n").unwrap();
+        fs::write(
+            pkg_dir.join("package.json"),
+            format!(r#"{{"name":"typescript","version":"{version}"}}"#),
+        )
+        .unwrap();
+        wrapper
+    }
 
-        let found = discover(tmp.path()).unwrap();
-        assert_eq!(found.path, wrapper);
-        assert!(found.needs_node);
+    #[test]
+    fn typescript_7_as_typescript_is_not_an_engine() {
+        // svelte-check's `--tsgo` runs TypeScript 7 from the alias, the
+        // preview or tsrs, never the project's own `typescript`.
+        let tmp = tempdir().unwrap();
+        write_typescript_pkg(tmp.path(), "7.0.2");
+
+        let err = discover(tmp.path()).unwrap_err();
+        assert!(matches!(err, DiscoveryError::NotFound { .. }));
+        assert!(
+            err.to_string()
+                .starts_with("svelte-check --tsgo requires TypeScript 7")
+        );
     }
 
     #[test]
@@ -724,19 +720,17 @@ mod tests {
     }
 
     #[test]
-    fn typescript_7_preferred_over_preview_wrapper() {
-        // Both engines installed side by side: stable `typescript` 7+
-        // wins — it's the supported release channel; tsgo is the
-        // fallback for projects that haven't moved yet.
+    fn alias_preferred_over_preview_anywhere_up_the_tree() {
+        // Each package is resolved across the whole tree in turn: the
+        // alias at the root beats a preview closer to the workspace.
         let tmp = tempdir().unwrap();
-        let tsc = write_typescript_pkg(tmp.path(), "7.0.2");
-        let tsgo = tmp
-            .path()
-            .join("node_modules/@typescript/native-preview/bin/tsgo.js");
+        let tsc = write_alias_pkg(tmp.path(), "7.0.2");
+        let app = tmp.path().join("app");
+        let tsgo = app.join("node_modules/@typescript/native-preview/bin/tsgo.js");
         fs::create_dir_all(tsgo.parent().unwrap()).unwrap();
         fs::write(&tsgo, b"// stub").unwrap();
 
-        let found = discover(tmp.path()).unwrap();
+        let found = discover(&app).unwrap();
         assert_eq!(found.path, tsc);
     }
 
@@ -861,13 +855,15 @@ mod tests {
     #[test]
     fn native_binary_preferred_over_js_wrapper() {
         // When both forms are present, the native binary wins (saves Node
-        // startup overhead).
+        // startup overhead): the alias's `tsc` runs the platform binary
+        // installed beside it.
         let Some(rel) = stable_platform_native_path() else {
             // Skip on platforms we don't have a native package for.
             return;
         };
 
         let tmp = tempdir().unwrap();
+        write_alias_pkg(tmp.path(), "7.0.2");
         let native_path = tmp.path().join(&rel);
         fs::create_dir_all(native_path.parent().unwrap()).unwrap();
         fs::write(&native_path, b"\x7fELF stub").unwrap();
@@ -879,7 +875,7 @@ mod tests {
         fs::write(&wrapper_path, b"// stub").unwrap();
 
         let found = discover(tmp.path()).unwrap();
-        assert_eq!(found.path, native_path);
+        assert_eq!(found.path, native_path.canonicalize().unwrap());
         assert!(!found.needs_node);
     }
 
@@ -929,36 +925,6 @@ mod tests {
         let found = discover(tmp.path()).unwrap();
         assert_eq!(found.path, wrapper);
         assert!(found.needs_node);
-    }
-
-    #[test]
-    fn discovers_typescript_in_pnpm_package_store_wrapper() {
-        let tmp = tempdir().unwrap();
-        let pkg_root = tmp.path().join("node_modules/.pnpm/typescript@7.0.2");
-        let wrapper = pkg_root.join("node_modules/typescript/bin/tsc");
-        fs::create_dir_all(wrapper.parent().unwrap()).unwrap();
-        fs::write(&wrapper, "#!/usr/bin/env node\n").unwrap();
-
-        let found = discover(tmp.path()).unwrap();
-        assert_eq!(found.path, wrapper);
-        assert!(found.needs_node);
-    }
-
-    #[test]
-    fn discovers_typescript_native_binary_in_pnpm_package_store() {
-        let Some(rel) = stable_platform_native_path() else {
-            return;
-        };
-        let tmp = tempdir().unwrap();
-        let pkg_root = tmp.path().join("node_modules/.pnpm/typescript@7.0.2");
-        let tail = rel.strip_prefix("node_modules/").unwrap();
-        let native = pkg_root.join("node_modules").join(tail);
-        fs::create_dir_all(native.parent().unwrap()).unwrap();
-        fs::write(&native, b"native stub").unwrap();
-
-        let found = discover(tmp.path()).unwrap();
-        assert_eq!(found.path, native);
-        assert!(!found.needs_node);
     }
 
     #[test]
@@ -1096,9 +1062,9 @@ mod tests {
     }
 
     #[test]
-    fn pnpm_store_prefers_typescript_7_over_preview() {
-        // Both engines in the store: stable `typescript` 7+ wins, same
-        // preference as the hoisted layout.
+    fn pnpm_store_typescript_is_not_an_engine() {
+        // A `typescript@7` store entry is someone's `typescript`, not
+        // an engine: the preview in the store is used.
         let tmp = tempdir().unwrap();
         let ts_wrapper = tmp
             .path()
@@ -1115,7 +1081,7 @@ mod tests {
         fs::write(&tsgo, b"// stub").unwrap();
 
         let found = discover(tmp.path()).unwrap();
-        assert_eq!(found.path, ts_wrapper);
+        assert_eq!(found.path, tsgo);
     }
 
     #[test]
@@ -1194,11 +1160,11 @@ mod tests {
     }
 
     #[test]
-    fn tsrs_is_never_picked_by_default() {
-        // Both engines installed: the user's TypeScript wins unless
-        // tsrs is asked for.
+    fn tsrs_is_the_last_fallback() {
+        // The alias (or the preview) wins over tsrs unless tsrs is
+        // asked for.
         let tmp = tempdir().unwrap();
-        let wrapper = write_typescript_pkg(tmp.path(), "7.0.2");
+        let wrapper = write_alias_pkg(tmp.path(), "7.0.2");
         write_tsrs_native(tmp.path());
         write_tsrs_wrapper(tmp.path());
 
@@ -1207,21 +1173,20 @@ mod tests {
     }
 
     #[test]
-    fn tsrs_alone_is_not_used_by_default() {
-        // tsrs installed and nothing else: still not used, and the error
-        // says how to opt in.
+    fn tsrs_alone_is_used() {
+        // tsrs and nothing else: svelte-check's `--tsgo` runs it.
         let tmp = tempdir().unwrap();
-        write_tsrs_wrapper(tmp.path());
+        let native = write_tsrs_native(tmp.path());
+        let wrapper = write_tsrs_wrapper(tmp.path());
 
-        let err = discover_engine(tmp.path(), Engine::TypeScript).unwrap_err();
-        assert!(matches!(err, DiscoveryError::NotFoundTsrsInstalled { .. }));
-        assert!(err.to_string().contains("SVN_ENGINE=tsrs"), "{err}");
+        let found = discover_engine(tmp.path(), Engine::TypeScript).unwrap();
+        assert_eq!(found.path, native.unwrap_or(wrapper));
     }
 
     #[test]
-    fn tsrs_opt_in_beats_typescript() {
+    fn tsrs_opt_in_beats_the_alias() {
         let tmp = tempdir().unwrap();
-        write_typescript_pkg(tmp.path(), "7.0.2");
+        write_alias_pkg(tmp.path(), "7.0.2");
         let Some(native) = write_tsrs_native(tmp.path()) else {
             return;
         };
@@ -1236,7 +1201,7 @@ mod tests {
         // Asking for tsrs and not having it is an error, never a silent
         // run on a different engine.
         let tmp = tempdir().unwrap();
-        write_typescript_pkg(tmp.path(), "7.0.2");
+        write_alias_pkg(tmp.path(), "7.0.2");
 
         let err = discover_engine(tmp.path(), Engine::Tsrs).unwrap_err();
         assert!(matches!(err, DiscoveryError::TsrsNotFound { .. }));

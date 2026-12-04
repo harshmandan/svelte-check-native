@@ -447,7 +447,8 @@ pub fn root_type_name_of(ty: &str) -> Option<SmolStr> {
 /// - `export let foo: T = v;` → `foo?: T;` (optional — has default)
 /// - `export let foo = v;` → `foo?: any;` (no type; inference is
 ///   nontrivial without tsgo, so we pick `any` over mislabeling)
-/// - `export let foo;` → `foo: any;` (no type, no default)
+/// - `export let foo;` → `foo: any;` (no type, no default), or
+///   `foo: typeof foo;` under a JSDoc `@type`
 /// - `export const foo: T = v;` → `foo?: T;` (has initializer; `const`
 ///   always has one, so always optional for defaulting)
 ///
@@ -480,7 +481,22 @@ fn synthesize_props_type_from_export_let(
             continue;
         };
         if let Declaration::VariableDeclaration(var_decl) = &export_decl.declaration {
-            append_props_from_var_decl(var_decl, source, &mut parts);
+            // A JSDoc `@type` on the statement declares the variable's
+            // type, which svelte2tsx's `name: name` props entry carries.
+            let trivia_start = program
+                .body
+                .iter()
+                .take_while(|other| !std::ptr::eq(*other, stmt))
+                .last()
+                .map_or(0, |prev| prev.span().end as usize);
+            let jsdoc_typed = leading_comments_mention_type(
+                source,
+                &program.comments,
+                trivia_start,
+                stmt.span().start as usize,
+            )
+            .is_some();
+            append_props_from_var_decl(var_decl, source, jsdoc_typed, &mut parts);
         }
         // SVELTE-4-COMPAT: `export function NAME(...)` / `export class
         // NAME` are bindable props in Svelte 4 — `<Foo
@@ -618,6 +634,7 @@ fn find_local_declarator<'p, 'a>(
 fn append_props_from_var_decl(
     var_decl: &VariableDeclaration<'_>,
     source: &str,
+    jsdoc_typed: bool,
     out: &mut Vec<String>,
 ) {
     for declarator in &var_decl.declarations {
@@ -666,8 +683,11 @@ fn append_props_from_var_decl(
             // the `Awaited<ReturnType<typeof $$render>>['props']`
             // projection instead of naming the literal directly —
             // `contains_typeof_ref` below flags that.
+            //
+            // A JSDoc `@type` declares the type even without an
+            // initializer, so `typeof <name>` reads it there too.
             .unwrap_or_else(|| {
-                if has_init {
+                if has_init || jsdoc_typed {
                     format!("typeof {name}")
                 } else {
                     "any".to_string()

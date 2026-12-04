@@ -9,8 +9,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// A workspace whose `node_modules/@typescript` is the repository's,
-/// or `None` when the repository has no TypeScript 7.1 alias installed.
+/// A workspace whose `node_modules/@typescript` is the repository's and
+/// whose `svelte` is the one `scripts/upstream-emit` pins, or `None`
+/// when either isn't installed.
 fn workspace(dir: &Path, content_mappers: bool) -> Option<()> {
     workspace_with(
         dir,
@@ -29,6 +30,12 @@ fn workspace_with(dir: &Path, content_mappers: bool, component: &str) -> Option<
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::create_dir_all(dir.join("node_modules")).unwrap();
     std::os::unix::fs::symlink(&typescript, dir.join("node_modules/@typescript")).unwrap();
+    // The virtual code references Svelte's types, as svelte2tsx's does.
+    let svelte = repo
+        .join("scripts/upstream-emit/node_modules/svelte")
+        .canonicalize()
+        .ok()?;
+    std::os::unix::fs::symlink(&svelte, dir.join("node_modules/svelte")).unwrap();
     let mappers = if content_mappers {
         r#", "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]"#
     } else {

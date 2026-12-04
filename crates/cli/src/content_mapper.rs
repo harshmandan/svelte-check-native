@@ -32,15 +32,17 @@ fn shim_references() -> String {
     shim_prefix(&paths)
 }
 
-/// The `/// <reference path=…>` lines the virtual text starts with.
+/// The lines the virtual text starts with: svelte2tsx's
+/// `///<reference types="svelte" />` (resolved from the component's own
+/// location, which brings Svelte's types into the program), then a
+/// `/// <reference path=…>` for each shim.
 pub(crate) fn shim_prefix(paths: &[std::path::PathBuf]) -> String {
-    paths
-        .iter()
-        .map(|p| {
-            let path = p.to_string_lossy().replace('\\', "/");
-            format!("/// <reference path={path:?} />\n")
-        })
-        .collect()
+    let mut prefix = String::from("///<reference types=\"svelte\" />\n");
+    for p in paths {
+        let path = p.to_string_lossy().replace('\\', "/");
+        prefix.push_str(&format!("/// <reference path={path:?} />\n"));
+    }
+    prefix
 }
 
 /// The environment variable the parent run lists the shim files in.

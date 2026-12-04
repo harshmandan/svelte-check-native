@@ -1,0 +1,267 @@
+// LS diagnostic fixtures in svelte-check's TypeScript 7 mode.
+//
+// Upstream's `content-mapper.test.ts` (language-server, typescript-go)
+// runs the TS6 diagnostics fixtures plus its own `typescript-go/.../
+// fixtures` through TypeScript 7 with the content mapper and expects:
+// `expected_tsgo_content_mapper.json` when present, else the shared
+// expectation (`expected_tsgo_svelte_5.json`, `expected_svelte_5.json`,
+// `expected_tsgo.json`, then `expectedv2.json`). This runs the same
+// fixtures through our binary with `--experimental-ts7` and compares
+// `(file, line, character, code)` for `input.svelte`, like the TS6 runner.
+//
+// Each fixture runs in a scratch workspace whose `node_modules` holds
+// TypeScript 7.1 (`@typescript`) and Svelte, so the fixtures' tsconfig
+// (`"types": ["svelte"]`, `contentMappers`) resolves the way it does in
+// upstream's installed repository; the wrapper tsconfig extends the
+// fixture's and includes the fixture directory.
+//
+// Env:
+//   SVELTE_CHECK_BIN   absolute path to the binary
+//   FIXTURE_ROOTS      `name=dir` pairs separated by the path delimiter
+//   TYPESCRIPT_DIR     a `node_modules/@typescript` holding TypeScript 7.1 as `native`
+//   SVELTE_DIR         a Svelte 5 package directory
+//   SHARD_COUNT / SHARD_INDEX  optional sharding
+
+'use strict';
+
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const BIN = process.env.SVELTE_CHECK_BIN;
+const ROOTS = (process.env.FIXTURE_ROOTS || '')
+    .split(path.delimiter)
+    .filter(Boolean)
+    .map((pair) => {
+        const at = pair.indexOf('=');
+        return { name: pair.slice(0, at), dir: pair.slice(at + 1) };
+    });
+const TYPESCRIPT_DIR = process.env.TYPESCRIPT_DIR;
+const SVELTE_DIR = process.env.SVELTE_DIR;
+if (!BIN || !ROOTS.length || !TYPESCRIPT_DIR || !SVELTE_DIR) {
+    throw new Error('run.cjs: SVELTE_CHECK_BIN, FIXTURE_ROOTS, TYPESCRIPT_DIR, SVELTE_DIR required');
+}
+// Triage: run upstream's svelte-check (`UPSTREAM_CLI`, its `bin/svelte-check`)
+// with its content mapper (`UPSTREAM_MAPPER`, a package dir whose
+// dependencies resolve on their own) and write each fixture's
+// diagnostics to `<UPSTREAM_OUT>/<fixture>.json` instead of comparing.
+const UPSTREAM_CLI = process.env.UPSTREAM_CLI;
+const UPSTREAM_MAPPER = process.env.UPSTREAM_MAPPER;
+const UPSTREAM_OUT = process.env.UPSTREAM_OUT;
+// Compare against upstream svelte-check's own results (written by the
+// mode above, or committed beside this runner) instead of the language
+// server's expectation files.
+const UPSTREAM_EXPECT = process.env.UPSTREAM_EXPECT;
+const SUGGESTIONS = !UPSTREAM_CLI && !UPSTREAM_EXPECT;
+const SHARD_COUNT = Number(process.env.SHARD_COUNT || 1);
+const SHARD_INDEX = Number(process.env.SHARD_INDEX || 0);
+const CHILD_ENV = { ...process.env, CLAUDECODE: '', GEMINI_CLI: '', CODEX_CI: '', TSGO_BIN: '' };
+delete CHILD_ENV.TSGO_BIN;
+
+// Upstream's fixture tsconfig excludes these; its harness doesn't run them.
+const UPSTREAM_EXCLUDED = new Set([
+    'fixtures/accessors-customElement-configs',
+    'fixtures/svelte-native',
+    'fixtures/node16',
+    'fixtures/project-reference'
+]);
+
+const SKIPS_DIR = path.join(__dirname, 'skips');
+const SKIPS = Object.create(null);
+if (fs.existsSync(SKIPS_DIR)) {
+    for (const file of fs.readdirSync(SKIPS_DIR)) {
+        if (!file.endsWith('.json')) continue;
+        const data = JSON.parse(fs.readFileSync(path.join(SKIPS_DIR, file), 'utf-8'));
+        if (typeof data.fixture !== 'string' || typeof data.reason !== 'string') {
+            throw new Error(`skips/${file}: needs "fixture" and "reason"`);
+        }
+        SKIPS[data.fixture] = data.reason;
+    }
+}
+
+function expectationFile(dir) {
+    const mapper = path.join(dir, 'expected_tsgo_content_mapper.json');
+    if (fs.existsSync(mapper)) return mapper;
+    for (const name of [
+        'expected_tsgo_svelte_5.json',
+        'expected_svelte_5.json',
+        'expected_tsgo.json',
+        'expectedv2.json'
+    ]) {
+        const file = path.join(dir, name);
+        if (fs.existsSync(file)) return file;
+    }
+    return null;
+}
+
+const key = (d) => `${d.file}:${d.line}:${d.character} [${d.code}]`;
+
+function multiset(list) {
+    const map = new Map();
+    for (const d of list) map.set(key(d), (map.get(key(d)) ?? 0) + 1);
+    return map;
+}
+
+function diff(expected, actual) {
+    const missing = [];
+    const extra = [];
+    for (const k of new Set([...expected.keys(), ...actual.keys()])) {
+        const e = expected.get(k) ?? 0;
+        const a = actual.get(k) ?? 0;
+        if (a < e) missing.push(`${k} (×${e - a})`);
+        else if (a > e) extra.push(`${k} (×${a - e})`);
+    }
+    return { missing: missing.sort(), extra: extra.sort() };
+}
+
+function fixtureTsconfig(dir, root) {
+    let current = dir;
+    while (current.startsWith(root.dir)) {
+        const candidate = path.join(current, 'tsconfig.json');
+        if (fs.existsSync(candidate)) return candidate;
+        current = path.dirname(current);
+    }
+    return path.join(root.dir, 'tsconfig.json');
+}
+
+function runBinary(dir, root) {
+    const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'svn-ls-ts7-'));
+    fs.mkdirSync(path.join(ws, 'node_modules'));
+    fs.symlinkSync(TYPESCRIPT_DIR, path.join(ws, 'node_modules', '@typescript'));
+    fs.symlinkSync(SVELTE_DIR, path.join(ws, 'node_modules', 'svelte'));
+    if (UPSTREAM_MAPPER) {
+        fs.mkdirSync(path.join(ws, 'node_modules', '@sveltejs'));
+        fs.symlinkSync(UPSTREAM_MAPPER, path.join(ws, 'node_modules', '@sveltejs', 'ts-content-mapper'));
+    }
+    const tsconfig = path.join(ws, 'tsconfig.json');
+    fs.writeFileSync(
+        tsconfig,
+        JSON.stringify({
+            extends: fixtureTsconfig(dir, root),
+            include: [path.join(dir, '**/*')],
+            // Declared here so the package resolves from this workspace,
+            // as it does next to the fixtures in upstream's installed repo.
+            contentMappers: [{ package: '@sveltejs/ts-content-mapper', extensions: ['.svelte'] }]
+        })
+    );
+    let stdout = '';
+    let crash = null;
+    try {
+        stdout = execFileSync(
+            UPSTREAM_CLI ? 'node' : BIN,
+            [
+                ...(UPSTREAM_CLI ? [UPSTREAM_CLI] : []),
+                '--workspace', ws,
+                '--tsconfig', tsconfig,
+                '--experimental-ts7',
+                '--output', 'machine-verbose',
+                ...(SUGGESTIONS ? ['--include-suggestions'] : [])
+            ],
+            { encoding: 'utf-8', timeout: 60_000, env: CHILD_ENV, maxBuffer: 64 * 1024 * 1024 }
+        );
+    } catch (err) {
+        stdout = err.stdout || '';
+        if (!stdout) crash = `status=${err.status} ${String(err.stderr || err.message).slice(0, 400)}`;
+    }
+    fs.rmSync(ws, { recursive: true, force: true });
+    const diagnostics = [];
+    let failure = null;
+    for (const line of stdout.split('\n')) {
+        if (/^\d+ FAILURE /.test(line)) failure = line.replace(/^\d+ FAILURE /, '');
+        const at = line.indexOf('{');
+        if (at < 0) continue;
+        let entry;
+        try {
+            entry = JSON.parse(line.slice(at));
+        } catch {
+            continue;
+        }
+        if (!['ERROR', 'WARNING', 'HINT'].includes(entry.type)) continue;
+        const fname = String(entry.filename || '').replace(/\\/g, '/');
+        if (path.basename(fname) !== 'input.svelte' || !fname.endsWith(
+            path.relative(ws, path.join(dir, 'input.svelte')).replace(/\\/g, '/')
+        )) continue;
+        if (typeof entry.code !== 'number') continue;
+        diagnostics.push({
+            file: 'input.svelte',
+            line: entry.start?.line ?? -1,
+            character: entry.start?.character ?? -1,
+            code: entry.code
+        });
+    }
+    return { diagnostics, crash: crash || failure };
+}
+
+const fixtures = [];
+function collect(root, dir, name) {
+    if (fs.existsSync(path.join(dir, 'input.svelte'))) {
+        fixtures.push({ root, dir, name });
+        return;
+    }
+    for (const entry of fs.readdirSync(dir).sort()) {
+        const sub = path.join(dir, entry);
+        if (fs.statSync(sub).isDirectory()) collect(root, sub, `${name}/${entry}`);
+    }
+}
+for (const root of ROOTS) collect(root, root.dir, root.name);
+
+let passed = 0;
+let failed = 0;
+let skipped = 0;
+const stale = [];
+const lines = [];
+fixtures.forEach((fixture, index) => {
+    if (index % SHARD_COUNT !== SHARD_INDEX) return;
+    const { name, dir, root } = fixture;
+    if (UPSTREAM_EXCLUDED.has(name)) {
+        skipped++;
+        return;
+    }
+    const file = UPSTREAM_EXPECT
+        ? path.join(UPSTREAM_EXPECT, name.replace(/[\/]/g, '__') + '.json')
+        : expectationFile(dir);
+    if (!file || !fs.existsSync(file)) {
+        skipped++;
+        lines.push(`  SKIP: ${name} — no expectation`);
+        return;
+    }
+    const expected = UPSTREAM_EXPECT
+        ? JSON.parse(fs.readFileSync(file, 'utf-8')).diagnostics
+        : JSON.parse(fs.readFileSync(file, 'utf-8')).map((d) => ({
+              file: 'input.svelte',
+              line: d.range?.start?.line ?? -1,
+              character: d.range?.start?.character ?? -1,
+              code: d.code
+          }));
+    const { diagnostics, crash } = runBinary(dir, root);
+    if (UPSTREAM_OUT) {
+        const out = path.join(UPSTREAM_OUT, name.replace(/[\/]/g, '__') + '.json');
+        fs.writeFileSync(out, JSON.stringify({ crash, diagnostics }, null, 1));
+        lines.push(`  WROTE: ${name}`);
+        return;
+    }
+    const { missing, extra } = crash
+        ? { missing: ['(run failed)'], extra: [crash] }
+        : diff(multiset(expected), multiset(diagnostics));
+    const clean = !missing.length && !extra.length;
+    if (name in SKIPS) {
+        skipped++;
+        if (clean) stale.push(name);
+        lines.push(`  SKIP: ${name} — ${SKIPS[name]}`);
+        return;
+    }
+    if (clean) {
+        passed++;
+        lines.push(`  PASS: ${name}`);
+        return;
+    }
+    failed++;
+    lines.push(`  FAIL: ${name} (${path.basename(file)})`);
+    if (missing.length) lines.push(`    missing: ${missing.join(', ')}`);
+    if (extra.length) lines.push(`    extra: ${extra.join(', ')}`);
+});
+console.log(lines.join('\n'));
+for (const name of stale) console.log(`  STALE: ${name}`);
+console.log(`${passed} passed, ${failed} failed, ${skipped} skipped, ${stale.length} stale`);
+process.exit(failed || stale.length ? 1 : 0);

@@ -102,6 +102,11 @@ pub struct LintOptions {
     /// of the template again to find the parser's first error would
     /// find none, at the cost of the whole first reading.
     pub template_parse_accepted: bool,
+    /// The section parse's errors, when the caller wants what the
+    /// compiler throws reading the top-level tags reported too (a
+    /// duplicate `<script>`, an invalid `context`): a caller that
+    /// leaves such a component out passes `None`.
+    pub section_errors: Option<Vec<svn_parser::ParseError>>,
 }
 
 /// Report the compile options' validation before anything else: its
@@ -203,15 +208,20 @@ pub fn lint_parsed<'src>(
     ctx.bidi_last_index = options.bidi_last_index;
     ctx.template_parse_accepted = options.template_parse_accepted;
     report_compile_options(&options, &mut ctx);
-    crate::walk::walk_parsed(
-        doc,
-        fragment,
-        scripts,
-        source,
-        path,
-        options.runes,
-        &mut ctx,
-    );
+    let stopped = options.section_errors.as_deref().is_some_and(|errors| {
+        crate::walk::report_tag_errors(doc, fragment, source, errors, &mut ctx)
+    });
+    if !stopped {
+        crate::walk::walk_parsed(
+            doc,
+            fragment,
+            scripts,
+            source,
+            path,
+            options.runes,
+            &mut ctx,
+        );
+    }
     let exception = ctx.take_exception();
     let needs_real_transpile = ctx.needs_real_transpile && !ctx.real_transpile_unavailable;
     // A compile that throws never reaches the analysis, where the regex

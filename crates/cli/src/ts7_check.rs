@@ -501,6 +501,8 @@ struct SvelteFileRules {
     text: String,
     coffee: bool,
     pug_template: Option<(usize, usize)>,
+    /// svelte2tsx fails on the component (the mapper's fallback).
+    parse_failed: bool,
 }
 
 impl SvelteFileRules {
@@ -511,10 +513,14 @@ impl SvelteFileRules {
         let pug_template = top_level_tags(&text, "template")
             .find(|(open, _)| lang_attribute(open) == Some("pug"))
             .map(|(_, range)| range);
+        let parse_failed = content_mapper::virtual_code(path, &text, "")
+            .0
+            .is_some_and(|code| code.parse_failure.is_some());
         Some(Self {
             text,
             coffee,
             pug_template,
+            parse_failed,
         })
     }
 
@@ -523,6 +529,13 @@ impl SvelteFileRules {
             return true;
         };
         if self.coffee {
+            return false;
+        }
+        // svelte2tsx failed and the mapper returned the script alone,
+        // ignored: TypeScript's "unused" hints there are suggestions,
+        // which the ignore doesn't cover, and wrong (the template's uses
+        // are gone).
+        if self.parse_failed && matches!(code, 6133 | 6138 | 6192 | 6196 | 6198 | 6199 | 6205) {
             return false;
         }
         let start = byte_at(&self.text, d.line, d.column);
@@ -925,6 +938,7 @@ fn svelte_diagnostics(
         Vec::new(),
         false,
         0,
+        true,
     ))
 }
 

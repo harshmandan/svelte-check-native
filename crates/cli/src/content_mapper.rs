@@ -352,6 +352,9 @@ pub(crate) struct VirtualCode {
     /// svelte2tsx failed: the text is the script alone, and TypeScript is
     /// told to ignore it — `(original start, length)`.
     pub ignored_script: Option<(u32, u32)>,
+    /// svelte2tsx failed, and why: the mapper reports it as a diagnostic
+    /// — `(original start, length, message)`.
+    pub parse_failure: Option<(u32, u32, String)>,
 }
 
 /// A component's virtual text: the shim references, then the emitted
@@ -383,12 +386,28 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
     let summary = svn_analyze::walk_template(&fragment, source);
     let mut emitted = svn_emit::emit_document_with_lang(&doc, &fragment, &summary, file, is_ts);
     if loose_fatal || emitted.rejected_by_svelte2tsx {
+        // The parse error, where our parser has one; else the file start.
+        let failure = section_errors
+            .iter()
+            .chain(&template_errors)
+            .find(|e| e.is_fatal())
+            .map_or(
+                (0, 0, "svelte2tsx could not read this component".to_string()),
+                |e| {
+                    (
+                        e.range().start,
+                        e.range().end - e.range().start,
+                        e.to_string(),
+                    )
+                },
+            );
         let script = doc.instance_script.as_ref().or(doc.module_script.as_ref());
         let code = match script {
             None => VirtualCode {
                 text: String::new(),
                 mappings: Vec::new(),
                 ignored_script: None,
+                parse_failure: Some(failure),
             },
             Some(script) => {
                 let start = script.content_range.start;
@@ -401,6 +420,7 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
                         Vec::new()
                     },
                     ignored_script: (len > 0).then_some((start, len)),
+                    parse_failure: Some(failure),
                 }
             }
         };
@@ -420,6 +440,7 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
             text,
             mappings: maps,
             ignored_script: None,
+            parse_failure: None,
         }),
         is_ts,
     )
@@ -437,6 +458,18 @@ fn transform(file: &Path, source: &str, shims: &str) -> Value {
         "mappings": code.mappings,
         "diagnostics": [],
     });
+    // As svelte-check's mapper does: the failure is a diagnostic (one
+    // TypeScript counts as syntactic, so it type checks no semantics in
+    // the program), which svelte-check then drops for the Svelte
+    // compiler's own report of it.
+    if let Some((start, length, message)) = &code.parse_failure {
+        result["diagnostics"] = json!([{
+            "messageText": message,
+            "start": start,
+            "length": length,
+            "code": -1,
+        }]);
+    }
     if let Some((start, len)) = code.ignored_script {
         // `[originalStart, originalLength, virtualStart, virtualEnd, Ignore]`
         result["diagnosticDirectives"] = json!({

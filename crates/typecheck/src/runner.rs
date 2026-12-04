@@ -253,7 +253,11 @@ pub fn run_with(
 
     let diagnostics = parse_output(&combined);
 
-    if run_failed(status.code(), !diagnostics.is_empty()) {
+    // A content mapper's own diagnostics (`error svelte-1: …`) are
+    // diagnostics too: the run completed.
+    let parsed_any =
+        !diagnostics.is_empty() || crate::output::has_content_mapper_diagnostic(&combined);
+    if run_failed(status.code(), parsed_any) {
         return Err(RunError::Failed {
             code: status.code(),
             signal: exit_signal(&status),

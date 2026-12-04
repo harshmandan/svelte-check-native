@@ -1117,15 +1117,20 @@ fn native_diagnostics_for_parsed(
     compile_option_warnings: Vec<(svn_lint::Code, String)>,
     already_transpiled: bool,
     bidi_last_index: u32,
+    compiler_parse_errors: bool,
 ) -> NativeFileDiagnostics {
     let pm = svn_core::PositionMap::new(source);
 
     // (1) Fatal parse/syntax error → broken; skip every later
-    // check (the AST is garbage). First fatal error wins.
-    if let Some(err) = section_errors
-        .iter()
-        .chain(template_errors.iter())
-        .find(|e| e.is_fatal())
+    // check (the AST is garbage). First fatal error wins. With
+    // `compiler_parse_errors` (svelte-check's TypeScript 7 mode, which
+    // keeps such a file and reports what the compiler throws) the lint
+    // pass names the compiler's error instead.
+    if !compiler_parse_errors
+        && let Some(err) = section_errors
+            .iter()
+            .chain(template_errors.iter())
+            .find(|e| e.is_fatal())
     {
         let (start, end) = pm.range_positions(err.range());
         return NativeFileDiagnostics {
@@ -1170,7 +1175,8 @@ fn native_diagnostics_for_parsed(
         // A template the compiler's parser rejects never gets here:
         // the component is left out before it is linted. The text of
         // a second, transpiled reading has not been asked about.
-        template_parse_accepted: !already_transpiled,
+        template_parse_accepted: !already_transpiled && !compiler_parse_errors,
+        section_errors: compiler_parse_errors.then(|| section_errors.to_vec()),
     };
     let report = svn_lint::lint_parsed(doc, fragment, scripts, source, pm, path, options, compat);
     // A compiler crash reaches svelte-check as an exception with no
@@ -1246,6 +1252,7 @@ impl NativeLint<'_> {
                 .unwrap_or_default(),
             preprocessed.is_some(),
             bidi_last_index,
+            false,
         );
         let Some(pre) = preprocessed else {
             return Some(result);
@@ -2517,6 +2524,7 @@ fn check_project(
                         .unwrap_or_default(),
                     false,
                     0,
+                    false,
                 )
             });
             // TSGO-ENHANCEMENT: missing `.svelte` imports (TS2307) —

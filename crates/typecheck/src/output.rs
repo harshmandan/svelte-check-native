@@ -89,6 +89,27 @@ pub fn parse(stdout: &str) -> Vec<RawDiagnostic> {
     out
 }
 
+/// Whether `stdout` holds a diagnostic a TypeScript 7 content mapper
+/// reported, printed with the mapper's source in place of `TS`:
+/// `<file>:<line>:<col> - error svelte-1: …`. They aren't parsed: the
+/// check reports the compiler's own error for such a file.
+pub fn has_content_mapper_diagnostic(stdout: &str) -> bool {
+    strip_ansi(stdout).lines().any(|line| {
+        line.split_once(" - error ")
+            .or_else(|| line.split_once(" - warning "))
+            .is_some_and(|(location, rest)| {
+                split_location(location).is_some()
+                    && rest.split_once(": ").is_some_and(|(code, _)| {
+                        code.rsplit_once('-').is_some_and(|(source, number)| {
+                            !source.is_empty()
+                                && source.chars().all(|c| c.is_ascii_alphanumeric())
+                                && number.trim_start_matches('-').parse::<i64>().is_ok()
+                        })
+                    })
+            })
+    })
+}
+
 /// Parse a single header line. Returns `None` if the line doesn't match.
 ///
 /// Two shapes are accepted:

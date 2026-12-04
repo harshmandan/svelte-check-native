@@ -117,10 +117,28 @@ const IMPOSSIBLE_SITUATION: &str = "An impossible situation occurred";
 pub fn walk(source: &str, path: &Path, runes: Option<bool>, ctx: &mut LintContext<'_>) {
     let (doc, errors) = parse_sections(source);
     let (fragment, _parse_errors) = parse_all_template_runs(source, &doc.template.text_runs);
+    if report_tag_errors(&doc, &fragment, source, &errors, ctx) {
+        return;
+    }
+    let script_alloc = oxc_allocator::Allocator::default();
+    let scripts = svn_parser::ScriptParses::new(&script_alloc, &doc);
+    walk_parsed(&doc, &fragment, &scripts, source, path, runes, ctx);
+}
+
+/// Report what the compiler throws reading the component's top-level
+/// tags, from the section parse's errors. True when that ends the
+/// compile before anything else is read.
+pub(crate) fn report_tag_errors(
+    doc: &svn_parser::Document<'_>,
+    fragment: &Fragment,
+    source: &str,
+    errors: &[svn_parser::ParseError],
+    ctx: &mut LintContext<'_>,
+) -> bool {
     // The compiler throws reading a `<script>` / `<style>` tag's
     // attributes, unless the template before the tag already threw.
-    if let Some((code, message, range)) = crate::parse_rejection::section_tag_error(&errors) {
-        match crate::parse_errors::first_template_parse_error_at(&fragment, source) {
+    if let Some((code, message, range)) = crate::parse_rejection::section_tag_error(errors) {
+        match crate::parse_errors::first_template_parse_error_at(fragment, source) {
             // Where the parser throws, not where the error is shown:
             // an exception, or an error shown at the file start, is
             // still thrown only when the parser gets that far.
@@ -133,16 +151,14 @@ pub fn walk(source: &str, path: &Path, runes: Option<bool>, ctx: &mut LintContex
             }
             _ => ctx.emit_error(code, message, range),
         }
-        return;
+        return true;
     }
     // Reading the `<script>` tags precedes everything else the
     // compiler does.
-    if let Some((code, message, range)) = crate::parse_rejection::script_tag_error(&doc, &errors) {
+    if let Some((code, message, range)) = crate::parse_rejection::script_tag_error(doc, errors) {
         ctx.emit_error(code, message, range);
     }
-    let script_alloc = oxc_allocator::Allocator::default();
-    let scripts = svn_parser::ScriptParses::new(&script_alloc, &doc);
-    walk_parsed(&doc, &fragment, &scripts, source, path, runes, ctx);
+    false
 }
 
 /// Walk an ALREADY-PARSED `.svelte` document — the body of [`walk`]

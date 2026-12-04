@@ -393,9 +393,11 @@ impl ConfigResolver {
 /// Probe ONE directory for a Svelte/Vite config, mirroring the CLI's
 /// workspace-root precedence: an analysable `vite.config.*` (inline
 /// plugin options) wins, else a `svelte.config.*`, else a vite config
-/// with no readable options still ENDS the upward search — upstream's
-/// per-directory probe stops at any config file — contributing
-/// defaults.
+/// that registers the Svelte plugin with no readable options still ENDS
+/// the upward search, contributing defaults. A vite config without the
+/// Svelte plugin is no Svelte config: the search carries on above it,
+/// as upstream's config loader does (a monorepo package's own
+/// `vite.config.ts` below a root `svelte.config.js`).
 fn probe_dir_for_config(dir: &Path) -> Option<(PathBuf, SvelteConfigSummary)> {
     let vite = find_vite_config(dir);
     if let Some(p) = &vite
@@ -407,7 +409,31 @@ fn probe_dir_for_config(dir: &Path) -> Option<(PathBuf, SvelteConfigSummary)> {
         let s = analyse(&p);
         return Some((p, s));
     }
-    vite.map(|p| (p, SvelteConfigSummary::default()))
+    vite.filter(|p| vite_config_may_register_svelte_plugin(p))
+        .map(|p| (p, SvelteConfigSummary::default()))
+}
+
+/// Whether a `vite.config.*` may register vite-plugin-svelte, read from
+/// its imports: an ES module config that imports nothing with `svelte`
+/// in its specifier has no Svelte plugin. Anything this cannot rule out
+/// statically — a CommonJS config, a dynamic `import()`, a config that
+/// does not parse or read — counts as having one.
+fn vite_config_may_register_svelte_plugin(config_path: &Path) -> bool {
+    let Ok(source) = std::fs::read_to_string(config_path) else {
+        return true;
+    };
+    let source_type = SourceType::from_path(config_path).unwrap_or_default();
+    let alloc = Allocator::default();
+    let parsed = Parser::new(&alloc, &source, source_type).parse();
+    let record = &parsed.module_record;
+    parsed.fatal_error
+        || !parsed.diagnostics.is_empty()
+        || !record.has_module_syntax
+        || !record.dynamic_imports.is_empty()
+        || record
+            .requested_modules
+            .keys()
+            .any(|specifier| specifier.contains("svelte"))
 }
 
 /// Read `svelte.config.js`, parse once, and return every recognised
@@ -2290,6 +2316,47 @@ export default {
         let mut resolver = ConfigResolver::new(app, ResolvedConfig::default(), false, true);
         resolver.prime([&file]);
         assert_eq!(resolver.for_path(&file).runes, None);
+    }
+
+    #[test]
+    fn config_resolver_searches_above_a_vite_config_without_svelte_plugin() {
+        // A monorepo package with its own vite.config but no Svelte
+        // plugin takes the root svelte.config; one whose vite.config
+        // registers the plugin (options unreadable) stops there.
+        let ws = tempfile::tempdir().unwrap();
+        let top = ws.path().to_path_buf();
+        std::fs::write(
+            top.join("svelte.config.js"),
+            "export default { compilerOptions: { runes: true } };",
+        )
+        .unwrap();
+        let plain = top.join("packages/plain");
+        let kit = top.join("packages/kit");
+        for dir in [&plain, &kit] {
+            std::fs::create_dir_all(dir.join("src")).unwrap();
+        }
+        std::fs::write(
+            plain.join("vite.config.ts"),
+            "import { defineConfig } from 'vite';\nexport default defineConfig({ plugins: [] });",
+        )
+        .unwrap();
+        std::fs::write(
+            kit.join("vite.config.ts"),
+            "import { sveltekit } from '@sveltejs/kit/vite';\nexport default { plugins: [sveltekit()] };",
+        )
+        .unwrap();
+        let plain_file = plain.join("src/A.svelte");
+        let kit_file = kit.join("src/A.svelte");
+
+        let mut resolver = ConfigResolver::new(
+            top.join("packages"),
+            ResolvedConfig::default(),
+            false,
+            false,
+        );
+        resolver.prime([&plain_file, &kit_file]);
+        assert_eq!(resolver.for_path(&plain_file).runes, Some(true));
+        assert_eq!(resolver.for_path(&kit_file).runes, None);
     }
 
     #[test]

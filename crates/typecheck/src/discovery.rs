@@ -27,6 +27,9 @@
 //!    wrapper at `node_modules/@typescript/native/bin/tsc` — the
 //!    npm-alias convention (`@typescript/native@npm:typescript@7`)
 //!    for projects that keep `typescript@6` as their own toolchain.
+//!    Each package runs the bin its `name` declares (`tsc`, `tsgo`
+//!    for native-preview, `tsrs`), so a port installed under the
+//!    alias runs its own compiler.
 //! 3. tsgo —
 //!    `node_modules/@typescript/native-preview-<platform>/lib/tsgo[.exe]`,
 //!    then `node_modules/@typescript/native-preview/bin/tsgo.js`.
@@ -378,17 +381,26 @@ fn tsrs_platform_native_paths() -> Vec<PathBuf> {
 /// canonical `typescript`, or the `@typescript/native` npm-alias
 /// convention (`npm i typescript@~6 @typescript/native@npm:typescript@7`)
 /// that keeps TypeScript 6 as the project's own `typescript` while
-/// installing the 7 engine under the alias. An alias install is the
-/// real `typescript` package on disk, so the same layout and version
-/// gate apply verbatim.
+/// installing the 7 engine under the alias.
+///
+/// The bin is the one the installed package's `name` declares, as
+/// svelte-check picks it (`TS7_BINS`): `tsc` for `typescript`, `tsgo`
+/// for `@typescript/native-preview`, `tsrs` for tsrs — so a TypeScript
+/// 7 port installed under the alias runs its own compiler.
 fn stable_typescript_wrapper(dir: &Path, pkg_dir: &str) -> Option<TsgoBinary> {
     let pkg_root = dir.join("node_modules").join(pkg_dir);
-    let wrapper = package_bin(&pkg_root, "tsc", "bin/tsc");
+    let text = std::fs::read_to_string(pkg_root.join("package.json")).ok()?;
+    let pkg: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let (bin, default) = match pkg.get("name")?.as_str()? {
+        "typescript" => ("tsc", "bin/tsc"),
+        "@typescript/native-preview" => ("tsgo", "bin/tsgo.js"),
+        "tsrs" => ("tsrs", "bin/tsrs"),
+        _ => return None,
+    };
+    let wrapper = package_bin(&pkg_root, bin, default);
     if !wrapper.is_file() {
         return None;
     }
-    let text = std::fs::read_to_string(pkg_root.join("package.json")).ok()?;
-    let pkg: serde_json::Value = serde_json::from_str(&text).ok()?;
     let version = semver::Version::parse(pkg.get("version")?.as_str()?).ok()?;
     if version.major < 7 {
         return None;
@@ -401,7 +413,7 @@ fn stable_typescript_wrapper(dir: &Path, pkg_dir: &str) -> Option<TsgoBinary> {
 
 /// The executable a package declares under `bin.<name>` in its
 /// package.json, which is how svelte-check finds the compiler
-/// (`getTsGoBinPath`). `default` is the path the real packages declare,
+/// (`getTs7BinPath`). `default` is the path the real packages declare,
 /// used when the manifest is missing, unreadable, or names no such bin.
 fn package_bin(pkg_root: &Path, name: &str, default: &str) -> PathBuf {
     let declared = std::fs::read_to_string(pkg_root.join("package.json"))
@@ -664,6 +676,25 @@ mod tests {
 
         let found = discover(tmp.path()).unwrap();
         assert_eq!(found.path, wrapper);
+        assert!(found.needs_node);
+    }
+
+    #[test]
+    fn alias_runs_the_bin_its_package_name_declares() {
+        // tsrs installed under the `@typescript/native` alias runs its
+        // own `tsrs` bin, as svelte-check picks it by package name.
+        let tmp = tempdir().unwrap();
+        let pkg = tmp.path().join("node_modules/@typescript/native");
+        fs::create_dir_all(&pkg).unwrap();
+        fs::write(
+            pkg.join("package.json"),
+            r#"{"name":"tsrs","version":"7.1.0-beta.tsrs5","bin":{"tsrs":"./fake-tsgo.js"}}"#,
+        )
+        .unwrap();
+        fs::write(pkg.join("fake-tsgo.js"), "// stub").unwrap();
+
+        let found = discover_engine(tmp.path(), Engine::TypeScript).unwrap();
+        assert_eq!(found.path, pkg.join("./fake-tsgo.js"));
         assert!(found.needs_node);
     }
 

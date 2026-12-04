@@ -27,6 +27,9 @@ use crate::discovery::TsgoBinary;
 use crate::runner::{self, RunOutput};
 use crate::types::CheckError;
 
+/// svelte2tsx's `svelte-native-jsx.d.ts`, verbatim.
+const SVELTE_NATIVE_JSX: &str = include_str!("svelte_native_jsx.d.ts");
+
 /// The package svelte-check's projects name as their content mapper.
 pub const SVELTE_CONTENT_MAPPER: &str = "@sveltejs/ts-content-mapper";
 
@@ -67,7 +70,12 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Vec<ProjectRun>, CheckError> {
         crate::svelte_html_types(inputs.workspace).is_none(),
     );
     cache::write_if_changed(&layout.svelte_shims, &shim_text)?;
-    let mut shims = vec![layout.svelte_shims.clone()];
+    // svelte2tsx's virtual code references its own `svelte-native-jsx.d.ts`
+    // beside its shims; ours does too, so the program (and svelte-check's
+    // file count) has the same files.
+    let native_jsx = dir.join("svelte-native-jsx.d.ts");
+    cache::write_if_changed(&native_jsx, SVELTE_NATIVE_JSX)?;
+    let mut shims = vec![layout.svelte_shims.clone(), native_jsx];
     shims.extend(crate::svelte_html_types(inputs.workspace));
     let shims_value = std::env::join_paths(&shims)
         .map_err(|err| CheckError::Io(std::io::Error::other(err.to_string())))?;

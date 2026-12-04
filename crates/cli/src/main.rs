@@ -15,6 +15,7 @@ mod discovery;
 mod fallback_transpile;
 mod output;
 mod svelte_config;
+mod ts7_check;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -636,6 +637,21 @@ fn run() -> ExitCode {
             "warning"
         }
     };
+
+    if ts7_mode {
+        return ts7_check::run(&ts7_check::Ts7Check {
+            workspace: &workspace,
+            tsconfig: &tsconfig,
+            output_format: &output,
+            threshold,
+            fail_on_warnings: cli.fail_on_warnings,
+            sources: diagnostic_sources,
+            compiler_overrides: &compiler_warnings,
+            color,
+            config_resolver: &config_resolver,
+            include_suggestions: cli.include_suggestions,
+        });
+    }
 
     run_typecheck(
         &workspace,

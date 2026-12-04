@@ -1027,7 +1027,17 @@ fn write_quoted_prop_key_with_source(
 /// writes it as text following the moved component name, so a diagnostic
 /// on the whole props object (a prop it does not accept, an excess
 /// `children`) resolves to the name's last character.
+///
+/// With a span map (the content mapper) svelte2tsx maps the `props` key to
+/// the whole component name instead, so such a diagnostic starts there.
 fn write_props_key(buf: &mut EmitBuffer, inst: &svn_analyze::ComponentInstantiation) {
+    if crate::util::content_mapper_mode()
+        && let svn_analyze::ComponentCtor::Ensured { range, .. } = &inst.ctor
+    {
+        buf.append_with_source("props", *range);
+        buf.push(':');
+        return;
+    }
     buf.append_with_source("props:", inst.ctor_anchor);
 }
 

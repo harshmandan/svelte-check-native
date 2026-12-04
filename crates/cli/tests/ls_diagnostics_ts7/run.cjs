@@ -9,11 +9,13 @@
 // fixtures through our binary with `--experimental-ts7` and compares
 // `(file, line, character, code)` for `input.svelte`, like the TS6 runner.
 //
-// Each fixture runs in a scratch workspace whose `node_modules` holds
-// TypeScript 7.1 (`@typescript`) and Svelte, so the fixtures' tsconfig
-// (`"types": ["svelte"]`, `contentMappers`) resolves the way it does in
-// upstream's installed repository; the wrapper tsconfig extends the
-// fixture's and includes the fixture directory.
+// The fixture roots are copied into one scratch workspace whose
+// `node_modules` holds TypeScript 7.1 (`@typescript`) and Svelte, so the
+// fixtures' tsconfig (`"types": ["svelte"]`, `contentMappers`) and each
+// component's `///<reference types="svelte" />` resolve the way they do
+// in upstream's installed repository, and no run writes into the
+// submodule. Per fixture, a wrapper tsconfig extends the fixture's and
+// includes the fixture directory.
 //
 // Env:
 //   SVELTE_CHECK_BIN   absolute path to the binary
@@ -50,8 +52,8 @@ const UPSTREAM_CLI = process.env.UPSTREAM_CLI;
 const UPSTREAM_MAPPER = process.env.UPSTREAM_MAPPER;
 const UPSTREAM_OUT = process.env.UPSTREAM_OUT;
 // Compare against upstream svelte-check's own results (written by the
-// mode above, or committed beside this runner) instead of the language
-// server's expectation files.
+// mode above; `upstream/` beside this runner holds them for the pinned
+// submodule) instead of the language server's expectation files.
 const UPSTREAM_EXPECT = process.env.UPSTREAM_EXPECT;
 const SUGGESTIONS = !UPSTREAM_CLI && !UPSTREAM_EXPECT;
 const SHARD_COUNT = Number(process.env.SHARD_COUNT || 1);
@@ -115,6 +117,25 @@ function diff(expected, actual) {
     return { missing: missing.sort(), extra: extra.sort() };
 }
 
+const WS = fs.mkdtempSync(path.join(os.tmpdir(), 'svn-ls-ts7-'));
+fs.mkdirSync(path.join(WS, 'node_modules'));
+fs.symlinkSync(TYPESCRIPT_DIR, path.join(WS, 'node_modules', '@typescript'));
+fs.symlinkSync(SVELTE_DIR, path.join(WS, 'node_modules', 'svelte'));
+if (UPSTREAM_MAPPER) {
+    fs.mkdirSync(path.join(WS, 'node_modules', '@sveltejs'));
+    fs.symlinkSync(UPSTREAM_MAPPER, path.join(WS, 'node_modules', '@sveltejs', 'ts-content-mapper'));
+}
+for (const root of ROOTS) {
+    const copy = path.join(WS, 'fixtures', root.name);
+    fs.cpSync(root.dir, copy, {
+        recursive: true,
+        // Caches earlier runs left beside the fixtures.
+        filter: (src) => !/[\\/](\.svelte-check|\.cache)$/.test(src)
+    });
+    root.dir = copy;
+}
+process.on('exit', () => fs.rmSync(WS, { recursive: true, force: true }));
+
 function fixtureTsconfig(dir, root) {
     let current = dir;
     while (current.startsWith(root.dir)) {
@@ -126,14 +147,7 @@ function fixtureTsconfig(dir, root) {
 }
 
 function runBinary(dir, root) {
-    const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'svn-ls-ts7-'));
-    fs.mkdirSync(path.join(ws, 'node_modules'));
-    fs.symlinkSync(TYPESCRIPT_DIR, path.join(ws, 'node_modules', '@typescript'));
-    fs.symlinkSync(SVELTE_DIR, path.join(ws, 'node_modules', 'svelte'));
-    if (UPSTREAM_MAPPER) {
-        fs.mkdirSync(path.join(ws, 'node_modules', '@sveltejs'));
-        fs.symlinkSync(UPSTREAM_MAPPER, path.join(ws, 'node_modules', '@sveltejs', 'ts-content-mapper'));
-    }
+    const ws = WS;
     const tsconfig = path.join(ws, 'tsconfig.json');
     fs.writeFileSync(
         tsconfig,
@@ -164,7 +178,6 @@ function runBinary(dir, root) {
         stdout = err.stdout || '';
         if (!stdout) crash = `status=${err.status} ${String(err.stderr || err.message).slice(0, 400)}`;
     }
-    fs.rmSync(ws, { recursive: true, force: true });
     const diagnostics = [];
     let failure = null;
     for (const line of stdout.split('\n')) {

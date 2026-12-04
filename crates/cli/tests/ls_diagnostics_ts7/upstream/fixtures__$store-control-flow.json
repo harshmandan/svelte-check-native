@@ -1,0 +1,41 @@
+{
+ "crash": null,
+ "diagnostics": [
+  {
+   "file": "input.svelte",
+   "line": 15,
+   "character": 40,
+   "code": 2367
+  },
+  {
+   "file": "input.svelte",
+   "line": 21,
+   "character": 12,
+   "code": 2322
+  },
+  {
+   "file": "input.svelte",
+   "line": 28,
+   "character": 46,
+   "code": 2367
+  },
+  {
+   "file": "input.svelte",
+   "line": 35,
+   "character": 41,
+   "code": 2367
+  },
+  {
+   "file": "input.svelte",
+   "line": 40,
+   "character": 13,
+   "code": 2322
+  },
+  {
+   "file": "input.svelte",
+   "line": 47,
+   "character": 47,
+   "code": 2367
+  }
+ ]
+}

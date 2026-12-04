@@ -1,0 +1,4 @@
+{
+  "fixture": "fixtures/import-precedence",
+  "reason": "upstream svelte-check runs TypeScript 7 without noEmit, so the fixture's d.svelte.js input fails with TS5055 (would overwrite input file) and type checking stops before the two TS2614 the language server's expected_tsgo_content_mapper.json lists; we pass --noEmit and report them"
+}

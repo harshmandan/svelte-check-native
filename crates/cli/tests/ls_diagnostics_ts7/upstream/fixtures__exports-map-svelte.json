@@ -1,0 +1,17 @@
+{
+ "crash": null,
+ "diagnostics": [
+  {
+   "file": "input.svelte",
+   "line": 1,
+   "character": 36,
+   "code": 2307
+  },
+  {
+   "file": "input.svelte",
+   "line": 3,
+   "character": 38,
+   "code": 2307
+  }
+ ]
+}

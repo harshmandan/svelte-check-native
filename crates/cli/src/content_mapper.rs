@@ -145,15 +145,70 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
             .flat_map(|m| clip_ignored(m, &ignored))
             .collect();
     }
-    // Virtual spans must not overlap: keep the earliest, then the tightest.
-    out.sort_by_key(|m| (m[0], m[1]));
-    let mut kept: Vec<[u32; 5]> = Vec::with_capacity(out.len());
-    for m in out {
-        if kept.last().is_none_or(|k| m[0] >= k[0] + k[1]) {
-            kept.push(m);
+    innermost_spans(out)
+}
+
+/// Virtual spans must not overlap. The emitter's maps nest (a component
+/// instantiation maps to its tag name, the props inside it to their
+/// attributes), and the overlay check reads the innermost entry at a
+/// position, so the innermost span wins everywhere: an outer span keeps
+/// only the stretches no inner span covers. A verbatim piece keeps its
+/// offset into the original; an atom piece maps to the atom's whole
+/// original range. Among spans of one length, a verbatim one, then the
+/// later one (token entries come after whole lines), wins.
+fn innermost_spans(spans: Vec<[u32; 5]>) -> Vec<[u32; 5]> {
+    use std::collections::BTreeSet;
+    let mut bounds: Vec<u32> = spans.iter().flat_map(|m| [m[0], m[0] + m[1]]).collect();
+    bounds.sort_unstable();
+    bounds.dedup();
+    let mut starts: Vec<usize> = (0..spans.len()).collect();
+    starts.sort_by_key(|&i| spans[i][0]);
+    let mut ends: Vec<usize> = (0..spans.len()).collect();
+    ends.sort_by_key(|&i| spans[i][0] + spans[i][1]);
+    let rank = |i: usize| (spans[i][1], spans[i][4], usize::MAX - i);
+    let mut active: BTreeSet<((u32, u32, usize), usize)> = BTreeSet::new();
+    let (mut next_start, mut next_end) = (0, 0);
+    let mut out: Vec<[u32; 5]> = Vec::new();
+    let mut owner_of_last: Option<usize> = None;
+    for window in bounds.windows(2) {
+        let (from, to) = (window[0], window[1]);
+        while next_end < ends.len() && spans[ends[next_end]][0] + spans[ends[next_end]][1] <= from {
+            let i = ends[next_end];
+            active.remove(&(rank(i), i));
+            next_end += 1;
+        }
+        while next_start < starts.len() && spans[starts[next_start]][0] <= from {
+            let i = starts[next_start];
+            if spans[i][0] + spans[i][1] > from {
+                active.insert((rank(i), i));
+            }
+            next_start += 1;
+        }
+        let Some(&(_, i)) = active.iter().next() else {
+            owner_of_last = None;
+            continue;
+        };
+        let [v_start, _, o_start, o_len, kind] = spans[i];
+        // A piece continuing the previous one of the same span extends it.
+        if owner_of_last == Some(i)
+            && let Some(last) = out.last_mut()
+            && last[0] + last[1] == from
+        {
+            last[1] += to - from;
+            if kind == 0 {
+                last[3] += to - from;
+            }
+            continue;
+        }
+        owner_of_last = Some(i);
+        if kind == 0 {
+            let shift = from - v_start;
+            out.push([from, to - from, o_start + shift, to - from, 0]);
+        } else {
+            out.push([from, to - from, o_start, o_len, kind]);
         }
     }
-    kept
+    out
 }
 
 /// The byte ranges of `/*svn:ignore_start*/ … /*svn:ignore_end*/`
@@ -278,33 +333,39 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
     svn_emit::set_svelte_major(major);
     let shims: Arc<str> = shim_references().into();
     let out = Arc::new(Mutex::new(std::io::stdout()));
-    let mut reader = BufReader::new(std::io::stdin().lock());
-    while let Some(msg) = read_message(&mut reader) {
-        let Some(id) = msg.get("id").cloned() else {
-            continue;
-        };
-        let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
-        let params = msg.get("params").cloned().unwrap_or(Value::Null);
-        match method {
-            "initialize" => write_message(
-                &out,
-                &json!({"jsonrpc":"2.0","id":id,"result":{"positionEncoding":"utf-8","diagnosticSource":"svelte"}}),
-            ),
-            "transform" => {
-                let out = Arc::clone(&out);
-                let shims = Arc::clone(&shims);
-                let job = move || {
-                    let file = params.get("fileName").and_then(Value::as_str).unwrap_or("");
-                    let content = params.get("content").and_then(Value::as_str).unwrap_or("");
-                    let result = transform(Path::new(file), content, &shims);
-                    write_message(&out, &json!({"jsonrpc":"2.0","id":id,"result":result}));
-                };
-                match &pool {
-                    Some(p) => p.spawn(job),
-                    None => job(),
+    // Transforms run on the pool while requests keep coming; the scope
+    // waits for the last of them once TypeScript closes the stream.
+    let read_requests = |spawn: &mut dyn FnMut(Box<dyn FnOnce() + Send>)| {
+        let mut reader = BufReader::new(std::io::stdin().lock());
+        while let Some(msg) = read_message(&mut reader) {
+            let Some(id) = msg.get("id").cloned() else {
+                continue;
+            };
+            let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
+            let params = msg.get("params").cloned().unwrap_or(Value::Null);
+            match method {
+                "initialize" => write_message(
+                    &out,
+                    &json!({"jsonrpc":"2.0","id":id,"result":{"positionEncoding":"utf-8","diagnosticSource":"svelte"}}),
+                ),
+                "transform" => {
+                    let out = Arc::clone(&out);
+                    let shims = Arc::clone(&shims);
+                    spawn(Box::new(move || {
+                        let file = params.get("fileName").and_then(Value::as_str).unwrap_or("");
+                        let content = params.get("content").and_then(Value::as_str).unwrap_or("");
+                        let result = transform(Path::new(file), content, &shims);
+                        write_message(&out, &json!({"jsonrpc":"2.0","id":id,"result":result}));
+                    }));
                 }
+                _ => write_message(&out, &json!({"jsonrpc":"2.0","id":id,"result":{}})),
             }
-            _ => write_message(&out, &json!({"jsonrpc":"2.0","id":id,"result":{}})),
         }
+    };
+    match &pool {
+        Some(pool) => pool.in_place_scope(|scope| {
+            read_requests(&mut |job| scope.spawn(move |_| job()));
+        }),
+        None => read_requests(&mut |job| job()),
     }
 }

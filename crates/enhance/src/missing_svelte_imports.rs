@@ -202,7 +202,7 @@ impl SvelteImportResolver {
     /// `true` if the given specifier resolves to a real file from `dir`.
     /// A disabled resolver (ambient guard tripped) reports everything as
     /// resolvable, so nothing fires.
-    fn resolves(&self, dir: &Path, specifier: &str) -> bool {
+    pub fn resolves(&self, dir: &Path, specifier: &str) -> bool {
         match self.resolver.as_ref().filter(|_| self.reports) {
             None => true,
             Some(resolver) => {

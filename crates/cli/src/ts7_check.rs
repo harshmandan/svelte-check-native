@@ -103,7 +103,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             let file = if raw.file.as_os_str().is_empty() {
                 run.tsconfig.clone()
             } else {
-                check.workspace.join(&raw.file)
+                lexical_normalize(&check.workspace.join(&raw.file))
             };
             if is_mapper_failure(raw.code) {
                 let named = (!raw.file.as_os_str().is_empty()).then(|| file.clone());
@@ -135,6 +135,32 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             .or_insert_with(|| SvelteFileRules::read(&d.source_path));
         rules.as_ref().is_none_or(|rules| rules.keeps(d))
     });
+    // `.svelte` imports TypeScript resolved through Svelte's
+    // `declare module '*.svelte'` because the file doesn't exist
+    // (`unresolvedSvelteImports.ts`).
+    if check.sources.js {
+        let resolver = svn_enhance::SvelteImportResolver::new(check.workspace, check.tsconfig);
+        let check_js = svn_core::tsconfig::load(check.tsconfig)
+            .ok()
+            .and_then(|config| config.compiler_options.check_js)
+            .unwrap_or(false);
+        let files: Vec<&PathBuf> = program_files
+            .iter()
+            .filter(|f| should_check_file(f) && !is_declaration_file(f))
+            .collect();
+        let found: Vec<UnresolvedImports> = files
+            .par_iter()
+            .filter_map(|file| unresolved_svelte_imports(file, &resolver, check_js))
+            .collect();
+        for imports in found {
+            diagnostics.retain(|d| {
+                !(d.source_path == imports.file
+                    && matches!(d.code, svn_typecheck::DiagnosticCode::Numeric(2578))
+                    && imports.satisfied.contains(&(d.line, d.column)))
+            });
+            diagnostics.extend(imports.diagnostics);
+        }
+    }
     // The same TypeScript diagnostic is reported once per file
     // (`dedupeLspDiagnostics`: range, severity, code, source, message).
     let mut seen_ts = HashSet::new();
@@ -187,6 +213,23 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         check.threshold,
         check.fail_on_warnings,
     )
+}
+
+/// `path` with `.` and `..` folded without touching the filesystem, so
+/// a diagnostic's file (relative to the workspace, as the compiler
+/// prints it) equals the program's own path for the file.
+fn lexical_normalize(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 fn is_svelte(path: &Path) -> bool {
@@ -255,6 +298,165 @@ fn to_check_diagnostic(
         code_description_url: None,
         position_unknown: raw.line == 0,
     }
+}
+
+/// One file's unresolved `.svelte` imports.
+struct UnresolvedImports {
+    file: PathBuf,
+    diagnostics: Vec<svn_typecheck::CheckDiagnostic>,
+    /// The `// @ts-expect-error` comments (1-based line and column) a
+    /// suppressed import satisfied: their TS2578 goes.
+    satisfied: Vec<(u32, u32)>,
+}
+
+/// Declaration files, also of arbitrary extensions (`.d.svelte.ts`).
+fn is_declaration_file(path: &Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let stem = name
+        .strip_suffix(".ts")
+        .or_else(|| name.strip_suffix(".mts"))
+        .or_else(|| name.strip_suffix(".cts"));
+    stem.is_some_and(|stem| {
+        stem.ends_with(".d")
+            || stem
+                .rsplit_once('.')
+                .is_some_and(|(before, _)| before.ends_with(".d"))
+    })
+}
+
+/// svelte-check's unresolved `.svelte` import rule for one checked file:
+/// each top-level `import` / `export … from` of a `.svelte` specifier
+/// that resolves to no file is a TS2307 on the specifier (quotes
+/// included), unless a `// @ts-ignore` / `// @ts-expect-error` is the
+/// statement's last leading comment on the line right above the
+/// specifier (an expect-error is then satisfied).
+fn unresolved_svelte_imports(
+    file: &Path,
+    resolver: &svn_enhance::SvelteImportResolver,
+    check_js: bool,
+) -> Option<UnresolvedImports> {
+    let source = std::fs::read_to_string(file).ok()?;
+    let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
+    if !source.contains(".svelte") {
+        return None;
+    }
+    let dir = file.parent()?;
+    let mut scripts: Vec<(usize, &str, svn_parser::ScriptLang)> = Vec::new();
+    if is_svelte(file) {
+        let (doc, _) = svn_parser::parse_sections(source);
+        let is_ts = svn_parser::is_ts_svelte(source);
+        if !is_ts && !check_js && !source.contains("@ts-check") {
+            return None;
+        }
+        for section in [&doc.module_script, &doc.instance_script]
+            .into_iter()
+            .flatten()
+        {
+            scripts.push((
+                section.content_range.start as usize,
+                section.content,
+                section.lang,
+            ));
+        }
+    } else {
+        let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let ts = matches!(ext, "ts" | "mts" | "cts" | "tsx");
+        if !ts && !check_js && !source.contains("@ts-check") {
+            return None;
+        }
+        let lang = if ts {
+            svn_parser::ScriptLang::Ts
+        } else {
+            svn_parser::ScriptLang::Js
+        };
+        scripts.push((0, source, lang));
+    }
+    let mut out = UnresolvedImports {
+        file: file.to_path_buf(),
+        diagnostics: Vec::new(),
+        satisfied: Vec::new(),
+    };
+    for (base, content, lang) in scripts {
+        let allocator = oxc_allocator::Allocator::default();
+        let parsed = svn_parser::parse_script_body(&allocator, content, lang);
+        for stmt in &parsed.program.body {
+            use oxc_ast::ast::Statement;
+            let literal = match stmt {
+                Statement::ImportDeclaration(d) => Some(&d.source),
+                Statement::ExportFromDeclaration(d) => Some(&d.source),
+                Statement::ExportAllDeclaration(d) => Some(&d.source),
+                _ => None,
+            };
+            let Some(literal) = literal else { continue };
+            let Some(specifier) = literal.value.as_str() else {
+                continue;
+            };
+            if !specifier.ends_with(".svelte") || resolver.resolves(dir, specifier) {
+                continue;
+            }
+            let start = base + literal.span.start as usize;
+            let end = base + literal.span.end as usize;
+            let (line, column) = line_utf16_column(source, start);
+            let stmt_start = base + oxc_span::GetSpan::span(stmt).start as usize;
+            if let Some((directive, at)) = leading_directive(source, stmt_start, line) {
+                if directive == "expect-error" {
+                    out.satisfied.push(line_utf16_column(source, at));
+                }
+                continue;
+            }
+            let (end_line, end_column) = line_utf16_column(source, end);
+            out.diagnostics.push(svn_typecheck::CheckDiagnostic {
+                source_path: file.to_path_buf(),
+                line,
+                column,
+                end_line,
+                end_column,
+                severity: svn_typecheck::Severity::Error,
+                code: svn_typecheck::DiagnosticCode::Numeric(2307),
+                message: format!(
+                    "Cannot find module '{specifier}' or its corresponding type declarations."
+                ),
+                source: if is_svelte(file) && svn_parser::is_ts_svelte(source) {
+                    svn_typecheck::DiagnosticSource::Ts
+                } else if is_svelte(file) {
+                    svn_typecheck::DiagnosticSource::Js
+                } else {
+                    svn_typecheck::DiagnosticSource::Ts
+                },
+                code_description_url: None,
+                position_unknown: false,
+            });
+        }
+    }
+    (!out.diagnostics.is_empty() || !out.satisfied.is_empty()).then_some(out)
+}
+
+/// The statement's last leading comment when it is `// @ts-ignore` or
+/// `// @ts-expect-error` on the line right above `specifier_line`:
+/// which one, and where the comment starts.
+fn leading_directive(
+    source: &str,
+    stmt_start: usize,
+    specifier_line: u32,
+) -> Option<(&'static str, usize)> {
+    let before = &source[..stmt_start];
+    let line_start = before.trim_end_matches([' ', '\t']).rfind('\n')?;
+    let previous = &before[..line_start];
+    let comment_line_start = previous.rfind('\n').map_or(0, |i| i + 1);
+    let comment = previous[comment_line_start..].trim();
+    let at = comment_line_start
+        + (previous[comment_line_start..].len()
+            - previous[comment_line_start..].trim_start().len());
+    let rest = comment.strip_prefix("//")?.trim_start();
+    let directive = if rest.starts_with("@ts-expect-error") {
+        "expect-error"
+    } else if rest.starts_with("@ts-ignore") {
+        "ignore"
+    } else {
+        return None;
+    };
+    let (comment_line, _) = line_utf16_column(source, at);
+    (comment_line + 1 == specifier_line).then_some((directive, at))
 }
 
 /// What svelte-check's TypeScript 7 mode drops from a component's

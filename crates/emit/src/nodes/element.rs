@@ -705,22 +705,7 @@ pub(crate) fn emit_dom_element_open_with_snippet_props(
                 // value it doesn't accept TS2322, and the expression is
                 // read.
                 if is_bind_attribute(d, tag_literal, tag_name)
-                    && let Some(parts) = dom_bind_attribute_parts(
-                        source,
-                        d,
-                        bind_key_anchor(
-                            source,
-                            attributes,
-                            attributes
-                                .iter()
-                                .take_while(|a| !std::ptr::eq(*a, attr))
-                                .count(),
-                            svelte_element,
-                            tag_literal,
-                            tag_name,
-                            tag_start,
-                        ),
-                    )
+                    && let Some(parts) = dom_bind_attribute_parts(source, d)
                 {
                     if !any {
                         buf.push_str("\n");
@@ -772,264 +757,6 @@ fn is_bind_attribute(d: &svn_parser::Directive, tag_literal: bool, tag_name: &st
                 && tag_name != "svelte:body"))
 }
 
-/// The source byte the opening quote of the `"bind:NAME"` key of the
-/// attribute at `index` maps to. (The rest of the key maps to the
-/// directive's own text, up to its `=`.)
-///
-/// svelte2tsx writes the key's opening quote as inserted text, and its
-/// `transform` (`htmlxtojsx_v2/utils/node-utils.ts`) writes inserted
-/// text over the character right after the source range moved before
-/// it. That range is the last one the previous attribute written into
-/// the literal keeps — so the key maps to where that range ends: a bare
-/// name's end, an unquoted value's end, a quoted value's last character
-/// before the closing quote, an expression's end. Directives that are
-/// not attributes of the element (`class:`, `style:`, `use:`,
-/// `bind:this`, transitions, `<svelte:element>`'s `this`) are skipped.
-///
-/// With no such attribute before the key there are two cases. When
-/// something separates the key from the tag name beyond one character
-/// (more whitespace, a skipped directive), the quote maps to the
-/// character two past the tag name, where that separating run begins.
-/// When the directive follows the tag name directly, the quote sits
-/// right after the blanks `transform` leaves for the source it drops,
-/// and maps to the last of them — see [`last_blank_start`].
-fn bind_key_anchor(
-    source: &str,
-    attributes: &[svn_parser::Attribute],
-    index: usize,
-    svelte_element: bool,
-    tag_literal: bool,
-    tag_name: &str,
-    tag_start: u32,
-) -> Option<u32> {
-    let before = attributes.get(..index)?;
-    let trimmed_end = |r: svn_core::Range| {
-        let text = r.slice(source);
-        r.start + text.trim_end().len() as u32
-    };
-    let kept_end =
-        |a: &svn_parser::Attribute| -> Option<u32> {
-            use svn_parser::{AttrValuePart, Attribute, DirectiveKind, DirectiveValue};
-            match a {
-                Attribute::Plain(p) => {
-                    if should_skip(p.name.as_str(), p.value.as_ref(), svelte_element) {
-                        return None;
-                    }
-                    let Some(v) = &p.value else {
-                        return Some(p.range.end);
-                    };
-                    Some(match v.parts.as_slice() {
-                        [] => p.range.end,
-                        [
-                            AttrValuePart::Expression {
-                                expression_range, ..
-                            },
-                        ] => trimmed_end(*expression_range),
-                        [.., AttrValuePart::Text { range }] => range.end,
-                        [.., AttrValuePart::Expression { range, .. }] => range.end,
-                    })
-                }
-                Attribute::Expression(e) => (!should_skip(e.name.as_str(), None, svelte_element))
-                    .then(|| trimmed_end(e.expression_range)),
-                Attribute::Shorthand(s) => (!should_skip(s.name.as_str(), None, svelte_element))
-                    .then(|| {
-                        let inner = source
-                            .get(s.range.start as usize + 1..s.range.end as usize)
-                            .unwrap_or("");
-                        let leading_ws = (inner.len() - inner.trim_start().len()) as u32;
-                        s.range.start + 1 + leading_ws + s.name.len() as u32
-                    }),
-                Attribute::Spread(sp) => crate::nodes::spread::can_emit(source, sp)
-                    .then(|| trimmed_end(sp.expression_range)),
-                Attribute::Attach(at) => {
-                    crate::nodes::attach_tag::expression_range(source, at).map(|r| r.end)
-                }
-                Attribute::Comment(c) => Some(c.range.end),
-                Attribute::Directive(d) => {
-                    let is_attribute = match d.kind {
-                        DirectiveKind::On => true,
-                        DirectiveKind::Let => {
-                            !crate::nodes::let_directive::lets_destructured_by_parent(attributes)
-                        }
-                        DirectiveKind::Bind => is_bind_attribute(d, tag_literal, tag_name),
-                        _ => false,
-                    };
-                    if !is_attribute {
-                        return None;
-                    }
-                    Some(match &d.value {
-                        Some(DirectiveValue::Expression {
-                            expression_range, ..
-                        }) => trimmed_end(*expression_range),
-                        Some(DirectiveValue::BindPair { setter_range, .. }) => {
-                            trimmed_end(*setter_range)
-                        }
-                        Some(DirectiveValue::Quoted(v)) => match v.parts.as_slice() {
-                            [
-                                AttrValuePart::Expression {
-                                    expression_range, ..
-                                },
-                            ] => trimmed_end(*expression_range),
-                            [.., AttrValuePart::Text { range }] => range.end,
-                            [.., AttrValuePart::Expression { range, .. }] => range.end,
-                            [] => d.range.end,
-                        },
-                        _ => d.range.end,
-                    })
-                }
-            }
-        };
-    if let Some(end) = before.iter().rev().find_map(kept_end) {
-        return Some(end);
-    }
-    // The name as written (`tag_name` is not that for
-    // `<svelte:element>`).
-    let written = source.get(tag_start as usize + 1..)?;
-    let name_end = tag_start
-        + 1
-        + written
-            .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
-            .unwrap_or(written.len()) as u32;
-    if attributes.get(index)?.range().start > name_end + 1 {
-        return Some(name_end + 1);
-    }
-    last_blank_start(source, attributes.get(index..)?)
-}
-
-/// Where the last blank svelte2tsx leaves in a start tag comes from,
-/// given the tag's attributes from the first one on.
-///
-/// `transform` (`htmlxtojsx_v2/utils/node-utils.ts`) keeps the source
-/// ranges the attributes name and replaces each run of source between
-/// two kept ranges with one space, mapped to the run's first
-/// character. A kept range takes one more character with it (the `=`
-/// after a name, the `}` after an expression) unless another range
-/// starts there or it reaches the tag's `>`. Of what follows the last
-/// kept range, the first character is deleted and the rest becomes one
-/// more blank.
-fn last_blank_start(source: &str, attributes: &[svn_parser::Attribute]) -> Option<u32> {
-    use svn_parser::{AttrValuePart, Attribute, DirectiveKind, DirectiveValue};
-    let first = attributes.first()?;
-    let last = attributes.last()?;
-    let tag_end = last.range().end + source.get(last.range().end as usize..)?.find('>')? as u32;
-    let trimmed = |r: svn_core::Range| {
-        let text = r.slice(source);
-        let leading = (text.len() - text.trim_start().len()) as u32;
-        (r.start + leading, r.start + text.trim_end().len() as u32)
-    };
-    let mut kept: Vec<(u32, u32)> = Vec::new();
-    let keep_parts = |kept: &mut Vec<(u32, u32)>, parts: &[AttrValuePart]| {
-        for part in parts {
-            kept.push(match part {
-                AttrValuePart::Text { range } => (range.start, range.end),
-                AttrValuePart::Expression {
-                    expression_range, ..
-                } => trimmed(*expression_range),
-            });
-        }
-    };
-    for attribute in attributes {
-        let whole = (attribute.range().start, attribute.range().end);
-        match attribute {
-            Attribute::Plain(p) => match &p.value {
-                Some(value) if !value.parts.is_empty() => {
-                    kept.push((whole.0, whole.0 + p.name.len() as u32));
-                    keep_parts(&mut kept, &value.parts);
-                }
-                _ => kept.push(whole),
-            },
-            Attribute::Expression(e) => {
-                kept.push((whole.0, whole.0 + e.name.len() as u32));
-                kept.push(trimmed(e.expression_range));
-            }
-            Attribute::Shorthand(s) => {
-                let inner = source
-                    .get(whole.0 as usize + 1..whole.1 as usize)
-                    .unwrap_or("");
-                let start = whole.0 + 1 + (inner.len() - inner.trim_start().len()) as u32;
-                kept.push((start, start + s.name.len() as u32));
-            }
-            Attribute::Spread(sp) => kept.push(trimmed(sp.expression_range)),
-            Attribute::Attach(at) => match crate::nodes::attach_tag::expression_range(source, at) {
-                Some(r) => kept.push((r.start, r.end)),
-                None => kept.push(whole),
-            },
-            Attribute::Comment(_) => kept.push(whole),
-            Attribute::Directive(d) => {
-                // A directive that becomes an entry of the attribute
-                // literal keeps its name up to the `=`. Of the others
-                // only an expression is kept.
-                let in_literal = match d.kind {
-                    DirectiveKind::On | DirectiveKind::Let => true,
-                    DirectiveKind::Bind => d.name.as_str() != "this",
-                    _ => false,
-                };
-                let name_end = |value_start: u32| {
-                    source
-                        .get(whole.0 as usize..value_start as usize)
-                        .filter(|_| in_literal)
-                        .and_then(|head| head.rfind('='))
-                        .map(|eq| whole.0 + eq as u32)
-                };
-                match &d.value {
-                    Some(DirectiveValue::Expression {
-                        expression_range, ..
-                    }) => {
-                        if let Some(end) = name_end(expression_range.start) {
-                            kept.push((whole.0, end));
-                        }
-                        kept.push(trimmed(*expression_range));
-                    }
-                    Some(DirectiveValue::BindPair {
-                        getter_range,
-                        getter_node_range,
-                        setter_node_range,
-                        ..
-                    }) => {
-                        if let Some(end) = name_end(getter_range.start) {
-                            kept.push((whole.0, end));
-                        }
-                        kept.push((getter_node_range.start, getter_node_range.end));
-                        kept.push((setter_node_range.start, setter_node_range.end));
-                    }
-                    Some(DirectiveValue::Quoted(v)) if in_literal && !v.parts.is_empty() => {
-                        if let Some(end) = v.parts.first().and_then(|part| {
-                            name_end(match part {
-                                AttrValuePart::Text { range } => range.start,
-                                AttrValuePart::Expression { range, .. } => range.start,
-                            })
-                        }) {
-                            kept.push((whole.0, end));
-                        }
-                        keep_parts(&mut kept, &v.parts);
-                    }
-                    _ => kept.push(whole),
-                }
-            }
-        }
-    }
-    kept.retain(|(start, end)| start < end);
-    let starts: Vec<u32> = kept.iter().map(|(start, _)| *start).collect();
-    for (_, end) in &mut kept {
-        if *end + 1 < tag_end && !starts.contains(end) {
-            *end += 1;
-        }
-    }
-    kept.sort_unstable();
-    let mut blank = None;
-    let mut dropped_from = first.range().start;
-    for (start, end) in kept {
-        if dropped_from < start {
-            blank = Some(dropped_from);
-        }
-        dropped_from = dropped_from.max(end);
-    }
-    if dropped_from + 1 < tag_end {
-        blank = Some(dropped_from + 1);
-    }
-    blank
-}
-
 /// The value side of a `"bind:NAME": …` attribute entry.
 enum BindValue<'a> {
     /// `bind:NAME={expr}` / `bind:NAME` — the expression as written.
@@ -1065,16 +792,11 @@ struct DomBindAttribute<'a> {
 ///
 /// The key is the source text from the directive start up to its `=`
 /// (so whitespace before the `=` stays part of the key, as upstream's
-/// diagnostic message shows it). A diagnostic on the key anchors where
-/// upstream's does — an artefact of its source map, which puts the
-/// inserted opening quote at the end of the preceding original text:
-/// the tag's first attribute reports at its `=`, any later attribute
-/// at `prev_anchor` (see [`bind_key_anchor`]), and the shorthand form
-/// at its start.
+/// diagnostic message shows it). A diagnostic on the key reports at
+/// the directive's start, where upstream maps the key's opening quote.
 fn dom_bind_attribute_parts<'a>(
     source: &'a str,
     d: &svn_parser::Directive,
-    prev_anchor: Option<u32>,
 ) -> Option<DomBindAttribute<'a>> {
     let name = d.name.as_str();
     let expression_range = match &d.value {
@@ -1114,7 +836,7 @@ fn dom_bind_attribute_parts<'a>(
             let eq = head.rfind('=')?;
             return Some(DomBindAttribute {
                 key_text: &head[..eq],
-                key_anchor: prev_anchor.unwrap_or(d.range.start + eq as u32),
+                key_anchor: d.range.start,
                 key_equals: Some(d.range.start + eq as u32),
                 value: BindValue::GetSet {
                     getter: source.get(getter_range.start as usize..getter_range.end as usize)?,
@@ -1136,7 +858,7 @@ fn dom_bind_attribute_parts<'a>(
     let eq = head.rfind('=')?;
     Some(DomBindAttribute {
         key_text: &head[..eq],
-        key_anchor: prev_anchor.unwrap_or(d.range.start + eq as u32),
+        key_anchor: d.range.start,
         key_equals: Some(d.range.start + eq as u32),
         value: BindValue::Expr {
             text,

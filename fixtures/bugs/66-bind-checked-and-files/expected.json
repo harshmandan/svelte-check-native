@@ -3,15 +3,15 @@
         {
             "file": "Mismatch.svelte",
             "line": 6,
-            "column": 21,
+            "column": 23,
             "code": 2322
         },
         {
             "file": "Mismatch.svelte",
             "line": 7,
-            "column": 17,
+            "column": 19,
             "code": 2322
         }
     ],
-    "_note": "`bind:checked` / `bind:files` are `\"bind:NAME\": EXPR` attributes of the element, typed `boolean | null | undefined` / `FileList | null | undefined` by `svelte/elements`; a mismatched target fires TS2322 anchored where upstream's source map puts it \u2014 at the last character of the attribute preceding the directive. Clean.svelte's correctly typed targets report nothing."
+    "_note": "`bind:checked` / `bind:files` are `\"bind:NAME\": EXPR` attributes of the element, typed `boolean | null | undefined` / `FileList | null | undefined` by `svelte/elements`; a mismatched target fires TS2322 at the start of the directive, where upstream's source map puts the attribute key. Clean.svelte's correctly typed targets report nothing."
 }

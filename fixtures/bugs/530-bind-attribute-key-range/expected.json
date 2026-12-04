@@ -4,111 +4,111 @@
         {
             "file": "input.svelte",
             "line": 6,
-            "column": 18,
+            "column": 9,
             "code": 2322,
             "endLine": 6,
-            "endColumn": 19
+            "endColumn": 18
         },
         {
             "file": "input.svelte",
             "line": 7,
-            "column": 18,
+            "column": 9,
             "code": 2322,
             "endLine": 7,
-            "endColumn": 19
+            "endColumn": 18
         },
         {
             "file": "input.svelte",
             "line": 8,
-            "column": 18,
+            "column": 9,
             "code": 2322,
             "endLine": 8,
-            "endColumn": 19
+            "endColumn": 18
         },
         {
             "file": "input.svelte",
             "line": 9,
-            "column": 18,
+            "column": 9,
             "code": 2322,
             "endLine": 9,
-            "endColumn": 29
+            "endColumn": 18
         },
         {
             "file": "input.svelte",
             "line": 10,
-            "column": 18,
+            "column": 9,
             "code": 2322,
             "endLine": 10,
-            "endColumn": 23
+            "endColumn": 18
         },
         {
             "file": "input.svelte",
             "line": 11,
-            "column": 18,
+            "column": 9,
             "code": 2322,
             "endLine": 11,
-            "endColumn": 22
+            "endColumn": 18
         },
         {
             "file": "input.svelte",
             "line": 12,
-            "column": 18,
+            "column": 9,
             "code": 2322,
             "endLine": 12,
-            "endColumn": 22
+            "endColumn": 18
         },
         {
             "file": "input.svelte",
             "line": 13,
-            "column": 18,
+            "column": 9,
             "code": 2322,
             "endLine": 13,
-            "endColumn": 23
+            "endColumn": 18
         },
         {
             "file": "input.svelte",
             "line": 14,
-            "column": 9,
+            "column": 10,
             "code": 2322,
             "endLine": 14,
-            "endColumn": 20
+            "endColumn": 19
         },
         {
             "file": "input.svelte",
             "line": 16,
-            "column": 0,
+            "column": 1,
             "code": 2322,
             "endLine": 16,
-            "endColumn": 11
+            "endColumn": 10
         },
         {
             "file": "input.svelte",
             "line": 19,
-            "column": 21,
+            "column": 5,
             "code": 2322,
             "endLine": 19,
-            "endColumn": 28
+            "endColumn": 21
         },
         {
             "file": "input.svelte",
             "line": 20,
-            "column": 21,
+            "column": 5,
             "code": 2322,
             "endLine": 20,
-            "endColumn": 22
+            "endColumn": 21
         },
         {
             "file": "input.svelte",
             "line": 21,
-            "column": 21,
+            "column": 5,
             "code": 2322,
             "endLine": 21,
-            "endColumn": 43
+            "endColumn": 21
         },
         {
             "file": "input.svelte",
             "line": 22,
-            "column": 17,
+            "column": 19,
             "code": 2322,
             "endLine": 22,
             "endColumn": 28
@@ -116,7 +116,7 @@
         {
             "file": "input.svelte",
             "line": 23,
-            "column": 9,
+            "column": 24,
             "code": 2322,
             "endLine": 23,
             "endColumn": 33
@@ -132,5 +132,5 @@
             "endColumn": 25
         }
     ],
-    "_note": "A type error on a `\"bind:NAME\"` attribute key covers the range svelte-check derives from its source map. The key's closing quote is written over the directive's `=`, so one end of the range is the `=`. The opening quote is inserted text: after another attribute it maps to where that attribute's kept text ends; when the directive follows the tag name directly it maps to the last blank svelte2tsx leaves for dropped source in the tag (the `{` before the value, the space after a get/set comma, a later attribute's opening quote, trailing whitespace); when more than one character separates it from the tag name it maps to the second character after the name. Whichever end comes first in the source starts the range. Our key used to map both ends to one point."
+    "_note": "A type error on a `\"bind:NAME\"` attribute key covers the directive's name: from its start, where svelte2tsx writes the key's opening quote, to the `=`, which the closing quote is written over."
 }

@@ -27,7 +27,7 @@
         {
             "file": "src/s2-10/D.svelte",
             "line": 1,
-            "column": 19,
+            "column": 5,
             "code": 2322
         },
         {
@@ -45,7 +45,7 @@
         {
             "file": "src/s2-10/B.svelte",
             "line": 1,
-            "column": 20,
+            "column": 21,
             "code": 2322
         },
         {
@@ -63,7 +63,7 @@
         {
             "file": "src/s2-10/C.svelte",
             "line": 1,
-            "column": 20,
+            "column": 23,
             "code": 2322
         },
         {
@@ -81,7 +81,7 @@
         {
             "file": "src/s2-27/A.svelte",
             "line": 1,
-            "column": 24,
+            "column": 15,
             "code": 2353
         }
     ],

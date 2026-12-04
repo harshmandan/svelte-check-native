@@ -116,6 +116,14 @@ pub(crate) fn script_tag_error(
         .min_by_key(|(_, _, range)| range.start)
 }
 
+/// Whether the compiler's `parse()` throws on the template's structure
+/// (an element or block it rejects, such as `<svelte:element>` without
+/// `this`) — the part of [`template_parse_rejected`] that tolerant
+/// (`loose`) parsing doesn't recover from, unlike a malformed expression.
+pub fn template_structure_rejected(fragment: &Fragment, source: &str) -> bool {
+    crate::parse_errors::first_template_parse_error(fragment, source).is_some()
+}
+
 /// True when the compiler's `parse()` would throw on this template for
 /// one of the reasons in the module doc.
 pub fn template_parse_rejected(fragment: &Fragment, source: &str) -> bool {

@@ -286,17 +286,62 @@ fn clip_ignored(mapping: [u32; 5], ignored: &[(u32, u32)]) -> Vec<[u32; 5]> {
 pub(crate) struct VirtualCode {
     pub text: String,
     pub mappings: Vec<[u32; 5]>,
+    /// svelte2tsx failed: the text is the script alone, and TypeScript is
+    /// told to ignore it — `(original start, length)`.
+    pub ignored_script: Option<(u32, u32)>,
 }
 
+/// A component's virtual text: the shim references, then the emitted
+/// TypeScript. Also how the check finds what a diagnostic in unmapped
+/// code points at. Returns whether the component is TypeScript too.
+///
+/// Where svelte2tsx would fail even parsing loosely (a duplicate
+/// `<script>` / `<style>`, an unknown script context, a compiler error
+/// such as `<svelte:element>` without `this`), the mapper falls back to
+/// the instance (else module) script alone, verbatim, under an ignore
+/// directive: only the Svelte compiler's error is reported.
 pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<VirtualCode>, bool) {
-    let (doc, _section_errors) = svn_parser::parse_sections(source);
-    let (fragment, _template_errors) =
+    let (doc, section_errors) = svn_parser::parse_sections(source);
+    let (fragment, template_errors) =
         svn_parser::parse_all_template_runs(source, &doc.template.text_runs);
-    let summary = svn_analyze::walk_template(&fragment, source);
     let is_ts = svn_parser::is_ts_svelte(source);
+    let loose_fatal = section_errors.iter().chain(&template_errors).any(|e| {
+        matches!(
+            e,
+            svn_parser::ParseError::DuplicateScript { .. }
+                | svn_parser::ParseError::DuplicateStyle { .. }
+                | svn_parser::ParseError::UnknownScriptContext { .. }
+                | svn_parser::ParseError::Compiler { .. }
+        )
+    });
+    let loose_fatal = loose_fatal
+        || svn_lint::script_tag_rejected(&doc)
+        || svn_lint::template_structure_rejected(&fragment, source);
+    let summary = svn_analyze::walk_template(&fragment, source);
     let mut emitted = svn_emit::emit_document_with_lang(&doc, &fragment, &summary, file, is_ts);
-    if emitted.rejected_by_svelte2tsx {
-        return (None, is_ts);
+    if loose_fatal || emitted.rejected_by_svelte2tsx {
+        let script = doc.instance_script.as_ref().or(doc.module_script.as_ref());
+        let code = match script {
+            None => VirtualCode {
+                text: String::new(),
+                mappings: Vec::new(),
+                ignored_script: None,
+            },
+            Some(script) => {
+                let start = script.content_range.start;
+                let len = script.content.len() as u32;
+                VirtualCode {
+                    text: script.content.to_string(),
+                    mappings: if len > 0 {
+                        vec![[0, len, start, len, 0]]
+                    } else {
+                        Vec::new()
+                    },
+                    ignored_script: (len > 0).then_some((start, len)),
+                }
+            }
+        };
+        return (Some(code), is_ts);
     }
     // The shim references go first; shift every virtual offset past them.
     let prefix = shims.len() as u32;
@@ -311,6 +356,7 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
         Some(VirtualCode {
             text,
             mappings: maps,
+            ignored_script: None,
         }),
         is_ts,
     )
@@ -319,15 +365,23 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
 fn transform(file: &Path, source: &str, shims: &str) -> Value {
     let (code, is_ts) = virtual_code(file, source, shims);
     let extension = if is_ts { ".ts" } else { ".js" };
-    match code {
-        Some(code) => json!({
-            "text": code.text,
-            "extension": extension,
-            "mappings": code.mappings,
-            "diagnostics": [],
-        }),
-        None => json!({ "text": "", "extension": extension, "mappings": [], "diagnostics": [] }),
+    let Some(code) = code else {
+        return json!({ "text": "", "extension": extension, "mappings": [], "diagnostics": [] });
+    };
+    let mut result = json!({
+        "text": code.text,
+        "extension": extension,
+        "mappings": code.mappings,
+        "diagnostics": [],
+    });
+    if let Some((start, len)) = code.ignored_script {
+        // `[originalStart, originalLength, virtualStart, virtualEnd, Ignore]`
+        result["diagnosticDirectives"] = json!({
+            "unusedExpectDirectiveDiagnostics": [],
+            "directives": [[start, len, 0, len, 0]],
+        });
     }
+    result
 }
 
 /// Whether byte `offset` of a component's virtual text lies inside an

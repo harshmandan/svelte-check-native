@@ -32,8 +32,7 @@
 //! Because this layer intentionally diverges from `svelte-check --tsgo`,
 //! it can be turned off at runtime — without recompiling — via the CLI's
 //! `--disable-enhance` flag or the `SVN_DISABLE_ENHANCE` env var. Both
-//! route through `SvelteImportResolver::disabled()` and skip
-//! `package_import_aliases`.
+//! route through `SvelteImportResolver::disabled()`.
 //!
 //! ## What is here
 //!
@@ -41,9 +40,6 @@
 //!   resolves to no file — in components and in plain `.ts`/`.js`
 //!   modules alike, at every kind of reference — plus the stub that
 //!   keeps svelte's `*.svelte` wildcard from typing the missing module.
-//! - `package_imports`: `.svelte` files imported through package.json
-//!   `imports` (SvelteKit 3's `#lib`), which `--tsgo` sends to svelte's
-//!   `*.svelte` wildcard instead of the component's types.
 //! - `external_components`: components the program reaches outside the
 //!   workspace (a monorepo's other packages, `node_modules`), which
 //!   `--tsgo` leaves untyped and the default engine types from their
@@ -64,7 +60,6 @@
 #![cfg_attr(test, allow(clippy::expect_used, clippy::unwrap_used))]
 mod external_components;
 mod missing_svelte_imports;
-mod package_imports;
 mod parse_rejection;
 mod rejected_imports;
 mod svelte_refs;
@@ -77,7 +72,6 @@ pub use missing_svelte_imports::{
     components_imported_by, missing_svelte_import_diagnostics,
     missing_svelte_import_diagnostics_in_script, module_stubs,
 };
-pub use package_imports::package_import_aliases;
 pub use parse_rejection::{
     ParseRejection, ParseRejections, RejectionDiagnostic, RejectionKind, parse_rejections,
 };

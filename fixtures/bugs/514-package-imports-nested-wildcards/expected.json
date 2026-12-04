@@ -1,4 +1,11 @@
 {
-    "clean": true,
-    "_note": "`#lib/*` and `#lib/server/*` overlap. package.json sends `#lib/server/Card.svelte` to the longer prefix (src/server), and so do `paths`, so both stay aliases: the named type imports resolve (no TS2614 from the `*.svelte` wildcard) and come from src/server, not the src/lib/server decoy."
+    "errors": [
+        {
+            "file": "src/App.svelte",
+            "line": 2,
+            "column": 28,
+            "code": 2307
+        }
+    ],
+    "_note": "`#lib/*` and `#lib/server/*` overlap. svelte-check maps a package.json `imports` wildcard to `paths` only when no other key starts with its prefix, so `#lib/server/*` becomes `#lib/server/*.svelte` (its named type import resolves, from src/server rather than the src/lib/server decoy) while `#lib/*` is left to package.json resolution, which finds no types for `#lib/Badge.svelte`. Without svelte installed here that is TS2307; with it, svelte's `*.svelte` wildcard turns it into TS2614 on `Tone`, which is what svelte-check --tsgo reports for the same project."
 }

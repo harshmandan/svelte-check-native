@@ -203,9 +203,24 @@ pub fn build(
     // compiler reports TS2307 on each one.
     //
     // Precedence, not load order — see `winning_field`.
-    if let Some((file, file_paths)) =
-        svn_core::tsconfig::winning_field(&chain, |f| f.compiler_options.paths.as_ref())
-    {
+    let user_paths =
+        svn_core::tsconfig::winning_field(&chain, |f| f.compiler_options.paths.as_ref());
+    // package.json `imports` entries that reach `.svelte` files come
+    // first, as svelte-check spreads them ahead of the user's `paths`.
+    let user_patterns: Vec<&str> = user_paths
+        .iter()
+        .flat_map(|(_, paths)| paths.keys().map(String::as_str))
+        .collect();
+    if let Some(tsconfig_dir) = user_tsconfig.parent() {
+        for (pattern, target) in
+            crate::package_imports::package_import_paths(tsconfig_dir, &user_patterns)
+        {
+            let s = normalize(&target).to_string_lossy().into_owned();
+            paths_keys_order.push(pattern.clone());
+            paths_accumulated.insert(pattern, (vec![s.clone()], HashSet::from([s])));
+        }
+    }
+    if let Some((file, file_paths)) = user_paths {
         let dir = file.config_dir();
         // Relative `paths` values anchor on the DECLARING config's
         // directory — nothing else. The engine we drive is tsgo, and
@@ -236,9 +251,10 @@ pub fn build(
         }
     }
 
-    // TSGO-ENHANCEMENT: aliases the caller adds (package.json `imports`)
-    // join after the user's own, and never replace a pattern the user
-    // maps: their `paths` entry is what the compiler would use.
+    // TSGO-ENHANCEMENT: aliases the caller adds (components outside the
+    // workspace, module stubs) join after the user's own, and never
+    // replace a pattern the user maps: their `paths` entry is what the
+    // compiler would use.
     for (pattern, target) in path_aliases {
         if paths_accumulated.contains_key(pattern) {
             continue;

@@ -28,6 +28,7 @@ mod filters;
 pub mod kit_types_mirror;
 pub mod output;
 pub mod overlay;
+mod package_imports;
 mod path_utils;
 mod position;
 mod replay;

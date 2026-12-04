@@ -2562,16 +2562,12 @@ fn check_project(
                 .collect::<Vec<_>>(),
         );
 
-        // TSGO-ENHANCEMENT: a `.svelte` file imported through package.json
-        // `imports` (SvelteKit 3's `#lib/...`) reaches its generated types
-        // through overlay `paths`, the way `$lib` already does, and so
-        // does a package specifier that resolves to a component outside
-        // the workspace (`exports` → `./src/X.svelte`). Set before the
-        // stubs below, which add aliases of their own.
+        // TSGO-ENHANCEMENT: a package specifier that resolves to a
+        // component outside the workspace (`exports` → `./src/X.svelte`)
+        // reaches its generated types through overlay `paths`. Set
+        // before the stubs below, which add aliases of their own.
         if !disable_enhance {
-            let mut aliases = svn_enhance::package_import_aliases(tsconfig);
-            aliases.extend(external_components.aliases);
-            session.set_path_aliases(aliases);
+            session.set_path_aliases(external_components.aliases);
             session.set_external_roots(external_components.roots);
         }
 

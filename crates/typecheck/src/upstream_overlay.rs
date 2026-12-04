@@ -87,22 +87,40 @@ pub(crate) fn overlay(inputs: &Inputs<'_>) -> Value {
     compiler_options.insert("noEmit".into(), json!(true));
     compiler_options.insert("incremental".into(), json!(false));
     compiler_options.insert("tsBuildInfoFile".into(), json!("tsbuildinfo.json"));
-    if let Some((file, paths)) =
-        svn_core::tsconfig::winning_field(inputs.chain, |f| f.compiler_options.paths.as_ref())
-        && !paths.is_empty()
-    {
-        let mut rebased = Map::new();
+    let user_paths =
+        svn_core::tsconfig::winning_field(inputs.chain, |f| f.compiler_options.paths.as_ref());
+    let user_patterns: Vec<&str> = user_paths
+        .iter()
+        .flat_map(|(_, paths)| paths.keys().map(String::as_str))
+        .collect();
+    // package.json `imports` entries reaching `.svelte` files, spread
+    // ahead of the user's own `paths`.
+    let mut absolute_paths: Vec<(&str, Vec<PathBuf>)> = Vec::new();
+    let package_paths = crate::package_imports::package_import_paths(tsconfig_dir, &user_patterns);
+    for (pattern, target) in &package_paths {
+        absolute_paths.push((pattern, vec![target.clone()]));
+    }
+    if let Some((file, paths)) = user_paths {
         for (pattern, specs) in paths {
+            let specs = specs
+                .iter()
+                .map(|spec| normalize(&file.config_dir().join(spec)))
+                .collect();
+            absolute_paths.push((pattern, specs));
+        }
+    }
+    if !absolute_paths.is_empty() {
+        let mut rebased = Map::new();
+        for (pattern, specs) in absolute_paths {
             let mut values: Vec<String> = Vec::new();
-            for spec in specs {
-                let absolute = normalize(&file.config_dir().join(spec));
+            for absolute in specs {
                 values.push(rel(&absolute));
                 let from_tsconfig = relative_posix(tsconfig_dir, &absolute);
                 if !from_tsconfig.starts_with("../") {
                     values.push(format!("./svelte/{from_tsconfig}"));
                 }
             }
-            rebased.insert(pattern.clone(), json!(values));
+            rebased.insert(pattern.to_string(), json!(values));
         }
         compiler_options.insert("paths".into(), Value::Object(rebased));
     }

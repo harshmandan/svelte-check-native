@@ -140,6 +140,7 @@ pub struct CompilerOptions {
     pub declaration: Option<bool>,
     pub declaration_map: Option<bool>,
     pub declaration_dir: Option<String>,
+    pub no_emit: Option<bool>,
 
     pub allow_arbitrary_extensions: Option<bool>,
     pub skip_lib_check: Option<bool>,

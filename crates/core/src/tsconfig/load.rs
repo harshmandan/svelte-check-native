@@ -833,6 +833,7 @@ fn merge_compiler_options(co: &mut CompilerOptions, cc: CompilerOptions) {
         declaration,
         declaration_map,
         declaration_dir,
+        no_emit,
         allow_arbitrary_extensions,
         skip_lib_check,
         verbatim_module_syntax,

@@ -117,7 +117,7 @@ function diff(expected, actual) {
     return { missing: missing.sort(), extra: extra.sort() };
 }
 
-const WS = fs.mkdtempSync(path.join(os.tmpdir(), 'svn-ls-ts7-'));
+const WS = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'svn-ls-ts7-')));
 fs.mkdirSync(path.join(WS, 'node_modules'));
 fs.symlinkSync(TYPESCRIPT_DIR, path.join(WS, 'node_modules', '@typescript'));
 fs.symlinkSync(SVELTE_DIR, path.join(WS, 'node_modules', 'svelte'));

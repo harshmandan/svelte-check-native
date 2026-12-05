@@ -118,6 +118,7 @@ fn take_compiler_options(root: &mut Map<String, Value>) -> CompilerOptions {
         declaration: take_bool(&mut obj, "declaration"),
         declaration_map: take_bool(&mut obj, "declarationMap"),
         declaration_dir: take_string(&mut obj, "declarationDir"),
+        no_emit: take_bool(&mut obj, "noEmit"),
 
         allow_arbitrary_extensions: take_bool(&mut obj, "allowArbitraryExtensions"),
         skip_lib_check: take_bool(&mut obj, "skipLibCheck"),

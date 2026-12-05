@@ -4,14 +4,14 @@
 //!
 //! svelte-check opens the tsconfig and every tsconfig it references,
 //! transitively, and checks each project with its own options. Each
-//! project here gets a generated tsconfig in our cache that `extends`
-//! the project's and changes one thing: the `@sveltejs/ts-content-mapper`
+//! project here is checked through a copy of its tsconfig, written beside
+//! it for the run, that changes one thing: the `@sveltejs/ts-content-mapper`
 //! entry of `contentMappers` points at a package of ours whose command
 //! is this binary's `--content-mapper` mode. Everything else — files,
-//! options, other mappers — is the project's own. Options whose value
-//! the project wrote with `${configDir}` are re-emitted resolved, since
-//! the compiler resolves the placeholder against the root config it is
-//! handed.
+//! options, other mappers, where problems in the file are — is the
+//! project's own. Where the copy can't be written, a config in our cache
+//! `extends` the project's instead, re-emitting what resolves against the
+//! root config's folder.
 //!
 //! The compiler runs as `tsc -p <generated> --runExternalCode --noEmit
 //! --listFiles` (svelte-check uses the TypeScript 7 API, which neither
@@ -112,19 +112,33 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Ts7Output, CheckError> {
             .as_ref()
             .and_then(Value::as_array)
             .is_some_and(|list| !list.is_empty());
-        // Beside the project, so what TypeScript looks up from the root
-        // config's folder (`node_modules/@types`, the packages a `types`
-        // entry names) is what it finds from the project's own.
-        let project_dir = project.parent().unwrap_or(inputs.workspace);
-        let generated_dir = cache::CacheLayout::for_workspace(project_dir)
-            .root
-            .join("ts7");
-        std::fs::create_dir_all(&generated_dir)?;
-        let generated = generated_dir.join(format!("tsconfig.{index}.json"));
-        let config = generated_config(&project, &chain, mappers, &mapper_package);
-        cache::write_if_changed(&generated, &serde_json::to_string_pretty(&config)?)?;
+        // svelte-check hands TypeScript the project's tsconfig itself. A
+        // copy of it beside it, naming our mapper, reads the same: every
+        // relative path, `${configDir}`, the default `include` and the
+        // positions of problems in the file are the project's own.
+        let own_mappers = chain.first().is_some_and(|f| f.content_mappers.is_some());
+        let copy = std::fs::read_to_string(&project)
+            .ok()
+            .map(|text| config_copy(&text, own_mappers, mappers.as_ref(), &mapper_package))
+            .and_then(|text| ConfigCopy::write(&project, &text));
+        // Without one (a folder we can't write to), a config in our cache
+        // that `extends` the project's.
+        let generated = match &copy {
+            Some(copy) => copy.path.clone(),
+            None => {
+                let project_dir = project.parent().unwrap_or(inputs.workspace);
+                let generated_dir = cache::CacheLayout::for_workspace(project_dir)
+                    .root
+                    .join("ts7");
+                std::fs::create_dir_all(&generated_dir)?;
+                let generated = generated_dir.join(format!("tsconfig.{index}.json"));
+                let config = generated_config(&project, &chain, mappers, &mapper_package);
+                cache::write_if_changed(&generated, &serde_json::to_string_pretty(&config)?)?;
+                generated
+            }
+        };
 
-        let output = runner::run_with(
+        let mut output = runner::run_with(
             inputs.compiler,
             &generated,
             inputs.workspace,
@@ -139,6 +153,9 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Ts7Output, CheckError> {
                 .chain(inputs.mapper_env.iter().cloned())
                 .collect::<Vec<_>>(),
         )?;
+        if let Some(copy) = copy {
+            copy.attribute_to_project(&mut output, inputs.workspace);
+        }
         runs.push(ProjectRun {
             tsconfig: project,
             has_content_mappers,
@@ -149,6 +166,171 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Ts7Output, CheckError> {
         projects: runs,
         shims,
     })
+}
+
+/// A copy of a project's tsconfig beside it, for one compiler run.
+/// Removed when dropped; a run that is killed leaves it, and the next
+/// run over the project writes over it.
+struct ConfigCopy {
+    project: PathBuf,
+    path: PathBuf,
+}
+
+impl ConfigCopy {
+    fn write(project: &Path, text: &str) -> Option<Self> {
+        let name = project.file_name()?.to_string_lossy();
+        let path = project.with_file_name(format!(".{name}.svelte-check-native.json"));
+        std::fs::write(&path, text).ok()?;
+        Some(Self {
+            project: project.to_path_buf(),
+            path,
+        })
+    }
+
+    /// Problems TypeScript reports in the copy, or that name it, are the
+    /// project tsconfig's.
+    fn attribute_to_project(&self, output: &mut RunOutput, workspace: &Path) {
+        let mut names = vec![(
+            self.path.to_string_lossy().into_owned(),
+            self.project.to_string_lossy().into_owned(),
+        )];
+        if let (Some(dir), Some(copy_name), Some(project_name)) = (
+            self.project
+                .parent()
+                .and_then(|d| dunce::canonicalize(d).ok()),
+            self.path.file_name(),
+            self.project.file_name(),
+        ) {
+            names.push((
+                dir.join(copy_name).to_string_lossy().into_owned(),
+                dir.join(project_name).to_string_lossy().into_owned(),
+            ));
+        }
+        let copy = crate::overlay::normalize(&self.path);
+        for diagnostic in &mut output.diagnostics {
+            if !diagnostic.file.as_os_str().is_empty()
+                && crate::overlay::normalize(&workspace.join(&diagnostic.file)) == copy
+            {
+                diagnostic.file = self.project.clone();
+            }
+            for line in std::iter::once(&mut diagnostic.message).chain(&mut diagnostic.chain) {
+                for (from, to) in &names {
+                    if line.contains(from.as_str()) {
+                        *line = line.replace(from.as_str(), to);
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Drop for ConfigCopy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+/// The text of a project's tsconfig copy: the project's own, with the
+/// `package` of svelte-check's content mapper entries naming ours. When
+/// the entries come from a config the project extends, the copy declares
+/// them itself, at the start of its object so no line below moves.
+fn config_copy(
+    text: &str,
+    own_mappers: bool,
+    mappers: Option<&Value>,
+    mapper_package: &Path,
+) -> String {
+    let ours = json!(mapper_package.to_string_lossy()).to_string();
+    let tokens = json_tokens(text);
+    if own_mappers {
+        let theirs = format!("\"{SVELTE_CONTENT_MAPPER}\"");
+        let mut out = String::with_capacity(text.len() + ours.len());
+        let mut last = 0;
+        for (i, &(start, end)) in tokens.iter().enumerate() {
+            let is_package_value = i >= 2
+                && text[start..end] == theirs
+                && &text[tokens[i - 1].0..tokens[i - 1].1] == ":"
+                && &text[tokens[i - 2].0..tokens[i - 2].1] == "\"package\"";
+            if is_package_value {
+                out.push_str(&text[last..start]);
+                out.push_str(&ours);
+                last = end;
+            }
+        }
+        out.push_str(&text[last..]);
+        return out;
+    }
+    let inherited_ours = mappers.and_then(Value::as_array).is_some_and(|entries| {
+        entries
+            .iter()
+            .any(|e| e.get("package").and_then(Value::as_str) == Some(SVELTE_CONTENT_MAPPER))
+    });
+    let open = tokens.first().filter(|&&(s, e)| &text[s..e] == "{");
+    match (inherited_ours, open, mappers) {
+        (true, Some(&(_, after)), Some(Value::Array(entries))) => {
+            let entries: Vec<Value> = entries
+                .iter()
+                .map(|entry| match entry {
+                    Value::Object(fields)
+                        if fields.get("package").and_then(Value::as_str)
+                            == Some(SVELTE_CONTENT_MAPPER) =>
+                    {
+                        let mut fields = fields.clone();
+                        fields.insert("package".into(), json!(mapper_package.to_string_lossy()));
+                        Value::Object(fields)
+                    }
+                    other => other.clone(),
+                })
+                .collect();
+            format!(
+                "{}\"contentMappers\":{},{}",
+                &text[..after],
+                Value::Array(entries),
+                &text[after..]
+            )
+        }
+        _ => text.to_string(),
+    }
+}
+
+/// The tokens of a JSON-with-comments text, as byte ranges: each string
+/// (quotes included) and each punctuation byte. Comments, whitespace and
+/// the bytes of numbers and literals are left out.
+fn json_tokens(text: &str) -> Vec<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'"' => {
+                let start = i;
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'"' {
+                    i += if bytes[i] == b'\\' { 2 } else { 1 };
+                }
+                i = (i + 1).min(bytes.len());
+                tokens.push((start, i));
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'*') => {
+                i += 2;
+                while i < bytes.len() && !(bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/')) {
+                    i += 1;
+                }
+                i = (i + 2).min(bytes.len());
+            }
+            b'{' | b'}' | b'[' | b']' | b':' | b',' => {
+                tokens.push((i, i + 1));
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    tokens
 }
 
 /// The package TypeScript resolves our content mapper from: its
@@ -282,5 +464,36 @@ mod tests {
             Path::new("/cache/content-mapper"),
         );
         assert_eq!(config, json!({ "extends": "/p/tsconfig.json" }));
+    }
+
+    #[test]
+    fn copy_names_our_mapper_in_place() {
+        let text = "{\n  // \"package\": \"@sveltejs/ts-content-mapper\"\n  \"contentMappers\": [{ \"package\": \"@sveltejs/ts-content-mapper\" }, { \"package\": \"other\" }],\n  \"include\": [\"src/**/*\"]\n}\n";
+        let copy = config_copy(text, true, None, Path::new("/cache/content-mapper"));
+        assert_eq!(
+            copy,
+            "{\n  // \"package\": \"@sveltejs/ts-content-mapper\"\n  \"contentMappers\": [{ \"package\": \"/cache/content-mapper\" }, { \"package\": \"other\" }],\n  \"include\": [\"src/**/*\"]\n}\n"
+        );
+    }
+
+    #[test]
+    fn copy_declares_inherited_mappers_without_moving_lines() {
+        let mappers = json!([{ "package": SVELTE_CONTENT_MAPPER }]);
+        let copy = config_copy(
+            "/* base */ {\n  \"extends\": \"./base.json\"\n}\n",
+            false,
+            Some(&mappers),
+            Path::new("/m"),
+        );
+        assert_eq!(
+            copy,
+            "/* base */ {\"contentMappers\":[{\"package\":\"/m\"}],\n  \"extends\": \"./base.json\"\n}\n"
+        );
+    }
+
+    #[test]
+    fn copy_without_svelte_mapper_is_verbatim() {
+        let text = "{ \"compilerOptions\": {} }";
+        assert_eq!(config_copy(text, false, None, Path::new("/m")), text);
     }
 }

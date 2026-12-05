@@ -97,11 +97,34 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     let mut virtual_code: HashMap<PathBuf, Vec<&svn_typecheck::RawDiagnostic>> = HashMap::new();
     // Each failure with the project directory and the file it names.
     let mut failures: Vec<(PathBuf, Option<PathBuf>, &svn_typecheck::RawDiagnostic)> = Vec::new();
+    // Problems in the tsconfigs and program-wide ones: svelte-check
+    // reports them apart from the files' problems.
+    let mut project_problems: Vec<svn_typecheck::CheckDiagnostic> = Vec::new();
     for run in &runs {
         let project_dir = run.tsconfig.parent().unwrap_or(check.workspace);
+        // svelte-check asks the TypeScript 7 API for a project's
+        // declaration problems only when its tsconfig sets `noEmit` with
+        // `declaration` or `composite`; `tsc --noEmit` asks whenever
+        // either of those is set.
+        let declaration_problems =
+            svn_core::tsconfig::load(&run.tsconfig)
+                .ok()
+                .is_some_and(|config| {
+                    let options = config.compiler_options;
+                    options.no_emit == Some(true)
+                        && (options.declaration == Some(true) || options.composite == Some(true))
+                });
         for raw in &run.output.diagnostics {
+            // It also checks through the API's projects, which read a
+            // referenced project from its source, never from its built
+            // output, so "output file has not been built" can't come up.
+            if raw.code == 6305 || (!declaration_problems && is_declaration_emit_code(raw.code)) {
+                continue;
+            }
+            // svelte-check puts a problem without a file on the tsconfig
+            // it was given, whichever project reported it.
             let file = if raw.file.as_os_str().is_empty() {
-                run.tsconfig.clone()
+                check.tsconfig.to_path_buf()
             } else {
                 lexical_normalize(&check.workspace.join(&raw.file))
             };
@@ -114,10 +137,25 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                 continue;
             }
             if raw.chain.iter().any(|line| line.contains(IN_VIRTUAL_CODE)) {
+                // svelte-check places a file's problems in generated code
+                // by looking at its syntactic, semantic and suggestion
+                // problems there; once it has handled all of those, the
+                // rest — declaration problems — go with them. Generated
+                // code nearly always has a suggestion it handles.
+                if is_declaration_emit_code(raw.code) {
+                    continue;
+                }
                 virtual_code.entry(file).or_default().push(raw);
                 continue;
             }
-            diagnostics.push(to_check_diagnostic(file, raw));
+            let diagnostic = to_check_diagnostic(file, raw);
+            if raw.file.as_os_str().is_empty()
+                || runs.iter().any(|r| r.tsconfig == diagnostic.source_path)
+            {
+                project_problems.push(diagnostic);
+            } else {
+                diagnostics.push(diagnostic);
+            }
         }
     }
     for (file, raws) in virtual_code {
@@ -135,12 +173,6 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             apply_template_directives(file, check_js, &mut diagnostics);
         }
     }
-    // svelte-check asks the TypeScript 7 API for syntactic, semantic and
-    // suggestion diagnostics, never declaration diagnostics; `tsc
-    // --noEmit` adds those under `declaration` / `composite`.
-    diagnostics.retain(|d| {
-        !matches!(d.code, svn_typecheck::DiagnosticCode::Numeric(code) if is_declaration_emit_code(code))
-    });
     // svelte-check's TypeScript 7 post-processing of `.svelte` files
     // (`middleware/diagnostics.ts` `transformDiagnostics`).
     let mut file_rules: HashMap<PathBuf, Option<SvelteFileRules>> = HashMap::new();
@@ -189,6 +221,26 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             format!("{:?}|{:?}|{:?}|{}", d.severity, d.code, d.source, d.message),
         ))
     });
+    // Once each across the projects; a tsconfig without inputs is among
+    // both the tsconfig's problems and the program's, and printed twice.
+    let mut seen_project = HashSet::new();
+    for problem in project_problems {
+        if seen_project.insert((
+            problem.source_path.clone(),
+            (
+                problem.line,
+                problem.column,
+                problem.end_line,
+                problem.end_column,
+            ),
+            format!("{:?}|{}", problem.code, problem.message),
+        )) {
+            if matches!(problem.code, svn_typecheck::DiagnosticCode::Numeric(18003)) {
+                diagnostics.push(problem.clone());
+            }
+            diagnostics.push(problem);
+        }
+    }
     if !failures.is_empty() {
         output::print_failure(
             check.output_format,
@@ -317,12 +369,19 @@ fn to_check_diagnostic(
     } else {
         svn_typecheck::DiagnosticSource::Ts
     };
-    let end_column = raw.column + raw.span_length.unwrap_or(0);
+    // Without a position, svelte-check reports an empty range at the
+    // start of the file.
+    let (line, column) = if raw.line == 0 {
+        (1, 1)
+    } else {
+        (raw.line, raw.column)
+    };
+    let end_column = column + raw.span_length.unwrap_or(0);
     svn_typecheck::CheckDiagnostic {
         source_path: file,
-        line: raw.line,
-        column: raw.column,
-        end_line: raw.line,
+        line,
+        column,
+        end_line: line,
         end_column,
         severity: raw.severity,
         code: svn_typecheck::DiagnosticCode::Numeric(raw.code),

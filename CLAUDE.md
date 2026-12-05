@@ -34,7 +34,8 @@ for the current scoreboard (`notes/ROADMAP.md`), open work
   Platform-native binaries win over JS wrappers within each package.
   `TSGO_BIN` env var is the override (and skips the switch);
   `SVN_ENGINE=tsrs` asks for tsrs alone. This repo mirrors upstream's
-  dev setup: `typescript@6` plus the 7.1 nightly as `@typescript/native`.
+  dev setup: `typescript@6` plus TypeScript 7.1 (the 7.1.1 RC) as
+  `@typescript/native`; upstream still pins a 7.1 nightly.
 - **Upstream submodule:** `language-tools/` is a pinned submodule of
   `sveltejs/language-tools` — used as the source of truth for upstream's
   CLI behavior, the 75 `.v5` test fixtures from `svelte2tsx` that form

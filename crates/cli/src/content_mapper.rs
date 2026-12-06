@@ -193,6 +193,29 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
     innermost_spans(out)
 }
 
+/// Whether svelte2tsx converts the component to TypeScript: a script
+/// its tag pattern finds (an exact `</script>` closes it) that is one of
+/// the component's top-level scripts has `lang="ts"` or
+/// `lang="typescript"` (`getScriptExtension`, the attributes read by
+/// `parseAttributes`).
+fn scripts_are_typescript(doc: &svn_parser::Document<'_>, source: &str) -> bool {
+    let top_level: Vec<u32> = [doc.instance_script.as_ref(), doc.module_script.as_ref()]
+        .into_iter()
+        .flatten()
+        .map(|script| script.open_tag_range.start)
+        .collect();
+    crate::fallback_transpile::verbatim_script_tags(source)
+        .into_iter()
+        .filter(|(attrs, _)| top_level.contains(&((attrs.start - "<script".len()) as u32)))
+        .any(|(attrs, _)| {
+            svelte2tsx_attributes(&source[attrs])
+                .iter()
+                .rev()
+                .find(|(name, _)| name == "lang")
+                .is_some_and(|(_, value)| matches!(value.as_deref(), Some("ts" | "typescript")))
+        })
+}
+
 /// The script the mapper's fallback hands TypeScript, and whether it is
 /// TypeScript: svelte2tsx's `extractScriptTags` without a parse, which
 /// finds the tags with its own pattern, reads their attributes with
@@ -451,7 +474,7 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
     let (doc, section_errors) = svn_parser::parse_sections(source);
     let (fragment, template_errors) =
         svn_parser::parse_all_template_runs(source, &doc.template.text_runs);
-    let is_ts = svn_parser::is_ts_svelte(source);
+    let is_ts = scripts_are_typescript(&doc, source);
     let loose_fatal = section_errors.iter().chain(&template_errors).any(|e| {
         matches!(
             e,

@@ -229,8 +229,10 @@ impl ScriptRuleHooks {
         ne: &NewExpression<'_>,
         range: Range,
     ) {
+        // acorn keeps no node for parentheses: `new (class {})` has the
+        // class itself as its callee.
         if function_depth > 0
-            && matches!(&ne.callee, Expression::ClassExpression(_))
+            && matches!(ne.callee.without_parentheses(), Expression::ClassExpression(_))
             && !is_ignored(frames, Code::perf_avoid_inline_class)
         {
             events.push(ScriptRuleEvent::Warning {

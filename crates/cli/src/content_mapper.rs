@@ -459,6 +459,7 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
                 | svn_parser::ParseError::DuplicateStyle { .. }
                 | svn_parser::ParseError::UnknownScriptContext { .. }
                 | svn_parser::ParseError::Compiler { .. }
+                | svn_parser::ParseError::UnexpectedBlockClose { .. }
         )
     });
     let loose_fatal = loose_fatal

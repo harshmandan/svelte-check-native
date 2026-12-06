@@ -21,6 +21,9 @@
 //! - module script: a `generics` attribute on its tag, or any
 //!   `$$Generic` alias or `$$Events` / `$$Slots` / `$$Props` interface
 //!   or alias (`processModuleScriptTag.ts`);
+//! - instance script: the same for a member of the type literal a
+//!   `createEventDispatcher` imported from `svelte` is called with
+//!   (`const d = createEventDispatcher<{ … }>()`);
 //! - instance script: an `export *` with no `as` name
 //!   (`nodes/ExportedNames.ts` `handleExportDeclaration` asks the kind
 //!   of an export clause that is not there);
@@ -293,6 +296,20 @@ impl<'a> Visit<'a> for InstanceProbe<'_, 'a> {
         walk::walk_ts_interface_declaration(self, it);
     }
 
+    fn visit_variable_declarator(&mut self, it: &oxc_ast::ast::VariableDeclarator<'a>) {
+        if it.id.get_binding_identifier().is_some()
+            && let Some(Expression::CallExpression(call)) = &it.init
+            && let Expression::Identifier(callee) = &call.callee
+            && self.event_dispatcher_import() == Some(callee.name.as_str())
+            && let Some(TSType::TSTypeLiteral(lit)) =
+                call.type_arguments.as_ref().and_then(|t| t.params.first())
+            && lit.members.iter().any(|m| !self.event_name_ok(m))
+        {
+            self.rejected = true;
+        }
+        walk::walk_variable_declarator(self, it);
+    }
+
     fn visit_export_all_declaration(&mut self, it: &oxc_ast::ast::ExportAllDeclaration<'a>) {
         if it.exported.is_none() {
             self.rejected = true;
@@ -301,6 +318,31 @@ impl<'a> Visit<'a> for InstanceProbe<'_, 'a> {
 }
 
 impl InstanceProbe<'_, '_> {
+    /// The local name of `createEventDispatcher` in the first import
+    /// from `svelte` that names it.
+    fn event_dispatcher_import(&self) -> Option<&str> {
+        self.program.body.iter().find_map(|stmt| {
+            let Statement::ImportDeclaration(import) = stmt else {
+                return None;
+            };
+            if import.source.value != "svelte" {
+                return None;
+            }
+            import
+                .specifiers
+                .as_ref()?
+                .iter()
+                .find_map(|spec| match spec {
+                    oxc_ast::ast::ImportDeclarationSpecifier::ImportSpecifier(named)
+                        if named.imported.name() == "createEventDispatcher" =>
+                    {
+                        Some(named.local.name.as_str())
+                    }
+                    _ => None,
+                })
+        })
+    }
+
     /// Can upstream name the event a `$$Events` member declares? Only
     /// property signatures are read.
     fn event_name_ok(&self, member: &TSSignature<'_>) -> bool {

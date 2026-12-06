@@ -2,10 +2,10 @@
     "errors": [
         {
             "file": "Consumer.svelte",
-            "line": 16,
-            "column": 16,
-            "code": 2345
+            "line": 1,
+            "column": 22,
+            "code": 2307
         }
     ],
-    "_note": "Round-15 follow-up #5: typed-dispatcher member keys of the form `['foo']: T` (computed StringLiteral) are not a valid event-key path upstream. `ComponentEvents.ts:319`'s `getName` accepts only Identifier, StringLiteral (non-computed), and ComputedPropertyName(Identifier)-resolved-via-`getIdentifierValue`; everything else throws. Native silently skips (we can't propagate user-script syntax errors), but pre-round-15 native accepted the computed-StringLiteral form as if it were the equivalent non-computed key — that produced a phantom event name in `collect_inline_typed_dispatcher_member_names` and the round-8 #5 duplicate-collapse pass treated it as a collision against the second typed dispatcher's `save: string`, routing 'save' through the untyped-override layer to `CustomEvent<any>`. Inner here pairs `<{ ['save']: boolean }>` with `<{ save: string }>`. Post-fix the computed form is skipped, no duplicate is detected, and the event surface keeps the second typed source's `CustomEvent<string>`. Consumer's `(e: CustomEvent<number>) => void` handler is NOT assignable to `CustomEvent<string>` — TS2322 fires on `on:save`. Pre-fix the duplicate collapsed everything to `CustomEvent<any>` and the file passed silently."
+    "_note": "A typed createEventDispatcher<{ ['save']: boolean }>() names an event by a computed string literal. svelte2tsx's getName (ComponentEvents.ts) accepts only an identifier, a string literal, or a computed reference to a top-level string constant, and throws on anything else, so svelte-check writes no overlay for Inner.svelte and none of its events reach Consumer.svelte. Importers of a rejected component resolve it through Svelte's *.svelte wildcard; this svelte-less fixture has no wildcard, so the import itself is reported (TS2307). Verified against upstream svelte-check --tsgo, which reports no error with svelte installed."
 }

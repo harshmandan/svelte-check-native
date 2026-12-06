@@ -161,6 +161,9 @@ pub struct BubbledComponentEvent {
     /// bubbles in source order with last-wins dedup, matching
     /// upstream's `EventHandler.bubbledEvents.set(...)` semantics.
     pub position: u32,
+    /// The directive is on a `<svelte:component>`, whose tag name
+    /// svelte2tsx writes where the component goes.
+    pub on_svelte_component: bool,
 }
 
 /// Source-element kind for a bubbled `on:NAME` directive — drives the

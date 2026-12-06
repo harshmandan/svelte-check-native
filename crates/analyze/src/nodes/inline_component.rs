@@ -800,6 +800,7 @@ fn collect_attribute(
                                 event_name: d.name.clone(),
                                 component_root: root.clone(),
                                 position: d.range.start,
+                                on_svelte_component: false,
                             });
                     }
                     return;

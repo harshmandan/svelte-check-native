@@ -2535,9 +2535,16 @@ fn upstream_events_object(
         forwards.push((ev.position, ev.name.as_str(), expr, false));
     }
     for ev in &summary.bubbled_component_events {
+        // svelte2tsx names a `<svelte:component>` by its tag, which is
+        // no expression: the virtual code doesn't parse there.
+        let component = if ev.on_svelte_component {
+            "svelte:component"
+        } else {
+            ev.component_root.as_str()
+        };
         let expr = format!(
-            "__sveltets_2_bubbleEventDef(__sveltets_2_instanceOf({}).$$events_def, '{}')",
-            ev.component_root, ev.event_name
+            "__sveltets_2_bubbleEventDef(__sveltets_2_instanceOf({component}).$$events_def, '{}')",
+            ev.event_name
         );
         forwards.push((ev.position, ev.event_name.as_str(), expr, true));
     }

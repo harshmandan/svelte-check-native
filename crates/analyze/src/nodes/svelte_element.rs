@@ -115,6 +115,14 @@ pub(crate) fn visit(v: &mut AnalyzeVisitor<'_>, s: &SvelteElement) {
                 &mut v.summary,
             );
             name_instantiation(v, s.range.start, "svelte:component");
+            for ev in v
+                .summary
+                .bubbled_component_events
+                .iter_mut()
+                .filter(|ev| s.range.start <= ev.position && ev.position < s.range.end)
+            {
+                ev.on_svelte_component = true;
+            }
         }
         _ => {}
     }

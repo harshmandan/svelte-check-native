@@ -233,6 +233,13 @@ pub(crate) fn emit_let_slot_destructure(
             buf,
             "{indent}const {{ /*\u{03A9}ignore_start\u{03A9}*/$$_$$/*\u{03A9}ignore_end\u{03A9}*/"
         );
+    } else if let Some((child_start, _)) = slot_anchor {
+        // svelte2tsx ties the text just before the block to the child's
+        // start and leaves the access after it unmapped, so TypeScript
+        // places a problem on the slot name one character into the child.
+        buf.push_str(&indent);
+        buf.append_with_source("c", svn_core::Range::new(child_start, child_start + 1));
+        buf.push_str("onst { ");
     } else {
         let _ = write!(buf, "{indent}const {{ ");
     }
@@ -266,7 +273,11 @@ pub(crate) fn emit_let_slot_destructure(
             let after_name = svn_core::Range::new(name_range.end, name_range.end + 1);
             buf.push_str(" } = ");
             buf.append_with_source(&format!("{inst_local}.$$slot_def["), child);
-            buf.append_with_source("\"", child);
+            if dummy {
+                buf.append_with_source("\"", child);
+            } else {
+                buf.push('"');
+            }
             buf.append_with_source(slot_name, name_range);
             buf.append_with_source("\"", after_name);
             buf.push_str(if dummy { "]; $$_$$;\n" } else { "];;\n" });

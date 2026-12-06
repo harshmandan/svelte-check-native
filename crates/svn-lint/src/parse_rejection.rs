@@ -122,10 +122,15 @@ pub(crate) fn script_tag_error(
 /// (`loose`) parsing doesn't recover from, unlike a malformed expression.
 ///
 /// Running out of input (`unexpected_eof`) is recovered from too: the
-/// loose reading keeps what it read up to the end.
+/// loose reading keeps what it read up to the end. So is an expression
+/// acorn can't read (`js_parse_error`): its text is kept as it stands.
 pub fn template_structure_rejected(fragment: &Fragment, source: &str) -> bool {
-    crate::parse_errors::first_template_parse_error(fragment, source)
-        .is_some_and(|finding| finding.code != crate::Code::unexpected_eof)
+    crate::parse_errors::first_template_parse_error(fragment, source).is_some_and(|finding| {
+        !matches!(
+            finding.code,
+            crate::Code::unexpected_eof | crate::Code::js_parse_error
+        )
+    })
 }
 
 /// True when the compiler's `parse()` would throw on this template for

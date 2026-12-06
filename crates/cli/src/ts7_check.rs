@@ -983,7 +983,7 @@ fn svelte_diagnostics(
         svn_parser::parse_all_template_runs(&source, &doc.template.text_runs);
     let script_alloc = oxc_allocator::Allocator::default();
     let scripts = svn_parser::ScriptParses::new(&script_alloc, &doc);
-    Some(native_diagnostics_for_parsed(
+    let mut diagnostics = native_diagnostics_for_parsed(
         file,
         &source,
         &doc,
@@ -997,7 +997,20 @@ fn svelte_diagnostics(
         false,
         0,
         true,
-    ))
+    );
+    // The language server (`createParserErrorDiagnostic`) keeps quiet
+    // about an error the compile throws whose message (docs link
+    // included) says something was "expected", when no preprocessor is
+    // configured and the component names a language: it takes the
+    // syntax for another preprocessor's.
+    if !config_resolver.for_path(file).preprocess_configured
+        && doc.has_language_attribute(&fragment)
+    {
+        diagnostics
+            .warnings
+            .retain(|w| !(w.is_error && w.message.contains("expected")));
+    }
+    Some(diagnostics)
 }
 
 /// A content mapper failure (`isContentMapperFailure`): TypeScript's

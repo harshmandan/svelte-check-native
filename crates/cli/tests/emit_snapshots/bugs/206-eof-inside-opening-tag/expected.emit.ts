@@ -5,6 +5,11 @@ function $$render_e40e2c10() {
     const width: number = 3;
     ;(async () => {
         // template type-check body (incremental)
+        { svelteHTML.createElement("div", {
+            "class": `x`,
+            ...__svn_empty({"data-width": (width)}),
+        });
+        }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
 }

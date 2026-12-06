@@ -3,7 +3,11 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {});         }
+        { svelteHTML.createElement("div", {});             {
+                const __svn_C_90 = __svn_ensure_component(Comp);
+                new __svn_C_90({ target: __svn_any(), props: {} });
+            }
+        }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };
 }

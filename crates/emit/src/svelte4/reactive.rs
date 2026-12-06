@@ -397,10 +397,18 @@ fn classify_and_rewrite(
     } else {
         content[full_start..full_end].to_string()
     };
+    // svelte2tsx's closing `}` goes where the script's end is rewritten
+    // when the statement ends the script, and is lost there: its virtual
+    // code doesn't parse.
+    let close = if crate::util::content_mapper_mode() && full_end == content.len() {
+        ""
+    } else {
+        " }"
+    };
     Edit {
         start: full_start,
         end: full_end,
-        replacement: format!(";() => {{ {original} }};"),
+        replacement: format!(";() => {{ {original}{close};"),
     }
 }
 

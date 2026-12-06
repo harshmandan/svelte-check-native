@@ -265,7 +265,13 @@ pub(crate) fn emit_element_bind_checks_inline(
             buf.push_str(" = (() => { const __svn_el = svelteHTML.createElement(\"");
             buf.push_str(tag_name);
             buf.push_str("\", {}); return __svn_el.");
-            buf.append_with_source(name, name_range);
+            // svelte2tsx's span map leaves the property name unmapped, so
+            // for the content mapper a problem with it is in virtual code.
+            if crate::util::content_mapper_mode() {
+                buf.push_str(name);
+            } else {
+                buf.append_with_source(name, name_range);
+            }
             buf.push_str("; })()");
             target.write_tail(buf);
             buf.push_str(";\n");

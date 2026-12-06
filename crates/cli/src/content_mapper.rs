@@ -151,8 +151,10 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
         let same = ts.get(vs as usize..ve as usize) == source.get(ss as usize..se as usize);
         // Generated text anchored on the one source character next to
         // it imitates svelte2tsx's sourcemap, which ties inserted text to
-        // its neighbour; its span map leaves inserted text unmapped.
-        if !same && se - ss <= 1 && ve - vs > 1 {
+        // its neighbour; its span map leaves inserted text unmapped. Text
+        // anchored on an empty source range is an atom of svelte2tsx's
+        // span map too, and stays.
+        if !same && se - ss == 1 && ve - vs > 1 {
             continue;
         }
         out.push([vs, ve - vs, ss, se - ss, if same { 0 } else { 1 }]);

@@ -528,7 +528,7 @@ pub(crate) fn write_value(buf: &mut EmitBuffer, expr: &str, start: u32) -> Optio
 /// [`write_value`]), unmapped otherwise.
 pub(crate) fn write_value_suffix(buf: &mut EmitBuffer, suffix: &str, at: Option<u32>) {
     match at {
-        Some(at) => buf.append_with_source(suffix, svn_core::Range::new(at, at + 1)),
+        Some(at) => buf.append_anchored_to_neighbour(suffix, svn_core::Range::new(at, at + 1)),
         None => buf.push_str(suffix),
     }
 }

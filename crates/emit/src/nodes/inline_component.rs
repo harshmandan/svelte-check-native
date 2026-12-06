@@ -588,6 +588,7 @@ fn push_component_call_token_map(buf: &mut EmitBuffer, call_start: u32, node_sta
         overlay_byte_end: call_end,
         source_byte_start: source_start,
         source_byte_end: source_end,
+        sourcemap_only: false,
     });
 }
 

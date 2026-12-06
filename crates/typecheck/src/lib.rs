@@ -2684,18 +2684,21 @@ mod tests {
                 overlay_byte_end: 100,
                 source_byte_start: 0,
                 source_byte_end: 100,
+                sourcemap_only: false,
             },
             TokenMapEntry {
                 overlay_byte_start: 10,
                 overlay_byte_end: 50,
                 source_byte_start: 200,
                 source_byte_end: 240,
+                sourcemap_only: false,
             },
             TokenMapEntry {
                 overlay_byte_start: 20,
                 overlay_byte_end: 30,
                 source_byte_start: 500,
                 source_byte_end: 510,
+                sourcemap_only: false,
             },
         ];
         let hit = find_tightest_token(&map, 25).expect("hit");
@@ -2710,6 +2713,7 @@ mod tests {
             overlay_byte_end: 20,
             source_byte_start: 100,
             source_byte_end: 110,
+            sourcemap_only: false,
         }];
         assert!(find_tightest_token(&map, 5).is_none());
         assert!(find_tightest_token(&map, 20).is_none()); // end is exclusive
@@ -2731,6 +2735,7 @@ mod tests {
                 overlay_byte_end: 9,
                 source_byte_start: 42,
                 source_byte_end: 48,
+                sourcemap_only: false,
             }],
             // Overlay: "aa\nBBBBBB\ncc" → starts [0, 3, 10, 12].
             overlay_line_starts: vec![0, 3, 10, 12],
@@ -2784,6 +2789,7 @@ mod tests {
                 overlay_byte_end: 10,
                 source_byte_start: 0,
                 source_byte_end: 10,
+                sourcemap_only: false,
             }],
             overlay_line_starts: vec![0, 20, 40, 60],
             source_line_starts: vec![0, 20, 40, 60],
@@ -2813,6 +2819,7 @@ mod tests {
                     overlay_byte_end: 9,
                     source_byte_start: 42,
                     source_byte_end: 48,
+                    sourcemap_only: false,
                 }],
                 overlay_line_starts: vec![0, 3, 10, 12],
                 overlay_text: "aa\nBBBBBB\ncc".into(),
@@ -2885,6 +2892,7 @@ mod tests {
                 overlay_byte_end: 9,
                 source_byte_start: 4,
                 source_byte_end: 11,
+                sourcemap_only: false,
             },
         );
         let layout = CacheLayout::for_workspace("/proj");
@@ -2909,6 +2917,7 @@ mod tests {
                 overlay_byte_end: 11,
                 source_byte_start: 3,
                 source_byte_end: 8,
+                sourcemap_only: false,
             },
         );
         if let Some(data) = m.values_mut().next() {
@@ -2917,6 +2926,7 @@ mod tests {
                 overlay_byte_end: 20,
                 source_byte_start: 0,
                 source_byte_end: 1,
+                sourcemap_only: false,
             });
         }
         let layout = CacheLayout::for_workspace("/proj");
@@ -2937,6 +2947,7 @@ mod tests {
                 overlay_byte_end: 8,
                 source_byte_start: 1,
                 source_byte_end: 2,
+                sourcemap_only: false,
             },
         );
         let layout = CacheLayout::for_workspace("/proj");
@@ -3037,6 +3048,7 @@ mod tests {
                     // Maps back to `fly` at source bytes [10, 13).
                     source_byte_start: 10,
                     source_byte_end: 13,
+                    sourcemap_only: false,
                 }],
                 overlay_line_starts,
                 source_line_starts,
@@ -3253,6 +3265,7 @@ mod tests {
                     overlay_byte_end: key_start + 10,
                     source_byte_start: src_name_start,
                     source_byte_end: src_name_start + 8,
+                    sourcemap_only: false,
                 }],
                 overlay_line_starts,
                 source_line_starts,
@@ -3315,6 +3328,7 @@ mod tests {
                     overlay_byte_end: key_start + 10,
                     source_byte_start: src_name_start,
                     source_byte_end: src_name_start + 8,
+                    sourcemap_only: false,
                 }],
                 overlay_line_starts,
                 source_line_starts,
@@ -3389,6 +3403,7 @@ mod tests {
                 overlay_byte_end: 1,
                 source_byte_start: 0,
                 source_byte_end: 1,
+                sourcemap_only: false,
             }],
             vec![0, 1],
             vec![0, 1],

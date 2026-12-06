@@ -138,7 +138,7 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
             }
         }
     }
-    for t in &emitted.token_map {
+    for t in emitted.token_map.iter().filter(|t| !t.sourcemap_only) {
         let (vs, ve, ss, se) = (
             t.overlay_byte_start,
             t.overlay_byte_end,
@@ -179,8 +179,20 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
             .flat_map(|m| clip_ignored(m, &ignored))
             .collect();
     }
+    // svelte2tsx maps the default export's `const <name>` to the empty
+    // start of the file (go to definition of a default import lands
+    // there). Besides that, it is a span after the last template span,
+    // and TypeScript reads a position just past the last span of a file
+    // as part of it: without one after it, a problem right behind the
+    // template's last span would map there instead of into virtual code.
+    if let Some(at) = ts.find(DEFAULT_EXPORT_DECLARATION) {
+        out.push([at as u32, DEFAULT_EXPORT_DECLARATION.len() as u32, 0, 0, 1]);
+    }
     innermost_spans(out)
 }
+
+/// The declaration of the component every emit exports as default.
+const DEFAULT_EXPORT_DECLARATION: &str = "const __svn_component_default";
 
 /// `start..end` widened to the character boundaries around it in `text`.
 fn char_bounds(text: &str, start: u32, end: u32) -> (u32, u32) {

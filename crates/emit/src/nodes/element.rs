@@ -1047,6 +1047,7 @@ fn map_line_break_after_separator(buf: &mut EmitBuffer, at: u32, next: Option<u3
             overlay_byte_end: at + 1,
             source_byte_start: source_start,
             source_byte_end: source_start + 1,
+            sourcemap_only: false,
         });
     }
 }

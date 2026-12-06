@@ -108,6 +108,7 @@ fn assert_map_invariants(source: &str, label: &str) {
             overlay_byte_end,
             source_byte_start,
             source_byte_end,
+            ..
         } = *e;
         assert!(
             overlay_byte_start <= overlay_byte_end,

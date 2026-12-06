@@ -449,6 +449,7 @@ mod tests {
             overlay_byte_end: start + 2,
             source_byte_start: 10,
             source_byte_end: if copied { 12 } else { 11 },
+            sourcemap_only: false,
         };
         MapData {
             token_map: vec![entry(2), entry(10)],

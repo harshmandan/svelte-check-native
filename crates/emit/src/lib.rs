@@ -205,6 +205,11 @@ pub struct TokenMapEntry {
     pub overlay_byte_end: u32,
     pub source_byte_start: u32,
     pub source_byte_end: u32,
+    /// Generated text tied to the source character next to it, as
+    /// svelte2tsx's source map ties text it inserts to a neighbour. The
+    /// span map of svelte-check's TypeScript 7 mode leaves such text
+    /// unmapped, so the content mapper skips the entry.
+    pub sourcemap_only: bool,
 }
 
 /// Parse a script the way svelte2tsx reads it: with TypeScript's
@@ -1434,6 +1439,7 @@ fn emit_document_with_render_name(
             overlay_byte_end: buf.as_str().len() as u32,
             source_byte_start: tag_start.saturating_add(1),
             source_byte_end: tag_start.saturating_add(2),
+            sourcemap_only: false,
         });
     }
     // Generic-scoped alias emission — see the `alias_body` decision above.
@@ -1679,6 +1685,7 @@ fn emit_document_with_render_name(
             overlay_byte_end: ambients_end,
             source_byte_start: tag,
             source_byte_end: tag + 1,
+            sourcemap_only: false,
         });
     }
 
@@ -1763,6 +1770,7 @@ fn emit_document_with_render_name(
                         overlay_byte_end: overlay_start + overlay_off + len,
                         source_byte_start: instance.content_range.start + src_off,
                         source_byte_end: instance.content_range.start + src_off + len,
+                        sourcemap_only: false,
                     });
                 }
             }
@@ -2356,6 +2364,7 @@ fn append_module_part(
         overlay_byte_end: overlay_start + (text.len() + overlay_len) as u32,
         source_byte_start: base + start as u32,
         source_byte_end: base + end as u32,
+        sourcemap_only: false,
     };
     let mut at = from;
     for &(lt, end) in rewrites

@@ -128,5 +128,6 @@ fn push_inner_call_token_map(
         overlay_byte_end: inner_overlay_end,
         source_byte_start: name_range.start,
         source_byte_end: name_range.end,
+        sourcemap_only: false,
     });
 }

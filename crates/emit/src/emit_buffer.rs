@@ -163,7 +163,17 @@ impl EmitBuffer {
             overlay_byte_end,
             source_byte_start: source_range.start,
             source_byte_end: source_range.end,
+            sourcemap_only: false,
         });
+    }
+
+    /// [`Self::append_with_source`] for text tied to the source
+    /// character next to it (see [`TokenMapEntry::sourcemap_only`]).
+    pub fn append_anchored_to_neighbour(&mut self, text: &str, source_range: Range) {
+        self.append_with_source(text, source_range);
+        if let Some(entry) = self.token_map.last_mut() {
+            entry.sourcemap_only = true;
+        }
     }
 
     /// Append everything `other` holds: its text, with its line-map and
@@ -303,6 +313,7 @@ impl EmitBuffer {
                     } else {
                         entry.source_byte_end
                     },
+                    sourcemap_only: entry.sourcemap_only,
                 });
             }
         }
@@ -335,6 +346,7 @@ impl EmitBuffer {
                     overlay_byte_end: pos + inserted_before + len,
                     source_byte_start: source_byte,
                     source_byte_end: source_byte + 1,
+                    sourcemap_only: false,
                 });
             }
             inserted_before += len;
@@ -528,6 +540,7 @@ mod tests {
             overlay_byte_end: 30,
             source_byte_start: 100,
             source_byte_end: 120,
+            sourcemap_only: false,
         });
         buf.adjust_token_map_for_insertions(&[(20, 8)]);
         let (_, _, tm) = buf.finish();
@@ -539,6 +552,7 @@ mod tests {
                 overlay_byte_end: 20,
                 source_byte_start: 100,
                 source_byte_end: 110,
+                sourcemap_only: false,
             }
         );
         assert_eq!(
@@ -548,6 +562,7 @@ mod tests {
                 overlay_byte_end: 38,
                 source_byte_start: 110,
                 source_byte_end: 120,
+                sourcemap_only: false,
             }
         );
     }
@@ -563,12 +578,14 @@ mod tests {
             overlay_byte_end: 5,
             source_byte_start: 40,
             source_byte_end: 45,
+            sourcemap_only: false,
         });
         buf.push_token_map(TokenMapEntry {
             overlay_byte_start: 5,
             overlay_byte_end: 9,
             source_byte_start: 50,
             source_byte_end: 54,
+            sourcemap_only: false,
         });
         buf.adjust_token_map_for_insertions(&[(5, 3)]);
         let (_, _, tm) = buf.finish();
@@ -590,6 +607,7 @@ mod tests {
             overlay_byte_end: 20,
             source_byte_start: 100,
             source_byte_end: 103,
+            sourcemap_only: false,
         });
         buf.adjust_token_map_for_insertions(&[(15, 4)]);
         let (_, _, tm) = buf.finish();
@@ -601,6 +619,7 @@ mod tests {
                 overlay_byte_end: 24,
                 source_byte_start: 100,
                 source_byte_end: 103,
+                sourcemap_only: false,
             }
         );
     }
@@ -615,6 +634,7 @@ mod tests {
             overlay_byte_end: 30,
             source_byte_start: 0,
             source_byte_end: 30,
+            sourcemap_only: false,
         });
         buf.adjust_token_map_for_insertions(&[(10, 2), (20, 5)]);
         let (_, _, tm) = buf.finish();

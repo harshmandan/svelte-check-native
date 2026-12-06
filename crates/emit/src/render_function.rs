@@ -280,7 +280,13 @@ pub(crate) fn emit_render_body_return(
             if js_props_typedef_synthesised {
                 as_type("$$ComponentProps".to_string())
             } else if let Some(name) = name_from_ts {
-                as_type(name)
+                if crate::util::content_mapper_mode() {
+                    // svelte2tsx casts to a `$props()` annotation's type
+                    // with TypeScript syntax, in a JavaScript file too.
+                    format!("{{}} as any as {name}")
+                } else {
+                    as_type(name)
+                }
             } else if let Some(comment) = props_info.props_type_comment.as_deref() {
                 format!("{comment}({{}})")
             } else {

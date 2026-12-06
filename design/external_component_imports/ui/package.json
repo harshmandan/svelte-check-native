@@ -1,0 +1,8 @@
+{
+	"name": "@x/ui",
+	"private": true,
+	"type": "module",
+	"exports": { "./link-list": "./src/LinkList.svelte" },
+	"imports": { "#lib/*": "./src/lib/*" },
+	"dependencies": { "dep": "*" }
+}

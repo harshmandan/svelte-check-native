@@ -1100,6 +1100,8 @@ struct NativeFileDiagnostics {
     /// What compiling the component does to the compiler's shared
     /// bidirectional-character regex (see [`carry_bidi_regex`]).
     bidi: svn_lint::BidiTrace,
+    /// Our parser could not read the component (a fatal parse error).
+    unread: bool,
 }
 
 /// One file's native diagnostics from an ALREADY-PARSED document —
@@ -1156,6 +1158,7 @@ fn native_diagnostics_for_parsed(
             warnings: Vec::new(),
             needs_real_transpile: false,
             bidi: svn_lint::BidiTrace::Untouched,
+            unread: false,
         };
     }
 
@@ -1209,6 +1212,7 @@ fn native_diagnostics_for_parsed(
         warnings: report.warnings,
         needs_real_transpile: report.needs_real_transpile,
         bidi: report.bidi,
+        unread: false,
     }
 }
 

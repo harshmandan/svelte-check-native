@@ -256,10 +256,11 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             .filter(|f| is_svelte(f) && should_check_file(f))
             .collect();
         let compat = svn_lint::detect_for_workspace(check.workspace);
-        let per_file: Vec<NativeFileDiagnostics> = svelte_files
+        let mut per_file: Vec<NativeFileDiagnostics> = svelte_files
             .par_iter()
             .filter_map(|file| svelte_diagnostics(file, check.config_resolver, compat))
             .collect();
+        compiler_errors_for_unread_components(check, &mut per_file);
         let mut seen = HashSet::new();
         let mut broken = HashSet::new();
         merge_native_diagnostics(
@@ -970,6 +971,119 @@ fn utf16_offset(text: &str, line: u32, column: u32) -> Option<usize> {
     Some(offset)
 }
 
+/// For each component our parser cannot read, what the project's own
+/// `svelte/compiler` throws compiling it, in place of the lint pass's
+/// reading: the language server compiles every component and reports
+/// the error a failed compile throws (`createParserErrorDiagnostic`),
+/// and nothing else of it. A component the compiler accepts keeps the
+/// lint pass's diagnostics.
+fn compiler_errors_for_unread_components(
+    check: &Ts7Check<'_>,
+    per_file: &mut [NativeFileDiagnostics],
+) {
+    let unread: Vec<(PathBuf, String)> = per_file
+        .iter()
+        .filter(|pf| pf.unread)
+        .filter_map(|pf| Some((pf.path.clone(), std::fs::read_to_string(&pf.path).ok()?)))
+        .collect();
+    if unread.is_empty() {
+        return;
+    }
+    let Ok(mut answers) = svn_svelte_compiler::rejections(check.workspace, &unread, false) else {
+        return;
+    };
+    // An exception's message is the JavaScript engine's own wording;
+    // svelte-check runs on Node, so Node is asked again for those.
+    let broke =
+        |r: &svn_svelte_compiler::Rejection| r.compile_error.as_ref().is_some_and(|e| e.exception);
+    if answers.iter().any(|(_, r)| broke(r)) && !svn_svelte_compiler::runtime_is_node() {
+        let again: Vec<(PathBuf, String)> = unread
+            .iter()
+            .filter(|(path, _)| answers.iter().any(|(p, r)| p == path && broke(r)))
+            .cloned()
+            .collect();
+        if let Ok(on_node) = svn_svelte_compiler::rejections(check.workspace, &again, true) {
+            for (path, answer) in on_node {
+                if let Some(slot) = answers.iter_mut().find(|(p, _)| *p == path) {
+                    slot.1 = answer;
+                }
+            }
+        }
+    }
+    for (path, answer) in answers {
+        let Some(error) = answer.compile_error else {
+            continue;
+        };
+        let Some(pf) = per_file.iter_mut().find(|pf| pf.path == path) else {
+            continue;
+        };
+        let Some((_, source)) = unread.iter().find(|(p, _)| *p == path) else {
+            continue;
+        };
+        let preprocess_configured = check.config_resolver.for_path(&path).preprocess_configured;
+        pf.warnings.clear();
+        pf.diags = compile_error_diagnostic(&path, source, error, preprocess_configured)
+            .into_iter()
+            .collect();
+        pf.broken = true;
+    }
+}
+
+/// The language server's diagnostic for the error a compile threw
+/// (`createParserErrorDiagnostic`): none for a message (docs link
+/// included) saying something was "expected" when no preprocessor is
+/// configured and the component names a language, else the message
+/// with a preprocessing hint when the error lies in the script or style.
+fn compile_error_diagnostic(
+    path: &Path,
+    source: &str,
+    error: svn_svelte_compiler::CompilerDiagnostic,
+    preprocess_configured: bool,
+) -> Option<svn_typecheck::CheckDiagnostic> {
+    let mut message = error.message;
+    if message.contains("expected") {
+        let (doc, _) = svn_parser::parse_sections(source);
+        let (fragment, _) = svn_parser::parse_all_template_runs(source, &doc.template.text_runs);
+        if !preprocess_configured && doc.has_language_attribute(&fragment) {
+            return None;
+        }
+        // The compiler's lines are 1-based, its columns 0-based UTF-16.
+        let at = (error.start.line.saturating_sub(1), error.start.column);
+        let map = svn_core::PositionMap::new(source);
+        let within = |range: svn_core::Range| {
+            let (from, to) = map.range_positions(range);
+            (from.line, from.character) <= at && at <= (to.line, to.character)
+        };
+        let in_script = doc.main_script().is_some_and(|s| within(s.content_range));
+        let in_style = doc.style.as_ref().is_some_and(|s| within(s.content_range));
+        if in_script {
+            message.push_str(svn_core::diagnostic::SCRIPT_PREPROCESS_HINT);
+        } else if in_style {
+            message.push_str(svn_core::diagnostic::STYLE_PREPROCESS_HINT);
+        }
+    }
+    let severity = svn_typecheck::Severity::Error;
+    let (code, code_description_url) = if error.exception {
+        (svn_typecheck::DiagnosticCode::Missing, None)
+    } else {
+        let url = crate::compiler_code_docs_url(&error.code, severity);
+        (svn_typecheck::DiagnosticCode::Slug(error.code), url)
+    };
+    Some(svn_typecheck::CheckDiagnostic {
+        source_path: path.to_path_buf(),
+        line: error.start.line,
+        column: error.start.column.saturating_add(1),
+        end_line: error.end.line,
+        end_column: error.end.column.saturating_add(1),
+        severity,
+        code,
+        message,
+        source: svn_typecheck::DiagnosticSource::Svelte,
+        code_description_url,
+        position_unknown: false,
+    })
+}
+
 /// The Svelte compiler's diagnostics for one component: a fatal parse
 /// error, or the warnings (no TypeScript preprocessing in this mode).
 fn svelte_diagnostics(
@@ -983,6 +1097,10 @@ fn svelte_diagnostics(
         svn_parser::parse_all_template_runs(&source, &doc.template.text_runs);
     let script_alloc = oxc_allocator::Allocator::default();
     let scripts = svn_parser::ScriptParses::new(&script_alloc, &doc);
+    let unread = section_errors
+        .iter()
+        .chain(&template_errors)
+        .any(|e| e.is_fatal());
     let mut diagnostics = native_diagnostics_for_parsed(
         file,
         &source,
@@ -1010,6 +1128,7 @@ fn svelte_diagnostics(
             .warnings
             .retain(|w| !(w.is_error && w.message.contains("expected")));
     }
+    diagnostics.unread = unread;
     Some(diagnostics)
 }
 

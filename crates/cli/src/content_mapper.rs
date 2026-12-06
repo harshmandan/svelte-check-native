@@ -351,10 +351,10 @@ fn aligned_spans(emitted: &str, source: &str) -> Option<Vec<[u32; 5]>> {
     while let Some((e0, e1, s0, s1)) = pending.pop() {
         let (mut best_i, mut best_j, mut best_len) = (0, 0, 0);
         let mut prev = vec![0usize; s1 - s0 + 1];
-        for i in e0..e1 {
+        for (i, &byte) in e.iter().enumerate().take(e1).skip(e0) {
             let mut row = vec![0usize; s1 - s0 + 1];
             for j in s0..s1 {
-                if e[i] == s[j] {
+                if byte == s[j] {
                     let len = prev[j - s0] + 1;
                     row[j - s0 + 1] = len;
                     if len > best_len {

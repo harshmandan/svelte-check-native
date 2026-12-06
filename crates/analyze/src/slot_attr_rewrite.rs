@@ -1017,6 +1017,126 @@ fn collect_pattern_idents(pat: &oxc_ast::ast::BindingPattern<'_>, shadowed: &mut
     }
 }
 
+/// A slot attribute's `{expr}` as svelte2tsx's
+/// `SlotHandler.resolveExpression` writes it: every identifier node of
+/// the expression is replaced by the resolution of the template name it
+/// spells, if `lookup` has one, whatever it is in the expression — a
+/// declaration or a parameter that shadows the name is replaced too —
+/// except the property of a member expression and the key of an object
+/// property; a shorthand property gets `:<value>` after it (its own name
+/// when it is no template name). `None` when the text doesn't parse.
+pub fn upstream_resolve_expression(
+    text: &str,
+    lookup: &impl Fn(&str) -> Option<Option<ResolvedSlotExpr>>,
+) -> Option<String> {
+    use oxc_ast::ast::{
+        BindingIdentifier, BindingPattern, BindingProperty, ComputedMemberExpression,
+        IdentifierReference, LabelIdentifier, ObjectProperty, PropertyKey,
+    };
+    use oxc_ast_visit::Visit;
+
+    struct Rewrite<'l, L> {
+        lookup: &'l L,
+        /// `(start, end, replacement)`, offsets into the wrapped text.
+        edits: Vec<(u32, u32, String)>,
+    }
+    impl<L: Fn(&str) -> Option<Option<ResolvedSlotExpr>>> Rewrite<'_, L> {
+        fn value(&self, name: &str) -> Option<String> {
+            match (self.lookup)(name) {
+                Some(Some(ResolvedSlotExpr::Value(v))) => Some(v),
+                Some(Some(ResolvedSlotExpr::Type(t))) => {
+                    Some(format!("(undefined as any as ({t}))"))
+                }
+                _ => None,
+            }
+        }
+        fn replace(&mut self, name: &str, start: u32, end: u32) {
+            if let Some(value) = self.value(name) {
+                self.edits.push((start, end, value));
+            }
+        }
+        fn shorthand(&mut self, name: &str, end: u32) {
+            let value = self.value(name).unwrap_or_else(|| name.to_string());
+            self.edits.push((end, end, format!(":{value}")));
+        }
+    }
+    impl<'a, L: Fn(&str) -> Option<Option<ResolvedSlotExpr>>> Visit<'a> for Rewrite<'_, L> {
+        fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
+            self.replace(&it.name, it.span.start, it.span.end);
+        }
+        fn visit_binding_identifier(&mut self, it: &BindingIdentifier<'a>) {
+            self.replace(&it.name, it.span.start, it.span.end);
+        }
+        fn visit_label_identifier(&mut self, it: &LabelIdentifier<'a>) {
+            self.replace(&it.name, it.span.start, it.span.end);
+        }
+        fn visit_computed_member_expression(&mut self, it: &ComputedMemberExpression<'a>) {
+            self.visit_expression(&it.object);
+            // An identifier property is skipped as a member's property.
+            if !matches!(it.expression, Expression::Identifier(_)) {
+                self.visit_expression(&it.expression);
+            }
+        }
+        fn visit_object_property(&mut self, it: &ObjectProperty<'a>) {
+            if it.shorthand
+                && let Expression::Identifier(id) = &it.value
+            {
+                self.shorthand(&id.name, id.span.end);
+                return;
+            }
+            if !matches!(it.key, PropertyKey::Identifier(_)) {
+                self.visit_property_key(&it.key);
+            }
+            self.visit_expression(&it.value);
+        }
+        fn visit_binding_property(&mut self, it: &BindingProperty<'a>) {
+            if it.shorthand
+                && let BindingPattern::BindingIdentifier(id) = &it.value
+            {
+                self.shorthand(&id.name, id.span.end);
+                return;
+            }
+            if !matches!(it.key, PropertyKey::Identifier(_)) {
+                self.visit_property_key(&it.key);
+            }
+            self.visit_binding_pattern(&it.value);
+        }
+    }
+
+    let trimmed = text.trim();
+    let alloc = Allocator::default();
+    let prefix = "const _x = (";
+    let wrapped = format!("{prefix}{trimmed});");
+    let parsed = parse_script_body(&alloc, &wrapped, ScriptLang::Ts);
+    if parsed.panicked || !parsed.errors.is_empty() {
+        return None;
+    }
+    let Statement::VariableDeclaration(decl) = parsed.program.body.first()? else {
+        return None;
+    };
+    let init = decl.declarations.first()?.init.as_ref()?;
+    let mut rewrite = Rewrite {
+        lookup,
+        edits: Vec::new(),
+    };
+    rewrite.visit_expression(init);
+    let mut edits = rewrite.edits;
+    edits.sort_by_key(|(start, end, _)| (*start, *end));
+    let base = prefix.len() as u32;
+    let mut out = String::with_capacity(trimmed.len());
+    let mut at = base;
+    for (start, end, replacement) in edits {
+        if start < at {
+            continue;
+        }
+        out.push_str(&wrapped[at as usize..start as usize]);
+        out.push_str(&replacement);
+        at = end;
+    }
+    out.push_str(&wrapped[at as usize..(base as usize + trimmed.len())]);
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -1234,124 +1354,4 @@ mod tests {
             "foo((undefined as any as (ItemTy)), (undefined as any as (RowTy)))"
         );
     }
-}
-
-/// A slot attribute's `{expr}` as svelte2tsx's
-/// `SlotHandler.resolveExpression` writes it: every identifier node of
-/// the expression is replaced by the resolution of the template name it
-/// spells, if `lookup` has one, whatever it is in the expression — a
-/// declaration or a parameter that shadows the name is replaced too —
-/// except the property of a member expression and the key of an object
-/// property; a shorthand property gets `:<value>` after it (its own name
-/// when it is no template name). `None` when the text doesn't parse.
-pub fn upstream_resolve_expression(
-    text: &str,
-    lookup: &impl Fn(&str) -> Option<Option<ResolvedSlotExpr>>,
-) -> Option<String> {
-    use oxc_ast::ast::{
-        BindingIdentifier, BindingPattern, BindingProperty, ComputedMemberExpression,
-        IdentifierReference, LabelIdentifier, ObjectProperty, PropertyKey,
-    };
-    use oxc_ast_visit::Visit;
-
-    struct Rewrite<'l, L> {
-        lookup: &'l L,
-        /// `(start, end, replacement)`, offsets into the wrapped text.
-        edits: Vec<(u32, u32, String)>,
-    }
-    impl<L: Fn(&str) -> Option<Option<ResolvedSlotExpr>>> Rewrite<'_, L> {
-        fn value(&self, name: &str) -> Option<String> {
-            match (self.lookup)(name) {
-                Some(Some(ResolvedSlotExpr::Value(v))) => Some(v),
-                Some(Some(ResolvedSlotExpr::Type(t))) => {
-                    Some(format!("(undefined as any as ({t}))"))
-                }
-                _ => None,
-            }
-        }
-        fn replace(&mut self, name: &str, start: u32, end: u32) {
-            if let Some(value) = self.value(name) {
-                self.edits.push((start, end, value));
-            }
-        }
-        fn shorthand(&mut self, name: &str, end: u32) {
-            let value = self.value(name).unwrap_or_else(|| name.to_string());
-            self.edits.push((end, end, format!(":{value}")));
-        }
-    }
-    impl<'a, L: Fn(&str) -> Option<Option<ResolvedSlotExpr>>> Visit<'a> for Rewrite<'_, L> {
-        fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
-            self.replace(&it.name, it.span.start, it.span.end);
-        }
-        fn visit_binding_identifier(&mut self, it: &BindingIdentifier<'a>) {
-            self.replace(&it.name, it.span.start, it.span.end);
-        }
-        fn visit_label_identifier(&mut self, it: &LabelIdentifier<'a>) {
-            self.replace(&it.name, it.span.start, it.span.end);
-        }
-        fn visit_computed_member_expression(&mut self, it: &ComputedMemberExpression<'a>) {
-            self.visit_expression(&it.object);
-            // An identifier property is skipped as a member's property.
-            if !matches!(it.expression, Expression::Identifier(_)) {
-                self.visit_expression(&it.expression);
-            }
-        }
-        fn visit_object_property(&mut self, it: &ObjectProperty<'a>) {
-            if it.shorthand
-                && let Expression::Identifier(id) = &it.value
-            {
-                self.shorthand(&id.name, id.span.end);
-                return;
-            }
-            if !matches!(it.key, PropertyKey::Identifier(_)) {
-                self.visit_property_key(&it.key);
-            }
-            self.visit_expression(&it.value);
-        }
-        fn visit_binding_property(&mut self, it: &BindingProperty<'a>) {
-            if it.shorthand
-                && let BindingPattern::BindingIdentifier(id) = &it.value
-            {
-                self.shorthand(&id.name, id.span.end);
-                return;
-            }
-            if !matches!(it.key, PropertyKey::Identifier(_)) {
-                self.visit_property_key(&it.key);
-            }
-            self.visit_binding_pattern(&it.value);
-        }
-    }
-
-    let trimmed = text.trim();
-    let alloc = Allocator::default();
-    let prefix = "const _x = (";
-    let wrapped = format!("{prefix}{trimmed});");
-    let parsed = parse_script_body(&alloc, &wrapped, ScriptLang::Ts);
-    if parsed.panicked || !parsed.errors.is_empty() {
-        return None;
-    }
-    let Statement::VariableDeclaration(decl) = parsed.program.body.first()? else {
-        return None;
-    };
-    let init = decl.declarations.first()?.init.as_ref()?;
-    let mut rewrite = Rewrite {
-        lookup,
-        edits: Vec::new(),
-    };
-    rewrite.visit_expression(init);
-    let mut edits = rewrite.edits;
-    edits.sort_by_key(|(start, end, _)| (*start, *end));
-    let base = prefix.len() as u32;
-    let mut out = String::with_capacity(trimmed.len());
-    let mut at = base;
-    for (start, end, replacement) in edits {
-        if start < at {
-            continue;
-        }
-        out.push_str(&wrapped[at as usize..start as usize]);
-        out.push_str(&replacement);
-        at = end;
-    }
-    out.push_str(&wrapped[at as usize..(base as usize + trimmed.len())]);
-    Some(out)
 }

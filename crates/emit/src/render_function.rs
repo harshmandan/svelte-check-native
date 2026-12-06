@@ -292,6 +292,24 @@ pub(crate) fn emit_render_body_return(
             } else {
                 never
             }
+        } else if crate::util::content_mapper_mode()
+            && export_type_infos.iter().any(|info| {
+                info.exported_as
+                    .as_deref()
+                    .is_some_and(|name| !is_identifier_name(name))
+            })
+        {
+            // svelte2tsx writes the props as `{name: local}` with each
+            // export's name as it stands: `export { x as "my-x" }` gives
+            // `{my-x: x}`, which doesn't parse.
+            let entries: Vec<String> = export_type_infos
+                .iter()
+                .map(|info| {
+                    let key = info.exported_as.as_deref().unwrap_or(&info.name);
+                    format!("{key}: {}", info.name)
+                })
+                .collect();
+            format!("{{{}}}", entries.join(" , "))
         } else if let Some(body) = literal_from_exports.or(name_from_ts) {
             as_type(body)
         } else if ambients.props || ambients.rest_props {
@@ -617,4 +635,13 @@ pub(crate) fn instantiation_index(
         .iter()
         .map(|inst| (inst.node_start, inst))
         .collect()
+}
+
+/// Whether `name` is written as an identifier (no quotes needed).
+fn is_identifier_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$')
+        && chars.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
 }

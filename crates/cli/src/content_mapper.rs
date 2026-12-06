@@ -193,6 +193,73 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
     innermost_spans(out)
 }
 
+/// The script the mapper's fallback hands TypeScript, and whether it is
+/// TypeScript: svelte2tsx's `extractScriptTags` without a parse, which
+/// finds the tags with its own pattern, reads their attributes with
+/// `parseAttributes` and takes the instance script, else the module
+/// script (`context="module"` or a `module` attribute).
+fn fallback_script(source: &str) -> Option<(svn_core::Range, bool)> {
+    let mut instance = None;
+    let mut module = None;
+    for (attrs, content) in crate::fallback_transpile::verbatim_script_tags(source) {
+        let attrs = svelte2tsx_attributes(&source[attrs]);
+        let value = |name: &str| {
+            attrs
+                .iter()
+                .rev()
+                .find(|(n, _)| n == name)
+                .map(|(_, v)| v.as_deref())
+        };
+        let is_module = value("context") == Some(Some("module")) || value("module") == Some(None);
+        let ts = matches!(value("lang"), Some(Some("ts" | "typescript")));
+        let found = (
+            svn_core::Range::new(content.start as u32, content.end as u32),
+            ts,
+        );
+        if module.is_none() && is_module {
+            module = Some(found);
+        } else if instance.is_none() {
+            instance = Some(found);
+        }
+    }
+    instance.or(module)
+}
+
+/// svelte2tsx's `parseAttributes`: every `[\w-$]+` run is a name, with
+/// the value a directly following `="…"`, `='…'` or `=…` gives it.
+fn svelte2tsx_attributes(text: &str) -> Vec<(String, Option<String>)> {
+    let is_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '$');
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(is_name) {
+        rest = &rest[start..];
+        let end = rest.find(|c: char| !is_name(c)).unwrap_or(rest.len());
+        let name = rest[..end].to_string();
+        rest = &rest[end..];
+        let mut value = None;
+        if let Some(after) = rest.strip_prefix('=') {
+            let quoted = after
+                .chars()
+                .next()
+                .filter(|q| *q == '"' || *q == '\'')
+                .and_then(|q| after[1..].find(q).map(|close| (q, close)));
+            if let Some((_, close)) = quoted {
+                value = Some(after[1..1 + close].to_string());
+                rest = &after[close + 2..];
+            } else {
+                let end = after.find(char::is_whitespace).unwrap_or(after.len());
+                if end > 0 {
+                    value = Some(after[..end].to_string());
+                    rest = &after[end..];
+                }
+            }
+        }
+        // An empty value is no value (`match[2] || match[3] || match[4]`).
+        out.push((name, value.filter(|v| !v.is_empty())));
+    }
+    out
+}
+
 /// The declaration of the component every emit exports as default.
 const DEFAULT_EXPORT_DECLARATION: &str = "const __svn_component_default";
 
@@ -415,7 +482,17 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
                     )
                 },
             );
-        let script = doc.instance_script.as_ref().or(doc.module_script.as_ref());
+        // A component the compiler's parser rejects is read the way the
+        // mapper's fallback reads it, with svelte2tsx's tag pattern.
+        let (script, is_ts) = if loose_fatal {
+            match fallback_script(source) {
+                Some((content, ts)) => (Some(content), ts),
+                None => (None, false),
+            }
+        } else {
+            let script = doc.instance_script.as_ref().or(doc.module_script.as_ref());
+            (script.map(|s| s.content_range), is_ts)
+        };
         let code = match script {
             None => VirtualCode {
                 text: String::new(),
@@ -423,11 +500,11 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
                 ignored_script: None,
                 parse_failure: Some(failure),
             },
-            Some(script) => {
-                let start = script.content_range.start;
-                let len = script.content.len() as u32;
+            Some(content) => {
+                let start = content.start;
+                let len = content.end - content.start;
                 VirtualCode {
-                    text: script.content.to_string(),
+                    text: source[content.start as usize..content.end as usize].to_string(),
                     mappings: if len > 0 {
                         vec![[0, len, start, len, 0]]
                     } else {
@@ -555,5 +632,44 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
             read_requests(&mut |job| scope.spawn(move |_| job()));
         }),
         None => read_requests(&mut |job| job()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fallback_script, svelte2tsx_attributes};
+
+    #[test]
+    fn attributes_read_like_svelte2tsx() {
+        let attrs = svelte2tsx_attributes(r#" lang = "ts" context='module' x=1 empty="""#);
+        let pairs: Vec<(&str, Option<&str>)> = attrs
+            .iter()
+            .map(|(n, v)| (n.as_str(), v.as_deref()))
+            .collect();
+        assert_eq!(
+            pairs,
+            [
+                ("lang", None),
+                ("ts", None),
+                ("context", Some("module")),
+                ("x", Some("1")),
+                ("empty", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn fallback_finds_scripts_with_svelte2tsx_pattern() {
+        // A spaced `=` or a self-closing tag is no script to the pattern.
+        assert_eq!(
+            fallback_script("<script lang = \"ts\">let a;</script>"),
+            None
+        );
+        assert_eq!(fallback_script("<script lang=\"ts\" />"), None);
+        let (range, ts) =
+            fallback_script("<script context=\"module\">m</script><script lang=\"ts\">i</script>")
+                .unwrap();
+        assert!(ts);
+        assert_eq!((range.start, range.end), (53, 54));
     }
 }

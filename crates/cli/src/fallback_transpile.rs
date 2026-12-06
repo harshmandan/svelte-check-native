@@ -105,6 +105,24 @@ pub(crate) fn script_tags(source: &str) -> Vec<ScriptTag> {
         .collect()
 }
 
+/// The script tags svelte2tsx reads with its own tag pattern (the
+/// preprocessor's, but with no self-closing form): each tag's attribute
+/// text and content, in source order.
+pub(crate) fn verbatim_script_tags(
+    source: &str,
+) -> Vec<(std::ops::Range<usize>, std::ops::Range<usize>)> {
+    tag_matches(source)
+        .into_iter()
+        .filter_map(|m| match m {
+            TagMatch::Script {
+                attrs,
+                content: Some(content),
+            } => Some((attrs, content)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// How far the fallback preprocessor's asynchronous steps take a
 /// component before it reaches the compiler, relative to the others:
 /// 0 when the tag pattern matches nothing, 1 when every match settles

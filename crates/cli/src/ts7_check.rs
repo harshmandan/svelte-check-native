@@ -258,8 +258,25 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         let compat = svn_lint::detect_for_workspace(check.workspace);
         let mut per_file: Vec<NativeFileDiagnostics> = svelte_files
             .par_iter()
-            .filter_map(|file| svelte_diagnostics(file, check.config_resolver, compat))
+            .filter_map(|file| svelte_diagnostics(file, check.config_resolver, compat, 0))
             .collect();
+        // The compiler's bidirectional-character regex is shared and
+        // global: where one component's searches leave it, the next
+        // component's start. svelte-check compiles the components one
+        // after the other in program order; one whose warnings depend on
+        // where it starts is linted again from there.
+        let mut last_index = 0u32;
+        for pf in per_file.iter_mut().filter(|pf| !pf.unread) {
+            let (after, warned) = pf.bidi.run(last_index);
+            if last_index != 0
+                && warned != pf.bidi.run(0).1
+                && let Some(relinted) =
+                    svelte_diagnostics(&pf.path, check.config_resolver, compat, last_index)
+            {
+                *pf = relinted;
+            }
+            last_index = after;
+        }
         compiler_errors_for_unread_components(check, &mut per_file);
         let mut seen = HashSet::new();
         let mut broken = HashSet::new();
@@ -1106,6 +1123,7 @@ fn svelte_diagnostics(
     file: &Path,
     config_resolver: &svelte_config::ConfigResolver,
     compat: svn_lint::CompatFeatures,
+    bidi_last_index: u32,
 ) -> Option<NativeFileDiagnostics> {
     let source = std::fs::read_to_string(file).ok()?;
     let (doc, section_errors) = svn_parser::parse_sections(&source);
@@ -1129,7 +1147,7 @@ fn svelte_diagnostics(
         compat,
         Vec::new(),
         false,
-        0,
+        bidi_last_index,
         true,
     );
     // The language server (`createParserErrorDiagnostic`) keeps quiet

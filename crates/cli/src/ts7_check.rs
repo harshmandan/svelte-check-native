@@ -256,9 +256,40 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             .filter(|f| is_svelte(f) && should_check_file(f))
             .collect();
         let compat = svn_lint::detect_for_workspace(check.workspace);
+        // The compiler warns about a deprecated or removed compile option
+        // once per process: on the first component compiled with it.
+        let mut warned = HashSet::new();
+        let option_warnings: Vec<Vec<(svn_lint::Code, String)>> = svelte_files
+            .iter()
+            .map(|file| {
+                check
+                    .config_resolver
+                    .for_path(file)
+                    .compile_options
+                    .as_ref()
+                    .map(|options| {
+                        options
+                            .warnings
+                            .iter()
+                            .filter(|(code, _)| warned.insert(*code))
+                            .cloned()
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            })
+            .collect();
         let mut per_file: Vec<NativeFileDiagnostics> = svelte_files
             .par_iter()
-            .filter_map(|file| svelte_diagnostics(file, check.config_resolver, compat, 0))
+            .enumerate()
+            .filter_map(|(index, file)| {
+                svelte_diagnostics(
+                    file,
+                    check.config_resolver,
+                    compat,
+                    0,
+                    option_warnings[index].clone(),
+                )
+            })
             .collect();
         // The compiler's bidirectional-character regex is shared and
         // global: where one component's searches leave it, the next
@@ -270,8 +301,17 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             let (after, warned) = pf.bidi.run(last_index);
             if last_index != 0
                 && warned != pf.bidi.run(0).1
-                && let Some(relinted) =
-                    svelte_diagnostics(&pf.path, check.config_resolver, compat, last_index)
+                && let Some(relinted) = svelte_diagnostics(
+                    &pf.path,
+                    check.config_resolver,
+                    compat,
+                    last_index,
+                    svelte_files
+                        .iter()
+                        .position(|f| **f == pf.path)
+                        .map(|i| option_warnings[i].clone())
+                        .unwrap_or_default(),
+                )
             {
                 *pf = relinted;
             }
@@ -1124,6 +1164,7 @@ fn svelte_diagnostics(
     config_resolver: &svelte_config::ConfigResolver,
     compat: svn_lint::CompatFeatures,
     bidi_last_index: u32,
+    compile_option_warnings: Vec<(svn_lint::Code, String)>,
 ) -> Option<NativeFileDiagnostics> {
     let source = std::fs::read_to_string(file).ok()?;
     let (doc, section_errors) = svn_parser::parse_sections(&source);
@@ -1145,7 +1186,7 @@ fn svelte_diagnostics(
         &template_errors,
         config_resolver,
         compat,
-        Vec::new(),
+        compile_option_warnings,
         false,
         bidi_last_index,
         true,

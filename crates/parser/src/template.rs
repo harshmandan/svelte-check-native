@@ -1290,13 +1290,13 @@ impl<'src, 'col> TemplateParser<'src, 'col> {
         self.scanner.skip_svelte_whitespace();
         let Some(byte) = self.scanner.peek_byte() else {
             // Source truncated inside the opening tag (`<div class="x"` at
-            // EOF). Upstream fires `unexpected_eof` here; silently
-            // propagating `None` would make the element — and everything
-            // it referenced — vanish with zero errors.
+            // EOF). Upstream fires `unexpected_eof` here. Its loose reading
+            // (svelte2tsx's) keeps the element with the attributes read so
+            // far and no children, so what they reference stays used.
             self.errors.push(ParseError::UnexpectedEof {
                 range: Range::new(self.scanner.pos(), self.scanner.pos()),
             });
-            return None;
+            return Some((true, self.scanner.pos()));
         };
         match byte {
             b'>' => {

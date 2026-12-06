@@ -182,7 +182,7 @@ fn contains(range: Range, offset: u32) -> bool {
 /// `text/` stripped. A valueless attribute reads as its own name. The
 /// tag's range is its content: from the end of the start tag to the start
 /// of the end tag (the element's end when it is never closed).
-pub(crate) fn pug_template_content(source: &str) -> Option<(u32, u32)> {
+pub fn pug_template_content(source: &str) -> Option<(u32, u32)> {
     if !source.contains("<template") {
         return None;
     }

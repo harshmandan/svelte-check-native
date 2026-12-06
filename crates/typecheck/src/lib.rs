@@ -34,6 +34,7 @@ mod position;
 mod replay;
 pub mod runner;
 mod template_nodes;
+pub use template_nodes::pug_template_content;
 pub mod ts7;
 pub mod ts_version;
 mod types;

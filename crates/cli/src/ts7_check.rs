@@ -569,9 +569,8 @@ impl SvelteFileRules {
         let text = std::fs::read_to_string(path).ok()?;
         let coffee = top_level_tags(&text, "script")
             .any(|(open, _)| matches!(lang_attribute(open), Some("coffee" | "coffeescript")));
-        let pug_template = top_level_tags(&text, "template")
-            .find(|(open, _)| lang_attribute(open) == Some("pug"))
-            .map(|(_, range)| range);
+        let pug_template = svn_typecheck::pug_template_content(&text)
+            .map(|(from, to)| (from as usize, to as usize));
         let parse_failed = content_mapper::virtual_code(path, &text, "")
             .0
             .is_some_and(|code| code.parse_failure.is_some());

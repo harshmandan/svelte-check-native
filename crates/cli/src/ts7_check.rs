@@ -263,6 +263,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         compiler_errors_for_unread_components(check, &mut per_file);
         let mut seen = HashSet::new();
         let mut broken = HashSet::new();
+        let first_svelte = diagnostics.len();
         merge_native_diagnostics(
             per_file,
             check.compiler_overrides,
@@ -270,6 +271,21 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             &mut seen,
             &mut broken,
         );
+        // Identical Svelte diagnostics of a file once
+        // (`dedupeLspDiagnostics`): a warning the compiler repeats at
+        // one place is reported a single time.
+        let mut identical = HashSet::new();
+        let mut index = 0;
+        diagnostics.retain(|d| {
+            index += 1;
+            index <= first_svelte
+                || identical.insert((
+                    d.source_path.clone(),
+                    (d.line, d.column, d.end_line, d.end_column),
+                    format!("{:?}|{:?}", d.severity, d.code),
+                    d.message.clone(),
+                ))
+        });
     }
 
     render_runs(

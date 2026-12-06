@@ -1,0 +1,6 @@
+{
+    "errors": [
+        { "file": "src/lonely.ts", "line": 0, "column": 13, "code": 2322 }
+    ],
+    "_note": "A .ts file that no component imports is in the program only through the tsconfig's include glob. The generated overlay tsconfig writes include and exclude as absolute patterns; on Windows they were built with backslashes, which the TypeScript 7 compiler does not read as separators in a wildcard pattern, so the glob matched nothing and this file's error went unreported with exit 0. Patterns are now written with forward slashes."
+}

@@ -405,7 +405,9 @@ fn generated_config(
     {
         config.insert(
             "include".into(),
-            json!([project_dir.join("**/*").to_string_lossy()]),
+            json!(crate::overlay::glob_specs(vec![
+                project_dir.join("**/*").to_string_lossy().into_owned()
+            ])),
         );
     }
     if let Some(Value::Array(entries)) = content_mappers {

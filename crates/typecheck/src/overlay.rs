@@ -582,7 +582,7 @@ pub fn build(
     overlay.insert("compilerOptions".into(), Value::Object(compiler_options));
     overlay.insert("files".into(), json!(files));
     if !user_includes.is_empty() {
-        overlay.insert("include".into(), json!(user_includes));
+        overlay.insert("include".into(), json!(glob_specs(user_includes)));
     }
     // Exclude list. Two sources that must union:
     //
@@ -635,7 +635,7 @@ pub fn build(
     // and diagnostics (verified via `--extendedDiagnostics` +
     // full-output diff on the same buildinfo-warm cache).
     if !excludes.is_empty() {
-        overlay.insert("exclude".into(), json!(excludes));
+        overlay.insert("exclude".into(), json!(glob_specs(excludes)));
     }
     // The entry config's own `references` (they are never inherited
     // through `extends`), as svelte-check's overlay carries them. An
@@ -698,6 +698,26 @@ fn mirror_into_overlay(
             .to_string_lossy()
             .into_owned(),
     )
+}
+
+/// `include` / `exclude` entries as tsconfig patterns. On Windows the
+/// paths we build use `\`, which the TypeScript 7 compiler doesn't
+/// read as a separator in a wildcard pattern: `D:\src\**\*.ts`
+/// matches nothing, and every file no component imports silently drops
+/// out of the program. TypeScript takes `/` on every platform.
+pub(crate) fn glob_specs(specs: Vec<String>) -> Vec<String> {
+    specs
+        .into_iter()
+        .map(|spec| forward_slashes(spec, cfg!(windows)))
+        .collect()
+}
+
+fn forward_slashes(spec: String, windows: bool) -> String {
+    if windows && spec.contains('\\') {
+        spec.replace('\\', "/")
+    } else {
+        spec
+    }
 }
 
 /// Project a workspace-anchored include pattern into the overlay's
@@ -924,6 +944,18 @@ fn pathdiff(to: &Path, from: &Path) -> Result<std::path::PathBuf, ()> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn windows_glob_specs_use_forward_slashes() {
+        assert_eq!(
+            super::forward_slashes(r"D:\repo\src\**\*.ts".to_string(), true),
+            "D:/repo/src/**/*.ts"
+        );
+        assert_eq!(
+            super::forward_slashes(r"/repo/a\b/**/*".to_string(), false),
+            r"/repo/a\b/**/*"
+        );
+    }
 
     #[test]
     fn pathdiff_sibling_dirs() {

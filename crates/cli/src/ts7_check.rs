@@ -490,6 +490,37 @@ fn is_declaration_file(path: &Path) -> bool {
     })
 }
 
+/// Whether a file's leading comments turn checking on or off, as
+/// svelte-check reads them (`isChecked`): the last of its leading line
+/// comments that is `// @ts-check` (on) or `// @ts-nocheck` (off). A
+/// block comment says nothing.
+fn check_pragma(text: &str) -> Option<bool> {
+    let mut rest = text;
+    let mut pragma = None;
+    loop {
+        rest = rest.trim_start();
+        if let Some(comment) = rest.strip_prefix("//") {
+            let end = comment.find(['\n', '\r']).unwrap_or(comment.len());
+            let body = comment[..end].trim_start();
+            for (name, on) in [("@ts-nocheck", false), ("@ts-check", true)] {
+                if let Some(after) = body.strip_prefix(name)
+                    && !after.starts_with(|c: char| c.is_alphanumeric() || c == '_')
+                {
+                    pragma = Some(on);
+                }
+            }
+            rest = &comment[end..];
+        } else if let Some(comment) = rest.strip_prefix("/*") {
+            let Some(end) = comment.find("*/") else {
+                return pragma;
+            };
+            rest = &comment[end + 2..];
+        } else {
+            return pragma;
+        }
+    }
+}
+
 /// svelte-check's unresolved `.svelte` import rule for one checked file:
 /// each top-level `import` / `export … from` of a `.svelte` specifier
 /// that resolves to no file is a TS2307 on the specifier (quotes
@@ -527,7 +558,11 @@ fn unresolved_svelte_imports(
     } else {
         let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("");
         let ts = matches!(ext, "ts" | "mts" | "cts" | "tsx");
-        if !ts && !check_js && !source.contains("@ts-check") {
+        let checked = match check_pragma(source) {
+            Some(pragma) => pragma,
+            None => ts || check_js,
+        };
+        if !checked {
             return None;
         }
         let lang = if ts {

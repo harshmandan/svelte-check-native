@@ -465,9 +465,10 @@ pub enum ScopeKind {
 pub trait TemplateScopeVisitor {
     /// Bracket scopes exactly the way the Svelte compiler's scope
     /// builder does (`phases/scope.js` `create_scopes`): every block
-    /// fragment, element and component slot gets its own scope,
-    /// `{#each}` fallbacks and pattern defaults resolve inside the
-    /// block's scope, and `let:` directive defaults are not walked.
+    /// fragment, element and component slot gets its own scope, an
+    /// `{#each}` fallback resolves in the enclosing scope (visited before
+    /// the block's own), pattern defaults inside the block's scope, and
+    /// `let:` directive defaults are not walked.
     /// The default (`false`) keeps the svelte2tsx-shaped bracketing
     /// the overlay emit relies on.
     const COMPILER_SCOPES: bool = false;
@@ -991,6 +992,14 @@ mod compiler {
             Node::EachBlock(b) => {
                 visitor.visit_each_block(b);
                 visitor.visit_each_expression(b);
+                // The compiler visits the `{:else}` fallback right after
+                // the iterable, in the enclosing scope: the each block's
+                // own scope (its context and index) comes after.
+                if let Some(alt) = &b.alternate {
+                    visitor.enter_control_flow();
+                    walk_block_fragment(alt, alt.range, source, visitor);
+                    visitor.leave_control_flow();
+                }
                 let mut bindings: Vec<BoundIdent> = Vec::new();
                 let mut defaults: Vec<Range> = Vec::new();
                 let mut has_index = false;
@@ -1021,9 +1030,6 @@ mod compiler {
                 }
                 visitor.enter_control_flow();
                 walk_nodes(&b.body, source, visitor);
-                if let Some(alt) = &b.alternate {
-                    walk_block_fragment(alt, alt.range, source, visitor);
-                }
                 visitor.leave_control_flow();
                 visitor.leave_scope(kind);
             }

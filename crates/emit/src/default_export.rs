@@ -342,10 +342,19 @@ pub(crate) fn emit_default_export_declarations_ts(
     // `__svn_events` marker keeps the typed-events overload in
     // `__svn_ensure_component` dispatching correctly for children
     // declaring `interface $$Events`.
-    let _ = writeln!(
-        buf,
-        "const __svn_component_default: $$IsomorphicComponent{typed_events_intersection} = null as any;"
-    );
+    if crate::util::content_mapper_mode() {
+        // svelte2tsx's `const Name = …;`: no annotation between the
+        // name and the `=` (see `svelte2tsx_layout`).
+        let _ = writeln!(
+            buf,
+            "const __svn_component_default = null as any as $$IsomorphicComponent{typed_events_intersection};"
+        );
+    } else {
+        let _ = writeln!(
+            buf,
+            "const __svn_component_default: $$IsomorphicComponent{typed_events_intersection} = null as any;"
+        );
+    }
     if let Some(g) = generics {
         let g_args = generic_arg_names(g);
         let g_alias = crate::util::generic_alias_params(g);

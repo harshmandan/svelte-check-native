@@ -408,6 +408,8 @@ fn run() -> ExitCode {
     };
 
     if cli.emit_ts {
+        // What the content mapper writes in TypeScript 7 mode.
+        svn_emit::set_content_mapper_mode(cli.experimental_ts7);
         return run_emit_ts(&workspace);
     }
 

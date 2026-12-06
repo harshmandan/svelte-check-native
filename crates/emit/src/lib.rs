@@ -74,6 +74,7 @@ mod rewrite_invariants;
 mod script_body_rewrites;
 mod script_template_analysis;
 mod store_subscriptions;
+mod svelte2tsx_layout;
 mod svelte2tsx_nodes;
 mod svelte2tsx_rejects;
 mod svelte2tsx_utils;
@@ -1410,6 +1411,7 @@ fn emit_document_with_render_name(
             );
         }
     }
+    let render_function_start = buf.len();
     match &generics_with_origin {
         // A `$$Generic`-synthesised parameter list is scaffolding: the
         // user wrote `type T = $$Generic;` in the body, never a `<T>`
@@ -1843,6 +1845,7 @@ fn emit_document_with_render_name(
         ambients,
     );
 
+    let render_function_close = buf.len();
     buf.push_str("}\n");
     let _ = writeln!(buf, "{render_name};");
 
@@ -1956,7 +1959,16 @@ fn emit_document_with_render_name(
     // `./Foo.svelte.svn.ts` would short-circuit the runes-module
     // fallback.
 
-    let (out, line_map, token_map) = buf.finish();
+    let (mut out, mut line_map, mut token_map) = buf.finish();
+    if util::content_mapper_mode() && generics.is_none() {
+        svelte2tsx_layout::render_function_last(
+            &mut out,
+            &mut line_map,
+            &mut token_map,
+            render_function_start,
+            render_function_close,
+        );
+    }
     let overlay_line_starts = compute_line_starts(&out);
     let source_line_starts = compute_line_starts(doc.source);
 

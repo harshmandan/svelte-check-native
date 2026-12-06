@@ -35,6 +35,7 @@ fn collect_expression_attr(
     };
     let trimmed = text.trim();
     let lookup = |name: &str| shadow.lookup_resolved(name);
+    let upstream = crate::slot_attr_rewrite::upstream_resolve_expression(trimmed, &lookup);
     // Path 1 — leading-ident shadowed. Try the TYPE-level rewriter
     // first (bare ident, member chain, computed member); it produces
     // the cleanest emit shape. If the expression is in a richer shape
@@ -49,6 +50,7 @@ fn collect_expression_attr(
         {
             entries.push(SlotAttr::Prop {
                 name: name.clone(),
+                upstream: upstream.clone(),
                 expr: SlotAttrExpr::Resolved(ResolvedSlotExpr::Type(rewritten)),
             });
             return;
@@ -58,6 +60,7 @@ fn collect_expression_attr(
         {
             entries.push(SlotAttr::Prop {
                 name: name.clone(),
+                upstream: upstream.clone(),
                 expr: SlotAttrExpr::Resolved(ResolvedSlotExpr::Value(rewritten)),
             });
         }
@@ -74,6 +77,7 @@ fn collect_expression_attr(
         crate::slot_attr_rewrite::ValueRewrite::Rewritten(rewritten) => {
             entries.push(SlotAttr::Prop {
                 name: name.clone(),
+                upstream: upstream.clone(),
                 expr: SlotAttrExpr::Resolved(ResolvedSlotExpr::Value(rewritten)),
             });
         }
@@ -81,6 +85,7 @@ fn collect_expression_attr(
             // No shadowed identifiers anywhere — splice source verbatim.
             entries.push(SlotAttr::Prop {
                 name: name.clone(),
+                upstream: upstream.clone(),
                 expr: SlotAttrExpr::Range(expression_range),
             });
         }
@@ -154,6 +159,7 @@ pub(crate) fn collect_slot_def(
                     && let AttrValuePart::Text { range } = &v.parts[0]
                 {
                     entries.push(SlotAttr::Prop {
+                        upstream: None,
                         name: p.name.clone(),
                         expr: SlotAttrExpr::Literal(range.slice(source).to_string()),
                     });
@@ -181,6 +187,7 @@ pub(crate) fn collect_slot_def(
                     && !v.parts.is_empty()
                 {
                     entries.push(SlotAttr::Prop {
+                        upstream: None,
                         name: p.name.clone(),
                         expr: SlotAttrExpr::Resolved(ResolvedSlotExpr::Type("string".to_string())),
                     });
@@ -193,6 +200,7 @@ pub(crate) fn collect_slot_def(
                 if let Some(resolved) = shadow.lookup(s.name.as_str()) {
                     if let Some(expr) = resolved {
                         entries.push(SlotAttr::Prop {
+                            upstream: None,
                             name: s.name.clone(),
                             expr: SlotAttrExpr::Resolved(expr.clone()),
                         });
@@ -203,6 +211,7 @@ pub(crate) fn collect_slot_def(
                     continue;
                 }
                 entries.push(SlotAttr::Prop {
+                    upstream: None,
                     name: s.name.clone(),
                     expr: SlotAttrExpr::Shorthand(s.name.clone()),
                 });

@@ -261,7 +261,15 @@ pub struct SlotDef {
 #[derive(Debug, Clone)]
 pub enum SlotAttr {
     /// `name={expr}` / `{name}` / `name="lit"` / a resolved attr.
-    Prop { name: SmolStr, expr: SlotAttrExpr },
+    Prop {
+        name: SmolStr,
+        expr: SlotAttrExpr,
+        /// A `{expr}` value as svelte2tsx's `SlotHandler.resolveExpression`
+        /// writes it (see
+        /// [`crate::slot_attr_rewrite::upstream_resolve_expression`]), for
+        /// the content mapper.
+        upstream: Option<String>,
+    },
     /// `{...expr}` — spread of an object's properties. Stage 3 of
     /// the SlotHandler port wires this through; for now nothing
     /// produces it (`collect_slot_def` skips spreads).

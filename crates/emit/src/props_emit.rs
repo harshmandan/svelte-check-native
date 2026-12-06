@@ -428,10 +428,20 @@ pub(crate) fn write_slots_field_type(
             }
             first_attr = false;
             match attr {
-                svn_analyze::SlotAttr::Prop { name, expr } => {
+                svn_analyze::SlotAttr::Prop {
+                    name,
+                    expr,
+                    upstream,
+                } => {
                     out.push_str(name.as_str());
                     out.push_str(": ");
-                    write_slot_attr_expr(out, source, expr, is_ts);
+                    // For the content mapper, a `{expr}` value is written as
+                    // svelte2tsx resolves it, which can break the file where
+                    // it rewrites a name the expression declares itself.
+                    match upstream {
+                        Some(text) if crate::util::content_mapper_mode() => out.push_str(text),
+                        _ => write_slot_attr_expr(out, source, expr, is_ts),
+                    }
                 }
                 svn_analyze::SlotAttr::Spread { expr } => {
                     // `<slot {...row}>` carries the spread's expression

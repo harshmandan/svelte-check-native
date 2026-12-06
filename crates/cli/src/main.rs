@@ -16,6 +16,7 @@ mod fallback_transpile;
 mod output;
 mod svelte_config;
 mod ts7_check;
+mod ts7_svelte_config;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -651,6 +652,7 @@ fn run() -> ExitCode {
             compiler_overrides: &compiler_warnings,
             color,
             config_resolver: &config_resolver,
+            explicit_config: cli.config.as_ref().and(analysed_config.as_deref()),
             include_suggestions: cli.include_suggestions,
         });
     }

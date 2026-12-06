@@ -281,6 +281,7 @@ impl ResolvedConfig {
 /// once (filesystem probes + config analysis happen here, on one
 /// thread); [`ConfigResolver::for_path`] is a read-only lookup that the
 /// parallel lint pass can call concurrently.
+#[derive(Clone)]
 pub struct ConfigResolver {
     workspace: PathBuf,
     root: std::sync::Arc<ResolvedConfig>,
@@ -293,6 +294,10 @@ pub struct ConfigResolver {
     /// Below-root configs discovered during `prime`, keyed by config
     /// path (a config shared by several directories is analysed once).
     nested: Vec<(PathBuf, std::sync::Arc<ResolvedConfig>)>,
+    /// Files whose config is already known, ahead of any search: the
+    /// config of the TypeScript project a file belongs to, in
+    /// TypeScript 7 mode.
+    by_file: std::collections::HashMap<PathBuf, std::sync::Arc<ResolvedConfig>>,
 }
 
 impl ConfigResolver {
@@ -309,6 +314,18 @@ impl ConfigResolver {
             root_has_config,
             by_dir: std::collections::HashMap::new(),
             nested: Vec::new(),
+            by_file: std::collections::HashMap::new(),
+        }
+    }
+
+    /// This resolver, with the config of each of `files` fixed.
+    pub fn with_file_configs(
+        &self,
+        files: std::collections::HashMap<PathBuf, std::sync::Arc<ResolvedConfig>>,
+    ) -> Self {
+        Self {
+            by_file: files,
+            ..self.clone()
         }
     }
 
@@ -363,6 +380,9 @@ impl ConfigResolver {
     /// The nearest config for `path` — memo lookup with root fallback.
     /// Read-only; safe from parallel workers after [`Self::prime`].
     pub fn for_path(&self, path: &Path) -> &ResolvedConfig {
+        if let Some(fixed) = self.by_file.get(path) {
+            return fixed;
+        }
         if self.explicit {
             return &self.root;
         }
@@ -398,7 +418,7 @@ impl ConfigResolver {
 /// Svelte plugin is no Svelte config: the search carries on above it,
 /// as upstream's config loader does (a monorepo package's own
 /// `vite.config.ts` below a root `svelte.config.js`).
-fn probe_dir_for_config(dir: &Path) -> Option<(PathBuf, SvelteConfigSummary)> {
+pub(crate) fn probe_dir_for_config(dir: &Path) -> Option<(PathBuf, SvelteConfigSummary)> {
     let vite = find_vite_config(dir);
     if let Some(p) = &vite
         && let Some(s) = analyse_vite_config(p)

@@ -17,7 +17,7 @@ use super::{
     ColorMode, CompilerWarningOverride, DiagnosticSources, NativeFileDiagnostics, ProjectRun,
     merge_native_diagnostics, native_diagnostics_for_parsed, render_runs, run_failed,
 };
-use crate::{content_mapper, output, svelte_config};
+use crate::{content_mapper, output, svelte_config, ts7_svelte_config};
 
 /// The options a TypeScript 7 check runs with.
 pub(crate) struct Ts7Check<'a> {
@@ -30,6 +30,8 @@ pub(crate) struct Ts7Check<'a> {
     pub compiler_overrides: &'a HashMap<String, CompilerWarningOverride>,
     pub color: ColorMode,
     pub config_resolver: &'a svelte_config::ConfigResolver,
+    /// `--config`, resolved.
+    pub explicit_config: Option<&'a Path>,
     pub include_suggestions: bool,
 }
 
@@ -256,14 +258,22 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             .filter(|f| is_svelte(f) && should_check_file(f))
             .collect();
         let compat = svn_lint::detect_for_workspace(check.workspace);
+        let projects = project_svelte_configs(check, &runs, &svelte_files);
+        let config_resolver = projects
+            .as_ref()
+            .map_or(check.config_resolver, |(resolver, _)| resolver);
+        let config_errors = projects.as_ref().map(|(_, errors)| errors);
+        let config_error = |file: &Path| config_errors.and_then(|errors| errors.get(file));
         // The compiler warns about a deprecated or removed compile option
         // once per process: on the first component compiled with it.
         let mut warned = HashSet::new();
         let option_warnings: Vec<Vec<(svn_lint::Code, String)>> = svelte_files
             .iter()
             .map(|file| {
-                check
-                    .config_resolver
+                if config_error(file).is_some_and(|e| e.compiles_with.is_none()) {
+                    return Vec::new();
+                }
+                config_resolver
                     .for_path(file)
                     .compile_options
                     .as_ref()
@@ -282,9 +292,23 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             .par_iter()
             .enumerate()
             .filter_map(|(index, file)| {
+                if let Some(error) = config_error(file) {
+                    return error
+                        .compiles_with
+                        .is_none()
+                        .then(|| NativeFileDiagnostics {
+                            path: file.to_path_buf(),
+                            diags: Vec::new(),
+                            broken: false,
+                            warnings: Vec::new(),
+                            needs_real_transpile: false,
+                            bidi: svn_lint::BidiTrace::default(),
+                            unread: false,
+                        });
+                }
                 svelte_diagnostics(
                     file,
-                    check.config_resolver,
+                    config_resolver,
                     compat,
                     0,
                     option_warnings[index].clone(),
@@ -303,7 +327,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                 && warned != pf.bidi.run(0).1
                 && let Some(relinted) = svelte_diagnostics(
                     &pf.path,
-                    check.config_resolver,
+                    config_resolver,
                     compat,
                     last_index,
                     svelte_files
@@ -317,7 +341,20 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             }
             last_index = after;
         }
-        compiler_errors_for_unread_components(check, &mut per_file);
+        compiler_errors_for_unread_components(check, config_resolver, &mut per_file);
+        // A config that failed to load: its error in place of what the
+        // compiler says.
+        for pf in &mut per_file {
+            if let Some(error) = config_error(&pf.path) {
+                pf.diags.splice(
+                    0..0,
+                    error
+                        .messages
+                        .iter()
+                        .map(|message| config_load_error(&pf.path, message)),
+                );
+            }
+        }
         let mut seen = HashSet::new();
         let mut broken = HashSet::new();
         let first_svelte = diagnostics.len();
@@ -1087,6 +1124,7 @@ fn utf16_offset(text: &str, line: u32, column: u32) -> Option<usize> {
 /// lint pass's diagnostics.
 fn compiler_errors_for_unread_components(
     check: &Ts7Check<'_>,
+    config_resolver: &svelte_config::ConfigResolver,
     per_file: &mut [NativeFileDiagnostics],
 ) {
     let unread: Vec<(PathBuf, String)> = per_file
@@ -1128,12 +1166,133 @@ fn compiler_errors_for_unread_components(
         let Some((_, source)) = unread.iter().find(|(p, _)| *p == path) else {
             continue;
         };
-        let preprocess_configured = check.config_resolver.for_path(&path).preprocess_configured;
+        let preprocess_configured = config_resolver.for_path(&path).preprocess_configured;
         pf.warnings.clear();
         pf.diags = compile_error_diagnostic(&path, source, error, preprocess_configured)
             .into_iter()
             .collect();
         pf.broken = true;
+    }
+}
+
+/// The Svelte configs a component's projects failed to load.
+struct ConfigErrors {
+    /// Each config's `Error in …` message.
+    messages: Vec<String>,
+    /// One of its projects has a config that loaded, which the
+    /// component compiles with too.
+    compiles_with: Option<std::sync::Arc<svelte_config::ResolvedConfig>>,
+}
+
+/// The Svelte config each component compiles with, the one of the
+/// first project whose program has it, and the errors of the configs of
+/// its projects that failed to load. `None` when Node can't load the
+/// configs.
+fn project_svelte_configs(
+    check: &Ts7Check<'_>,
+    runs: &[svn_typecheck::ts7::ProjectRun],
+    svelte_files: &[&PathBuf],
+) -> Option<(
+    svelte_config::ConfigResolver,
+    HashMap<PathBuf, ConfigErrors>,
+)> {
+    if svelte_files.is_empty() {
+        return None;
+    }
+    let root_directory = check.tsconfig.parent().unwrap_or(check.workspace);
+    // With `--config`, every project's config is looked up from the
+    // root tsconfig's directory.
+    let directory = |run: &svn_typecheck::ts7::ProjectRun| {
+        if check.explicit_config.is_some() {
+            root_directory.to_path_buf()
+        } else {
+            run.tsconfig
+                .parent()
+                .unwrap_or(root_directory)
+                .to_path_buf()
+        }
+    };
+    let mut directories: Vec<PathBuf> = Vec::new();
+    for run in runs {
+        let dir = directory(run);
+        if !directories.contains(&dir) {
+            directories.push(dir);
+        }
+    }
+    let configs = ts7_svelte_config::load(
+        &directories,
+        check.explicit_config.map(|config| (config, root_directory)),
+    )?;
+    let config_of = |run: &svn_typecheck::ts7::ProjectRun| {
+        let dir = directory(run);
+        directories
+            .iter()
+            .position(|d| *d == dir)
+            .map(|at| &configs[at])
+    };
+    let wanted: HashSet<&PathBuf> = svelte_files.iter().copied().collect();
+    let mut of_file: HashMap<PathBuf, Vec<&ts7_svelte_config::ProjectConfig>> = HashMap::new();
+    for run in runs {
+        let Some(config) = config_of(run) else {
+            continue;
+        };
+        for file in run
+            .output
+            .program_files
+            .iter()
+            .filter(|f| wanted.contains(f))
+        {
+            let list = of_file.entry(file.clone()).or_default();
+            if !list
+                .iter()
+                .any(|c| std::sync::Arc::ptr_eq(&c.resolved, &config.resolved))
+            {
+                list.push(config);
+            }
+        }
+    }
+    let mut fixed = HashMap::new();
+    let mut errors = HashMap::new();
+    for (file, list) in of_file {
+        let compiles_with = list
+            .iter()
+            .find(|c| c.load_error.is_none())
+            .map(|c| c.resolved.clone());
+        let messages: Vec<String> = list.iter().filter_map(|c| c.load_error.clone()).collect();
+        fixed.insert(
+            file.clone(),
+            compiles_with
+                .clone()
+                .unwrap_or_else(|| list[0].resolved.clone()),
+        );
+        if !messages.is_empty() {
+            errors.insert(
+                file,
+                ConfigErrors {
+                    messages,
+                    compiles_with,
+                },
+            );
+        }
+    }
+    Some((check.config_resolver.with_file_configs(fixed), errors))
+}
+
+/// What the language server reports on a component whose Svelte config
+/// failed to load, over its first five characters.
+fn config_load_error(path: &Path, message: &str) -> svn_typecheck::CheckDiagnostic {
+    svn_typecheck::CheckDiagnostic {
+        source_path: path.to_path_buf(),
+        line: 1,
+        column: 1,
+        end_line: 1,
+        end_column: 6,
+        severity: svn_typecheck::Severity::Error,
+        code: svn_typecheck::DiagnosticCode::Missing,
+        message: message.to_string(),
+        source: svn_typecheck::DiagnosticSource::Svelte,
+        code_description_url: None,
+        position_unknown: false,
     }
 }
 

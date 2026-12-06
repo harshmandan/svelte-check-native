@@ -216,7 +216,7 @@ pub(crate) fn emit_let_slot_destructure(
     slot_anchor: Option<(u32, svn_core::Range)>,
     depth: usize,
 ) {
-    let inst_local = svn_core::synth_names::instance_local(inst.node_start);
+    let (_, inst_local) = crate::nodes::inline_component::instance_names(inst);
     let indent = "    ".repeat(depth);
     // Upstream's `$$_$$` dummy keeps TS6133 quiet on unused
     // destructure lists; the omega markers are decorative (matched

@@ -24,6 +24,7 @@ pub(crate) fn visit(v: &mut AnalyzeVisitor<'_>, c: &Component) {
     // SVELTE-4-COMPAT: whether a text `slot="x"` names a parent slot.
     let fills_parent_slot = v.components_in_slot_position.contains(&c.range.start);
     collect_component_instantiation(c, fills_parent_slot, v.source, &mut v.summary);
+    name_instantiation(v, c.range.start, &c.name);
     crate::nodes::let_directive::enter_component_like(
         v,
         c.range.start,
@@ -233,7 +234,37 @@ pub(crate) fn collect_instantiation_inner(
             node_start: range_start,
             tag_name_end,
             fills_parent_slot,
+            svelte2tsx_name: String::new(),
         });
+}
+
+/// Name the instantiation [`collect_instantiation_inner`] just recorded
+/// for the node at `start` the way svelte2tsx names it (see
+/// [`ComponentInstantiation::svelte2tsx_name`]). `tag` is the tag name.
+pub(crate) fn name_instantiation(v: &mut AnalyzeVisitor<'_>, start: u32, tag: &str) {
+    let depth = v.handler_depths.get(&start).copied().unwrap_or(0);
+    let Some(inst) = v.summary.component_instantiations.last_mut() else {
+        return;
+    };
+    if inst.node_start != start {
+        return;
+    }
+    inst.svelte2tsx_name = if tag == "svelte:self" {
+        format!("$$_svelteself{depth}")
+    } else {
+        let reversed: String = tag
+            .chars()
+            .rev()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '$' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        format!("$$_{reversed}{depth}")
+    };
 }
 
 /// The parts of a component start tag svelte2tsx's rewrite of it

@@ -22,7 +22,7 @@
 use smallvec::SmallVec;
 use smol_str::SmolStr;
 use svn_core::Range;
-use svn_parser::{AttrValuePart, Fragment};
+use svn_parser::{AttrValuePart, Fragment, Node};
 
 use crate::void_refs::VoidRefRegistry;
 
@@ -423,6 +423,11 @@ pub struct ComponentInstantiation {
     /// names a slot of that parent (and its `let:` names read that slot)
     /// rather than being a prop of its own.
     pub fills_parent_slot: bool,
+    /// The name svelte2tsx gives the instance (`$$_` and the tag name
+    /// reversed, then the number of elements and components around it;
+    /// its constructor is the same name with `C` after it). Two
+    /// instances can share it, each in a block of its own.
+    pub svelte2tsx_name: String,
 }
 
 /// One `bind:NAME={…}` / bare `bind:NAME` directive on a component
@@ -646,6 +651,7 @@ pub fn walk_template(fragment: &Fragment, source: &str) -> TemplateSummary {
         source,
         shadow: ResolverStack::default(),
         scope_marks: Vec::new(),
+        handler_depths: handler_depths(fragment),
         pending_each_items_range: None,
         pending_await_promise_range: None,
         pending_let_owner: None,
@@ -657,6 +663,60 @@ pub fn walk_template(fragment: &Fragment, source: &str) -> TemplateSummary {
     };
     crate::template_scope::walk_with_visitor(fragment, source, &mut visitor);
     visitor.summary
+}
+
+/// How many elements, components and special elements enclose each of
+/// them, as svelte2tsx counts the parents of its element handlers: a
+/// snippet starts over from none, and the doctype is no element.
+fn handler_depths(fragment: &Fragment) -> std::collections::HashMap<u32, u32> {
+    fn walk(fragment: &Fragment, depth: u32, out: &mut std::collections::HashMap<u32, u32>) {
+        for node in &fragment.nodes {
+            match node {
+                Node::Element(e) => {
+                    let counts = !e.name.eq_ignore_ascii_case("!doctype");
+                    out.insert(e.range.start, depth);
+                    walk(&e.children, depth + u32::from(counts), out);
+                }
+                Node::Component(c) => {
+                    out.insert(c.range.start, depth);
+                    walk(&c.children, depth + 1, out);
+                }
+                Node::SvelteElement(s) => {
+                    out.insert(s.range.start, depth);
+                    walk(&s.children, depth + 1, out);
+                }
+                Node::IfBlock(b) => {
+                    walk(&b.consequent, depth, out);
+                    if let Some(alternate) = &b.alternate {
+                        walk(alternate, depth, out);
+                    }
+                }
+                Node::EachBlock(b) => {
+                    walk(&b.body, depth, out);
+                    if let Some(alternate) = &b.alternate {
+                        walk(alternate, depth, out);
+                    }
+                }
+                Node::AwaitBlock(b) => {
+                    if let Some(pending) = &b.pending {
+                        walk(pending, depth, out);
+                    }
+                    if let Some(then) = &b.then_branch {
+                        walk(&then.body, depth, out);
+                    }
+                    if let Some(catch) = &b.catch_branch {
+                        walk(&catch.body, depth, out);
+                    }
+                }
+                Node::KeyBlock(b) => walk(&b.body, depth, out),
+                Node::SnippetBlock(b) => walk(&b.body, 0, out),
+                Node::Text(_) | Node::Interpolation(_) | Node::Comment(_) => {}
+            }
+        }
+    }
+    let mut out = std::collections::HashMap::new();
+    walk(fragment, 0, &mut out);
+    out
 }
 
 #[derive(Default)]
@@ -729,6 +789,9 @@ pub(crate) struct AnalyzeVisitor<'src> {
     /// `leave_scope` / `leave_fragment` pop the matching mark and
     /// truncate the resolver stack back to it.
     pub(crate) scope_marks: Vec<usize>,
+    /// For each element, component and special element (by its start),
+    /// how many of them enclose it (see [`handler_depths`]).
+    pub(crate) handler_depths: std::collections::HashMap<u32, u32>,
     /// Source range of the most recent `{#each EXPR as ...}` outer
     /// expression — stashed by `visit_each_block` and consumed by the
     /// next `enter_scope(Each, …)` call. The walker calls

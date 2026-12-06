@@ -7,7 +7,9 @@ use svn_parser::{SvelteElement, SvelteElementKind};
 
 use crate::nodes::attribute::{WalkCtx, walk_attributes};
 use crate::nodes::event_handler::collect_bubbled_dom_events;
-use crate::nodes::inline_component::{InstantiationRoot, collect_instantiation_inner};
+use crate::nodes::inline_component::{
+    InstantiationRoot, collect_instantiation_inner, name_instantiation,
+};
 use crate::walker::{AnalyzeVisitor, BubbledDomEventScope, ComponentCtor};
 
 pub(crate) fn visit(v: &mut AnalyzeVisitor<'_>, s: &SvelteElement) {
@@ -50,6 +52,7 @@ pub(crate) fn visit(v: &mut AnalyzeVisitor<'_>, s: &SvelteElement) {
                 v.source,
                 &mut v.summary,
             );
+            name_instantiation(v, s.range.start, "svelte:self");
         }
         SvelteElementKind::Component => {
             // Extract `this={X}`. The X expression text becomes
@@ -111,6 +114,7 @@ pub(crate) fn visit(v: &mut AnalyzeVisitor<'_>, s: &SvelteElement) {
                 v.source,
                 &mut v.summary,
             );
+            name_instantiation(v, s.range.start, "svelte:component");
         }
         _ => {}
     }

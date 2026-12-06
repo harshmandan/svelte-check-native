@@ -236,8 +236,7 @@ pub(crate) fn emit_component_call(
     // Per-call-site synthesized locals. Hoisted into a named local
     // when a post-construction emit needs it (`$inst.$on(...)`,
     // `bind:this`, slot-let consumer destructure).
-    let local = svn_core::synth_names::component_local(inst.node_start);
-    let inst_local = svn_core::synth_names::instance_local(inst.node_start);
+    let (local, inst_local) = instance_names(inst);
     // Hoist when ANY post-construction emit needs the instance:
     // `$inst.$on(...)`, `bind:this`, slot-let consumer destructure,
     // OR snippet props, which drive a `const { NAME } =
@@ -1184,4 +1183,19 @@ fn write_js_string_literal_to<W: core::fmt::Write>(out: &mut W, value: &str) {
         };
     }
     let _ = out.write_char('"');
+}
+
+/// The constructor and instance locals of an instantiation. For the
+/// content mapper they are svelte2tsx's names: a message naming one
+/// reads the same, and instances sharing a name report one problem once.
+pub(crate) fn instance_names(inst: &svn_analyze::ComponentInstantiation) -> (String, String) {
+    if crate::util::content_mapper_mode() && !inst.svelte2tsx_name.is_empty() {
+        let name = &inst.svelte2tsx_name;
+        (format!("{name}C"), name.clone())
+    } else {
+        (
+            svn_core::synth_names::component_local(inst.node_start),
+            svn_core::synth_names::instance_local(inst.node_start),
+        )
+    }
 }

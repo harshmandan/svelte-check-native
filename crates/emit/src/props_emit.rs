@@ -465,6 +465,17 @@ fn write_slot_attr_expr(
         write_type_valued_expr(out, t, is_ts);
         return;
     }
+    // svelte2tsx writes a text value in double quotes as it stands
+    // (`attributeStrValueAsJsExpression`): a quote or a line break in
+    // it breaks the file, which TypeScript 7 reports.
+    if let svn_analyze::SlotAttrExpr::Literal(text) = expr
+        && crate::util::content_mapper_mode()
+    {
+        out.push('"');
+        out.push_str(text);
+        out.push('"');
+        return;
+    }
     out.push('(');
     write_slot_attr_expr_inner(out, source, expr, is_ts);
     out.push(')');

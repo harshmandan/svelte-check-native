@@ -579,8 +579,10 @@ fn run() -> ExitCode {
         (
             None,
             svelte_config::SvelteConfigSummary {
-                ts_scripts_transpiled: svelte_config::ResolvedConfig::without_config()
-                    .ts_scripts_transpiled,
+                // svelte-check's TypeScript 7 mode keeps TypeScript out
+                // of the fallback preprocessing: Svelte parses it itself.
+                ts_scripts_transpiled: !ts7_mode
+                    && svelte_config::ResolvedConfig::without_config().ts_scripts_transpiled,
                 ..svelte_config::SvelteConfigSummary::default()
             },
         )

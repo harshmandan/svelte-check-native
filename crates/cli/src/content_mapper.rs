@@ -133,6 +133,14 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
                 for (v, s, len) in runs {
                     out.push([vs + v, len, ss + lead + s, len, 0]);
                 }
+            } else if let Some(spans) = aligned_spans(vt, st) {
+                // A rewritten line (`export let x;` with its kit type
+                // inserted, say): the source text it keeps maps as it
+                // stands, as svelte2tsx's chunks do, and text inserted
+                // before an identifier is an atom of the empty range there.
+                for [v, vl, s, sl, kind] in spans {
+                    out.push([vs + v, vl, ss + s, sl, kind]);
+                }
             } else if ve > vs && se > ss {
                 out.push([vs, ve - vs, ss, se - ss, 1]);
             }
@@ -320,6 +328,82 @@ fn inserted_into(emitted: &str, source: &str) -> Option<Vec<(u32, u32, u32)>> {
         i += 1;
     }
     Some(runs)
+}
+
+/// The spans of an emitted line `emitted` that rewrites the source line
+/// `source`: each stretch of at least three characters the two share,
+/// in order (a longest common subsequence), maps verbatim; text the
+/// emitted line inserts right before such a stretch that starts an
+/// identifier in the source is an atom of the empty range there (the
+/// prepended-to-identifier rule of svelte2tsx's span map, whose script
+/// identifiers are all source spans). `None` when they share no such
+/// stretch, or the lines are too long to align.
+fn aligned_spans(emitted: &str, source: &str) -> Option<Vec<[u32; 5]>> {
+    const MIN_RUN: usize = 3;
+    let (e, s) = (emitted.as_bytes(), source.as_bytes());
+    if e.is_empty() || s.is_empty() || e.len().saturating_mul(s.len()) > 4_000_000 {
+        return None;
+    }
+    // The longest common stretch first, then the same on each side of it
+    // (the matching blocks of a sequence matcher).
+    let mut runs: Vec<(usize, usize, usize)> = Vec::new();
+    let mut pending = vec![(0, e.len(), 0, s.len())];
+    while let Some((e0, e1, s0, s1)) = pending.pop() {
+        let (mut best_i, mut best_j, mut best_len) = (0, 0, 0);
+        let mut prev = vec![0usize; s1 - s0 + 1];
+        for i in e0..e1 {
+            let mut row = vec![0usize; s1 - s0 + 1];
+            for j in s0..s1 {
+                if e[i] == s[j] {
+                    let len = prev[j - s0] + 1;
+                    row[j - s0 + 1] = len;
+                    if len > best_len {
+                        (best_i, best_j, best_len) = (i + 1 - len, j + 1 - len, len);
+                    }
+                }
+            }
+            prev = row;
+        }
+        if best_len < MIN_RUN {
+            continue;
+        }
+        runs.push((best_i, best_j, best_len));
+        pending.push((e0, best_i, s0, best_j));
+        pending.push((best_i + best_len, e1, best_j + best_len, s1));
+    }
+    runs.sort_unstable();
+    let is_ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$';
+    let mut spans = Vec::new();
+    let mut emitted_end = 0usize;
+    for (mut i, mut j, mut len) in runs {
+        // A stretch that opens with whitespace before an identifier,
+        // right after inserted text: the whitespace goes with the
+        // inserted text, so the identifier is what it is prepended to.
+        let blank = s[j..j + len]
+            .iter()
+            .take_while(|c| c.is_ascii_whitespace())
+            .count();
+        if blank > 0 && blank < len && is_ident(s[j + blank]) && i > emitted_end {
+            (i, j, len) = (i + blank, j + blank, len - blank);
+        }
+        if len < MIN_RUN
+            || !emitted.is_char_boundary(i)
+            || !emitted.is_char_boundary(i + len)
+            || !source.is_char_boundary(j)
+            || !source.is_char_boundary(j + len)
+        {
+            continue;
+        }
+        let starts_identifier = is_ident(s[j]) && (j == 0 || !is_ident(s[j - 1]));
+        let inserted = &emitted[emitted_end..i];
+        if starts_identifier && !inserted.trim().is_empty() {
+            let start = emitted_end + (inserted.len() - inserted.trim_start().len());
+            spans.push([start as u32, (i - start) as u32, j as u32, 0, 1]);
+        }
+        spans.push([i as u32, len as u32, j as u32, len as u32, 0]);
+        emitted_end = i + len;
+    }
+    spans.iter().any(|m| m[4] == 0).then_some(spans)
 }
 
 /// Virtual spans must not overlap. The emitter's maps nest (a component
@@ -663,7 +747,20 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{fallback_script, svelte2tsx_attributes};
+    use super::{aligned_spans, fallback_script, svelte2tsx_attributes};
+
+    #[test]
+    fn rewritten_line_keeps_its_source_text() {
+        let source = "  export let form;";
+        let emitted = "let /** @type {T} */ form;";
+        let spans = aligned_spans(emitted, source).unwrap();
+        // `let ` and `form;` map where they stand; the JSDoc inserted
+        // before `form` is an atom of the empty range at it.
+        assert_eq!(
+            spans,
+            [[0, 3, 9, 3, 0], [4, 17, 13, 0, 1], [21, 5, 13, 5, 0]]
+        );
+    }
 
     #[test]
     fn attributes_read_like_svelte2tsx() {

@@ -187,7 +187,8 @@ pub(crate) fn collect_slot_def(
                     && !v.parts.is_empty()
                 {
                     entries.push(SlotAttr::Prop {
-                        upstream: None,
+                        // svelte2tsx's stand-in string for such a value.
+                        upstream: Some("\"__svelte_ts_string\"".to_string()),
                         name: p.name.clone(),
                         expr: SlotAttrExpr::Resolved(ResolvedSlotExpr::Type("string".to_string())),
                     });

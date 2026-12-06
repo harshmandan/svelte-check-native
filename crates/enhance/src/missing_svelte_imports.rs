@@ -149,6 +149,10 @@ pub fn module_stubs(
 pub struct SvelteImportResolver {
     /// `None` under the kill-switch.
     resolver: Option<Resolver>,
+    /// The same resolution with no extension added to the request, for a
+    /// package `imports` specifier (`#…`): TypeScript takes the target it
+    /// maps to as written.
+    exact: Option<Resolver>,
     /// Whether missing imports are reported.
     reports: bool,
     /// The program's `checkJs`; `None` when the tsconfig chain leaves it
@@ -165,6 +169,7 @@ impl SvelteImportResolver {
     pub fn disabled() -> Self {
         Self {
             resolver: None,
+            exact: None,
             reports: false,
             check_js: None,
             skip_lib_check: false,
@@ -192,6 +197,10 @@ impl SvelteImportResolver {
             .unwrap_or_default();
         let options = resolve_options(tsconfig);
         Self {
+            exact: Some(Resolver::new(ResolveOptions {
+                fully_specified: true,
+                ..options.clone()
+            })),
             resolver: Some(Resolver::new(options)),
             reports,
             check_js: compiler_options.check_js,
@@ -206,6 +215,10 @@ impl SvelteImportResolver {
         match self.resolver.as_ref().filter(|_| self.reports) {
             None => true,
             Some(resolver) => {
+                let resolver = match &self.exact {
+                    Some(exact) if specifier.starts_with('#') => exact,
+                    _ => resolver,
+                };
                 resolver.resolve(dir, specifier).is_ok()
                     || sidecar_specifier(specifier)
                         .is_some_and(|sidecar| resolver.resolve(dir, &sidecar).is_ok())

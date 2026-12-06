@@ -2622,7 +2622,7 @@ fn check_project(
         // ones: kept out of the overlay's `files`, so checked (and
         // reported) only as files the program reaches. The walk starts
         // from what the workspace's components and modules import.
-        let external_components = if disable_enhance {
+        let mut external_components = if disable_enhance {
             svn_enhance::ExternalComponents::default()
         } else {
             let mut entries: Vec<(PathBuf, Vec<String>)> = svelte_sources
@@ -2643,6 +2643,12 @@ fn check_project(
                 allow_js,
             )
         };
+        // TSGO-ENHANCEMENT: the external components' imports resolve
+        // from their own packages; set up before their overlays are
+        // written.
+        session_ref.link_external_packages(&external_components.components);
+        session_ref
+            .set_external_import_rewrites(std::mem::take(&mut external_components.import_rewrites));
         let first_external = svelte_sources.len();
         for (file, result) in read_ordered(&external_components.components) {
             match result {

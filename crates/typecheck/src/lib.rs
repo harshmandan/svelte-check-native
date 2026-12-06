@@ -365,6 +365,14 @@ pub struct CheckSession {
     /// TSGO-ENHANCEMENT: directories outside the workspace holding
     /// components that get overlays; see [`Self::set_external_roots`].
     external_roots: Vec<PathBuf>,
+    /// TSGO-ENHANCEMENT: specifiers rewritten in the overlays of
+    /// components outside the workspace; see
+    /// [`Self::set_external_import_rewrites`].
+    external_import_rewrites:
+        std::sync::OnceLock<std::collections::HashMap<PathBuf, Vec<(String, String)>>>,
+    /// TSGO-ENHANCEMENT: the `package.json` copies
+    /// [`Self::link_external_packages`] wrote, kept by the cache GC.
+    external_package_files: std::sync::OnceLock<Vec<PathBuf>>,
 }
 
 /// TSGO-ENHANCEMENT: a declaration standing in for a module that does
@@ -423,6 +431,8 @@ impl CheckSession {
             stub_paths: Vec::new(),
             stub_root_dirs: Vec::new(),
             external_roots: Vec::new(),
+            external_import_rewrites: std::sync::OnceLock::new(),
+            external_package_files: std::sync::OnceLock::new(),
         })
     }
 
@@ -444,6 +454,73 @@ impl CheckSession {
     /// the workspace do.
     pub fn set_external_roots(&mut self, roots: Vec<PathBuf>) {
         self.external_roots = roots;
+    }
+
+    /// TSGO-ENHANCEMENT: package specifiers in the overlays of
+    /// components outside the workspace to write as the relative paths
+    /// they resolve to from the component itself (its package's
+    /// `imports` map and references to itself), by component source.
+    /// Set once, before those components are prepared.
+    pub fn set_external_import_rewrites(&self, rewrites: Vec<(PathBuf, Vec<(String, String)>)>) {
+        let _ = self
+            .external_import_rewrites
+            .set(rewrites.into_iter().collect());
+    }
+
+    /// TSGO-ENHANCEMENT: make the imports of components outside the
+    /// workspace resolve from their overlays the way they do from the
+    /// components themselves. The overlay sits at the component's
+    /// mirror in the cache, so the compiler's `node_modules` lookup and
+    /// `package.json` scope start there. Beside the mirror of every
+    /// directory above each component that holds a `node_modules`, a
+    /// link to it; beside the mirror of every one that holds a
+    /// `package.json`, a copy. Best effort: a link that can't be made
+    /// leaves that lookup as it was.
+    ///
+    /// `components` are all the components outside the workspace that
+    /// get overlays. Only those outside any `node_modules` get links, and
+    /// no link stands where one of them has its mirror, or the cache's
+    /// files would be written through it into the real `node_modules`.
+    /// Call before those components are prepared.
+    pub fn link_external_packages(&self, components: &[PathBuf]) {
+        let in_node_modules = |path: &Path| {
+            path.components()
+                .any(|c| c.as_os_str() == svn_core::NODE_MODULES_DIR)
+        };
+        let mut done: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+        let mut written: Vec<PathBuf> = Vec::new();
+        for component in components {
+            if component.starts_with(&self.layout.workspace) || in_node_modules(component) {
+                continue;
+            }
+            let Some(dir) = component.parent() else {
+                continue;
+            };
+            for ancestor in dir.ancestors() {
+                if !done.insert(ancestor.to_path_buf()) {
+                    break;
+                }
+                let mirror = self.layout.mirror_path(ancestor);
+                let package_json = ancestor.join("package.json");
+                if let Ok(text) = std::fs::read_to_string(&package_json) {
+                    let copy = mirror.join("package.json");
+                    if write_if_changed(&copy, &text).is_ok() {
+                        written.push(copy);
+                    }
+                }
+                let node_modules = ancestor.join(svn_core::NODE_MODULES_DIR);
+                let at = mirror.join(svn_core::NODE_MODULES_DIR);
+                if components.iter().any(|c| c.starts_with(&node_modules)) {
+                    if std::fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
+                        let _ = std::fs::remove_file(&at).or_else(|_| std::fs::remove_dir(&at));
+                    }
+                } else if node_modules.is_dir() {
+                    let _ = std::fs::create_dir_all(&mirror);
+                    link_directory(&node_modules, &at);
+                }
+            }
+        }
+        let _ = self.external_package_files.set(written);
     }
 
     /// TSGO-ENHANCEMENT: the stub files [`Self::add_module_stubs`] wrote.
@@ -538,7 +615,14 @@ impl CheckSession {
         // [`emit_space_overlay_text`] for how the emit text is either
         // dropped here (lazily reloadable from the identical disk
         // copy) or retained (rewrite changed bytes).
-        let disk_text = overlay_disk_text(&input, &gen_path, &layout.workspace);
+        let disk_text = overlay_disk_text(
+            &input,
+            &gen_path,
+            &layout.workspace,
+            self.external_import_rewrites
+                .get()
+                .and_then(|rewrites| rewrites.get(&input.source_path)),
+        );
         // A kit file's typed copy is mapped back by its splices alone,
         // so the external-import rewrite joins them and the mapper reads
         // the copy exactly as written.
@@ -736,6 +820,13 @@ impl CheckSession {
             std::collections::HashSet::with_capacity(prepared.len() * 2);
 
         written_paths.extend(self.stub_paths.iter().cloned());
+        written_paths.extend(
+            self.external_package_files
+                .get()
+                .into_iter()
+                .flatten()
+                .cloned(),
+        );
         let mut js_overlay_paths: Vec<PathBuf> = Vec::new();
         // Fold the per-input results in input order.
         for p in prepared {
@@ -1118,16 +1209,55 @@ impl CheckSession {
 /// on the same physical line — only arises for mid-expression dynamic
 /// `import()` of an external path and was equally untranslatable
 /// before the disk/emit split.)
-fn overlay_disk_text(input: &CheckInput, gen_path: &Path, workspace: &Path) -> Option<String> {
+fn overlay_disk_text(
+    input: &CheckInput,
+    gen_path: &Path,
+    workspace: &Path,
+    import_rewrites: Option<&Vec<(String, String)>>,
+) -> Option<String> {
     if !matches!(input.kind, InputKind::Svelte | InputKind::SvelteAuxiliary) {
         return None;
     }
+    // TSGO-ENHANCEMENT: specifiers of a component outside the
+    // workspace that resolve into its own package.
+    let rewritten = import_rewrites.map(|r| path_utils::rewrite_specifiers(&input.generated_ts, r));
     Some(path_utils::rewrite_external_imports(
-        &input.generated_ts,
+        rewritten.as_deref().unwrap_or(&input.generated_ts),
         &input.source_path,
         gen_path,
         workspace,
     ))
+}
+
+/// A directory link at `at` to `target`, replacing a link that points
+/// elsewhere. A symbolic link, or on Windows, where one needs a
+/// privilege, a junction when it can't be made.
+fn link_directory(target: &Path, at: &Path) {
+    if std::fs::read_link(at).is_ok_and(|current| current == target) {
+        return;
+    }
+    if std::fs::symlink_metadata(at).is_ok_and(|m| m.file_type().is_symlink()) {
+        let _ = std::fs::remove_file(at).or_else(|_| std::fs::remove_dir(at));
+    } else if at.exists() {
+        // Something of the cache's own (a mirrored directory) is there.
+        return;
+    }
+    #[cfg(unix)]
+    {
+        let _ = std::os::unix::fs::symlink(target, at);
+    }
+    #[cfg(windows)]
+    {
+        if std::os::windows::fs::symlink_dir(target, at).is_err() {
+            let _ = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(at)
+                .arg(target)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+        }
+    }
 }
 
 /// `text` with each `(byte offset, insertion)` spliced in; offsets are
@@ -3137,7 +3267,7 @@ mod tests {
             kind: InputKind::Svelte,
             is_ts_overlay: true,
         };
-        let disk = overlay_disk_text(&input, &gen_path, Path::new("/ws"))
+        let disk = overlay_disk_text(&input, &gen_path, Path::new("/ws"), None)
             .expect("svelte overlays produce a disk text");
         // The specifier resolves outside the workspace, so the disk
         // copy rewrites it — with a different byte length.

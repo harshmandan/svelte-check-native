@@ -63,6 +63,30 @@ pub(crate) fn rewrite_external_imports(
     out
 }
 
+/// TSGO-ENHANCEMENT: `overlay_text` with each module specifier listed
+/// in `rewrites` replaced by its replacement (see
+/// `Session::set_external_import_rewrites`). Same specifier set as
+/// [`rewrite_external_imports`].
+pub(crate) fn rewrite_specifiers(overlay_text: &str, rewrites: &[(String, String)]) -> String {
+    if rewrites.is_empty() {
+        return overlay_text.to_string();
+    }
+    let mut out = String::with_capacity(overlay_text.len());
+    let mut copy_from = 0;
+    for (start, end) in specifier_spans(overlay_text) {
+        let Some(specifier) = overlay_text.get(start + 1..end - 1) else {
+            continue;
+        };
+        if let Some((_, replacement)) = rewrites.iter().find(|(from, _)| from == specifier) {
+            out.push_str(&overlay_text[copy_from..start + 1]);
+            out.push_str(replacement);
+            copy_from = end - 1;
+        }
+    }
+    out.push_str(&overlay_text[copy_from..]);
+    out
+}
+
 /// Where upstream splices the external-import rewrite into a SvelteKit
 /// file's typed copy: `(byte offset just past the opening quote,
 /// prefix)` for each `../` specifier that leaves the workspace.

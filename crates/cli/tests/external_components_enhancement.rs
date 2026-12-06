@@ -257,3 +257,61 @@ fn a_javascript_component_gets_the_tsgo_output() {
     let (diagnostics, _) = check(dir.path(), &[]);
     assert_eq!(diagnostics, vec![at(1, 17, "2307"), at(4, 24, "7006")]);
 }
+
+#[test]
+fn imports_inside_another_package_resolve_from_that_package() {
+    // `dep` is a dependency of `packages/ui` alone, and `#lib/*` maps
+    // through `packages/ui`'s own `imports` (the app maps it elsewhere).
+    // The default engine resolves both from the component, so the
+    // callback parameter is typed `string` and only the deliberate
+    // mistake is reported.
+    let dir = monorepo(&[
+        (
+            "packages/ui/package.json",
+            r##"{ "name": "@repro/ui", "version": "0.0.0", "type": "module",
+                 "exports": { "./link-list": "./src/LinkList.svelte" },
+                 "imports": { "#lib/*": "./src/lib/*" } }"##,
+        ),
+        (
+            "packages/ui/node_modules/dep/package.json",
+            r#"{ "name": "dep", "type": "module", "exports": { ".": { "types": "./index.d.ts" } } }"#,
+        ),
+        (
+            "packages/ui/node_modules/dep/index.d.ts",
+            "export declare function label(key: string): string;\n",
+        ),
+        (
+            "packages/ui/src/lib/shout.ts",
+            "export function shout(text: string): string {\n\treturn text.toUpperCase();\n}\n",
+        ),
+        (
+            "packages/ui/src/LinkList.svelte",
+            "<script lang=\"ts\">\n\timport { label } from 'dep';\n\timport { shout } from '#lib/shout.js';\n\
+             \tlet { keys, href }: { keys: string[]; href: (text: ReturnType<typeof label>) => ReturnType<typeof shout> } = $props();\n\
+             </script>\n\n{#each keys as key}<a href={href(label(key))}>{shout(key)}</a>{/each}\n",
+        ),
+        (
+            "apps/web/package.json",
+            r##"{ "name": "web", "private": true, "type": "module",
+                 "imports": { "#lib/*": "./src/elsewhere/*" } }"##,
+        ),
+        (
+            "apps/web/src/routes/Page.svelte",
+            "<script lang=\"ts\">\n\timport Exported from '@repro/ui/link-list';\n</script>\n\n\
+             <Exported keys={['a']} href={(text) => text.toUpperCase()} />\n\
+             <Exported keys={['a']} href={(text) => text.toFixed()} />\n",
+        ),
+    ]);
+    let (diagnostics, completed) = check(dir.path(), &[]);
+    assert_eq!(diagnostics, vec![at(5, 44, "2551")]);
+    assert_eq!(
+        completed,
+        "COMPLETED 1 FILES 1 ERRORS 0 WARNINGS 1 FILES_WITH_PROBLEMS"
+    );
+    // Nothing of the cache is written into the other package.
+    let entries: Vec<_> = fs::read_dir(dir.path().join("packages/ui/node_modules"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(entries, vec![std::ffi::OsString::from("dep")]);
+}

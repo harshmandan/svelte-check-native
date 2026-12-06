@@ -53,6 +53,14 @@ pub struct ExternalComponents {
     /// the `paths` entries that reach it. A specifier that resolves to
     /// different files from different importers is left out.
     pub aliases: Vec<(String, PathBuf)>,
+    /// For components outside the workspace (and outside
+    /// `node_modules`), the package specifiers they import that resolve
+    /// into their own package, each with the relative path it resolves
+    /// to from the component's directory. The overlay sits in the
+    /// cache, where a package's `imports` map and references to itself
+    /// would be looked up in the wrong `package.json`; a relative path
+    /// reaches the same file through the root's `rootDirs` pair.
+    pub import_rewrites: Vec<(PathBuf, Vec<(String, String)>)>,
 }
 
 /// Follow the imports of `entries` — the workspace's components and
@@ -197,11 +205,67 @@ pub fn external_components(
         .collect();
     aliases.sort();
     let roots = roots_of(workspace, &components);
+    let import_rewrites = components
+        .iter()
+        .filter(|c| !c.starts_with(workspace) && !in_node_modules(c))
+        .filter_map(|component| {
+            let root = roots.iter().find(|r| component.starts_with(r))?;
+            let dir = component.parent()?;
+            let rewrites: Vec<(String, String)> = specifiers_of(component)
+                .into_iter()
+                .filter(|spec| !names_path(spec))
+                .filter_map(|spec| {
+                    let key = resolve_key(dir, &spec, &scopes);
+                    let target = resolved.get(&key)?.as_ref()?;
+                    (target.starts_with(root) && !in_node_modules(target))
+                        .then(|| relative_import(dir, target))
+                        .flatten()
+                        .map(|path| (spec, path))
+                })
+                .collect();
+            (!rewrites.is_empty()).then(|| (component.clone(), rewrites))
+        })
+        .collect();
     ExternalComponents {
         components,
         roots,
         aliases,
+        import_rewrites,
     }
+}
+
+/// The relative specifier from `dir` that names `target` the way the
+/// compiler maps it back: a TypeScript source by the JavaScript file it
+/// compiles to, anything else by its own name.
+fn relative_import(dir: &Path, target: &Path) -> Option<String> {
+    let name = target.file_name()?.to_str()?;
+    let js_name = [
+        (".d.ts", ".js"),
+        (".d.mts", ".mjs"),
+        (".d.cts", ".cjs"),
+        (".ts", ".js"),
+        (".tsx", ".jsx"),
+        (".mts", ".mjs"),
+        (".cts", ".cjs"),
+    ]
+    .iter()
+    .find_map(|(from, to)| name.strip_suffix(from).map(|stem| format!("{stem}{to}")))
+    .unwrap_or_else(|| name.to_string());
+    let target_dir = target.parent()?;
+    let common = dir.ancestors().find(|a| target_dir.starts_with(a))?;
+    let ups = dir.strip_prefix(common).ok()?.components().count();
+    let down = target_dir.strip_prefix(common).ok()?;
+    let mut parts: Vec<String> = if ups == 0 {
+        vec![".".to_string()]
+    } else {
+        vec!["..".to_string(); ups]
+    };
+    parts.extend(
+        down.components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned()),
+    );
+    parts.push(js_name);
+    Some(parts.join("/"))
 }
 
 /// A module an import reaches.
@@ -551,5 +615,28 @@ fn compiler_resolve_options(tsconfig: &Path) -> ResolveOptions {
         condition_names: conditions,
         main_fields: strings(&["types", "typings", "main"]),
         ..ResolveOptions::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::relative_import;
+    use std::path::Path;
+
+    #[test]
+    fn a_relative_import_names_typescript_by_its_javascript() {
+        let dir = Path::new("/repo/packages/ui/src");
+        assert_eq!(
+            relative_import(dir, Path::new("/repo/packages/ui/src/lib/shout.ts")).as_deref(),
+            Some("./lib/shout.js")
+        );
+        assert_eq!(
+            relative_import(dir, Path::new("/repo/packages/ui/types/index.d.mts")).as_deref(),
+            Some("../types/index.mjs")
+        );
+        assert_eq!(
+            relative_import(dir, Path::new("/repo/packages/ui/src/Item.svelte")).as_deref(),
+            Some("./Item.svelte")
+        );
     }
 }

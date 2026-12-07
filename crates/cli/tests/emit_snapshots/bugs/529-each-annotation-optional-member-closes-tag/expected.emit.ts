@@ -6,6 +6,7 @@ function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
         for (let row of __svn_each_items(rows)) {
+            let i = 1;
             row.b;
             i;
         }

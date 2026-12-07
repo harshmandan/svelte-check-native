@@ -9,7 +9,10 @@
 //! `expected_token` at its start, not a syntax error inside one long
 //! expression, and without TypeScript an `as` ends the expression. A
 //! `{@const}` reads its pattern and an `=` before the expression. Each
-//! case below is what svelte 5.57.2's `parse()` reports for the template.
+//! case below is what svelte 5.60.2's `parse()` reports for the template.
+//! Without TypeScript, an error the component would not have as
+//! TypeScript becomes `js_parse_error` with a hint at `lang="ts"`
+//! (`typescript_hint.rs`).
 
 use std::path::Path;
 use svn_lint::CompatFeatures;
@@ -445,8 +448,8 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{a as b}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
             21,
         )),
     ),
@@ -828,7 +831,7 @@ const CASES: &[(bool, &str, Expected)] = &[
         "{<T>a}",
         Some((
             "js_parse_error",
-            "Unexpected token\nhttps://svelte.dev/e/js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
             19,
         )),
     ),
@@ -837,8 +840,8 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{a!}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
             20,
         )),
     ),
@@ -847,8 +850,8 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{a!.b}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
             20,
         )),
     ),
@@ -857,8 +860,8 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{x = 1 as const}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
             25,
         )),
     ),
@@ -1057,9 +1060,9 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{#if x}{@const a: number = 1}{/if}",
         Some((
-            "expected_token",
-            "Expected token =\nhttps://svelte.dev/e/expected_token",
-            31,
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
+            34,
         )),
     ),
     (true, "{#if x}{@const a: number = 1}{/if}", None),
@@ -1087,8 +1090,8 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{#if x}{@const a = b as c}{/if}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
             39,
         )),
     ),
@@ -1327,8 +1330,8 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{a satisfies b}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
             21,
         )),
     ),
@@ -1501,8 +1504,8 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{#if a satisfies b}x{/if}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
             25,
         )),
     ),

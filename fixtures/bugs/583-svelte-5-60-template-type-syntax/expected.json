@@ -1,0 +1,8 @@
+{
+    "errors": [
+        { "file": "src/ConstOptional.svelte", "line": 4, "column": 65, "code": 2339 },
+        { "file": "src/EachKey.svelte", "line": 4, "column": 68, "code": 2339 },
+        { "file": "src/SnippetArrow.svelte", "line": 3, "column": 43, "code": 2339 }
+    ],
+    "_note": "Template type syntax Svelte 5.60 reads and 5.57 rejected: an optional property (`?:`) in an {#each} context's or a {@const}'s type annotation, and an arrow function type (`() => void`) in a snippet's type parameters. Svelte now writes a space over the `?` instead of dropping it, so positions after it line up, and match_bracket skips the `>` of `=>`. Our parser read them as 5.57 did, so these components failed to parse and were left out of the check without a word. Each holds one deliberate error, which svelte-check --tsgo reports at the same place."
+}

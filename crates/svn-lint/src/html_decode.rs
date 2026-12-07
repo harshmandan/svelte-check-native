@@ -30,9 +30,15 @@ pub(crate) fn decode_character_references(text: &str, is_attribute_value: bool) 
         out.push_str(&rest[..amp]);
         let after = &rest[amp + 1..];
         match reference(after, is_attribute_value) {
-            Some((len, code)) => {
+            Some((len, Decoded::Code(code))) => {
                 let code = validate_code(code, is_attribute_value);
-                out.push(char::from_u32(code).unwrap_or('\0'));
+                out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
+                rest = &after[len..];
+            }
+            // A name that stands for several code points is written as
+            // they are.
+            Some((len, Decoded::Sequence(points))) => {
+                out.extend(points.iter().filter_map(|&point| char::from_u32(point)));
                 rest = &after[len..];
             }
             None => {
@@ -45,10 +51,17 @@ pub(crate) fn decode_character_references(text: &str, is_attribute_value: bool) 
     Cow::Owned(out)
 }
 
+/// What a reference stands for.
+enum Decoded {
+    /// One code point, which the compiler validates.
+    Code(u32),
+    /// Several, written as they are.
+    Sequence(&'static [u32]),
+}
+
 /// The reference at the start of `text` (what follows an `&`): its
-/// length and its code point. `None` when there is none, or when it
-/// stands for code point 0, which the compiler leaves as written.
-fn reference(text: &str, is_attribute_value: bool) -> Option<(usize, u32)> {
+/// length and what it stands for. `None` when there is none.
+fn reference(text: &str, is_attribute_value: bool) -> Option<(usize, Decoded)> {
     if let Some(number) = text.strip_prefix('#') {
         let (digits, radix) = match number.strip_prefix(['x', 'X']) {
             Some(hex) => (hex, 16),
@@ -67,14 +80,14 @@ fn reference(text: &str, is_attribute_value: bool) -> Option<(usize, u32)> {
         }
         // A number too large to hold is no valid code point either way.
         let code = u32::from_str_radix(&digits[..count], radix).unwrap_or(u32::MAX);
-        return (code != 0).then_some((len, code));
+        return Some((len, Decoded::Code(code)));
     }
     let first = usize::from(*text.as_bytes().first()?);
     ENTITIES_BY_FIRST_BYTE
         .get(first)?
         .iter()
         .find_map(|&index| {
-            let (name, code) = ENTITIES[usize::from(index)];
+            let (name, points) = ENTITIES[usize::from(index)];
             let after = text.strip_prefix(name)?;
             if is_attribute_value && !name.ends_with(';') {
                 let next = after.chars().next();
@@ -82,7 +95,13 @@ fn reference(text: &str, is_attribute_value: bool) -> Option<(usize, u32)> {
                     return None;
                 }
             }
-            Some((name.len(), code))
+            Some((
+                name.len(),
+                match points {
+                    [code] => Decoded::Code(*code),
+                    _ => Decoded::Sequence(points),
+                },
+            ))
         })
 }
 
@@ -102,8 +121,8 @@ static ENTITIES_BY_FIRST_BYTE: std::sync::LazyLock<Vec<Vec<u16>>> =
         by_first
     });
 
-/// The code point the compiler writes for `code`: 0 for one HTML
-/// forbids.
+/// The code point the compiler writes for `code`: U+FFFD for one the
+/// numeric character reference rules replace.
 fn validate_code(code: u32, is_attribute_value: bool) -> u32 {
     // Outside an attribute value a line feed collapses with the
     // whitespace around it anyway.
@@ -111,17 +130,10 @@ fn validate_code(code: u32, is_attribute_value: bool) -> u32 {
         return 32;
     }
     match code {
-        0..=127 => code,
+        // NUL, UTF-16 surrogate halves and anything past U+10FFFF.
+        0 | 55296..=57343 | 0x11_0000.. => 0xfffd,
+        1..=127 | 160..=55295 | 57344..=0x10_ffff => code,
         128..=159 => WINDOWS_1252[(code - 128) as usize],
-        160..=55295 => code,
-        // UTF-16 surrogate halves.
-        55296..=57343 => 0,
-        57344..=65535 => code,
-        // Supplementary multilingual and ideographic planes.
-        65536..=196_607 => code,
-        // Supplementary special-purpose plane.
-        917_504..=917_631 | 917_760..=917_999 => code,
-        _ => 0,
     }
 }
 
@@ -145,7 +157,10 @@ mod tests {
         assert_eq!(attr("?a=1&amp=2"), "?a=1&amp=2");
         assert_eq!(attr("a&amp b"), "a& b");
         assert_eq!(attr("&#128;"), "\u{20ac}");
-        assert_eq!(attr("&#0;"), "&#0;");
+        assert_eq!(attr("&#0;"), "\u{fffd}");
+        assert_eq!(attr("&#xD800;&#x110000;"), "\u{fffd}\u{fffd}");
+        assert_eq!(attr("&#x30000;&#xF0000;"), "\u{30000}\u{f0000}");
+        assert_eq!(attr("&NotEqualTilde;"), "\u{2242}\u{338}");
         assert_eq!(attr("&bogus;"), "&bogus;");
         assert_eq!(
             decode_character_references("a&#10;b", false).into_owned(),

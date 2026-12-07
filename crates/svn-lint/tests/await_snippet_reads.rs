@@ -3,12 +3,13 @@
 //!
 //! A `then` / `catch` value is read with the compiler's pattern reader:
 //! its bracket matcher, then acorn, then the type annotation, which the
-//! compiler reads after rewriting `?:` to `:` while keeping the rewritten
-//! positions. So `v: { a?: number }` ends one character early, on the
-//! type's own `}`, and that `}` closes the tag. A snippet's parameter list
+//! compiler reads only in TypeScript. A snippet's parameter list
 //! is found by counting parentheses one character at a time, strings and
 //! comments included, and then read by acorn as an arrow function's. Each
-//! case below is what svelte 5.57.2's `parse()` reports for the template.
+//! case below is what svelte 5.60.2's `parse()` reports for the template.
+//! Without TypeScript, an error the component would not have as
+//! TypeScript becomes `js_parse_error` with a hint at `lang="ts"`
+//! (`typescript_hint.rs`).
 
 use std::path::Path;
 use svn_lint::CompatFeatures;
@@ -22,36 +23,36 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{#await p then v: { a?: number }}x{/await}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
-            31,
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
+            34,
         )),
     ),
     (
         false,
         "{#await p}{:then v: { a?: number }}x{/await}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
-            33,
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
+            36,
         )),
     ),
     (
         false,
         "{#await p}{:catch e: { a?: number }}x{/await}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
-            34,
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
+            37,
         )),
     ),
     (
         false,
         "{#await p catch e: { a?: number }}x{/await}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
-            32,
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
+            35,
         )),
     ),
     (

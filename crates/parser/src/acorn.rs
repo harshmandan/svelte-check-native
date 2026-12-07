@@ -39,6 +39,22 @@ fn source_type(ts: bool) -> SourceType {
     SourceType::default().with_module(true).with_typescript(ts)
 }
 
+std::thread_local! {
+    /// Set while [`crate::parse_all_template_runs_as_typescript`] runs.
+    static FLOW_CASTS_FAIL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` with every TypeScript read that succeeds also read by oxc,
+/// so that a Flow-style cast (`(x: T)`), which acorn-typescript reads as
+/// `TSTypeCastExpression` but isn't TypeScript, fails. The compiler's
+/// TypeScript retry for its missing-`lang="ts"` hint rules those out.
+pub(crate) fn with_flow_casts_failing<R>(f: impl FnOnce() -> R) -> R {
+    let previous = FLOW_CASTS_FAIL.with(|flag| flag.replace(true));
+    let result = f();
+    FLOW_CASTS_FAIL.with(|flag| flag.set(previous));
+    result
+}
+
 /// acorn's read of the expression at the start of `text`.
 pub fn read_expression(text: &str, ts: bool) -> Read {
     let language = if ts {
@@ -47,6 +63,21 @@ pub fn read_expression(text: &str, ts: bool) -> Read {
         acorn_rs::Language::JavaScript
     };
     match acorn_rs::read_expression(text, language) {
+        Ok((end, _))
+            if ts && FLOW_CASTS_FAIL.with(std::cell::Cell::get) && {
+                let alloc = Allocator::default();
+                let read = text.get(..end as usize).unwrap_or(text);
+                oxc_parser::Parser::new(&alloc, read, source_type(true))
+                    .parse_expression()
+                    .is_err()
+            } =>
+        {
+            Read::Error {
+                at: 0,
+                column_of: false,
+                message: "Flow-style type cast".to_string(),
+            }
+        }
         Ok((end, lookahead)) => Read::Expression { end, lookahead },
         Err(error) => Read::Error {
             at: error_offset(&error),
@@ -186,6 +217,11 @@ pub fn match_brackets(text: &str, start: u32, pairs: &[(u8, u8)]) -> Result<u32,
         i += 1;
         match c {
             b'\'' | b'"' | b'`' => i = match_quote(text, i, c)?,
+            // The `>` of an arrow function type (`T extends () => void`)
+            // doesn't close a type parameter list.
+            b'>' if i >= 2
+                && bytes[i - 2] == b'='
+                && pairs.iter().any(|&(_, close)| close == b'>') => {}
             _ if pairs.iter().any(|&(open, _)| open == c) => stack.push(c),
             _ if pairs.iter().any(|&(_, close)| close == c) => {
                 let open = stack.pop();
@@ -241,10 +277,10 @@ fn match_quote(text: &str, start: usize, quote: u8) -> Result<usize, BracketErro
 /// from the text after its colon.
 pub struct AnnotationRead {
     /// What acorn reads: `_ as ` and the text after the colon, in which
-    /// `?:` became `:` so that function parameters read as a sequence do
-    /// not fail on optional ones. Positions in it after the first five
-    /// map to the template as the compiler maps them, shifted by what
-    /// that replacement removed.
+    /// the `?` of each `?:` became a space so that function parameters
+    /// read as a sequence do not fail on optional ones. It keeps the
+    /// length, so positions after the first five line up with the
+    /// template.
     pub text: String,
     /// Where the annotation ends in `text`, or the error acorn throws.
     pub read: Read,
@@ -255,7 +291,7 @@ pub struct AnnotationRead {
 pub const ANNOTATION_PREFIX_LEN: u32 = 5;
 
 pub fn read_type_annotation(after_colon: &str) -> AnnotationRead {
-    let text = format!("_ as {}", drop_optional_marks(after_colon));
+    let text = format!("_ as {}", blank_optional_marks(after_colon));
     let mut read = read_expression(&text, true);
     // `foo: bar = baz` reads as an assignment: read again up to its `=`.
     if let Read::Expression { end, .. } = read
@@ -302,19 +338,15 @@ fn sequence_first_end(text: &str) -> Option<u32> {
 }
 
 /// The compiler's `.replace(/\?\s*:/g, ':')`.
-fn drop_optional_marks(text: &str) -> String {
+fn blank_optional_marks(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(q) = rest.find('?') {
         out.push_str(&rest[..q]);
         let after = &rest[q + 1..];
         let trimmed = after.trim_start_matches(crate::scanner::is_svelte_whitespace);
-        if trimmed.starts_with(':') {
-            rest = trimmed;
-        } else {
-            out.push('?');
-            rest = after;
-        }
+        out.push(if trimmed.starts_with(':') { ' ' } else { '?' });
+        rest = after;
     }
     out.push_str(rest);
     out
@@ -325,12 +357,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn optional_marks_drop_across_javascript_white_space_only() {
-        assert_eq!(drop_optional_marks("(b?\u{feff}: string)"), "(b: string)");
+    fn optional_marks_blank_across_javascript_white_space_only() {
         assert_eq!(
-            drop_optional_marks("(b?\u{85}: string)"),
+            blank_optional_marks("(b?\u{feff}: string)"),
+            "(b \u{feff}: string)"
+        );
+        assert_eq!(
+            blank_optional_marks("(b?\u{85}: string)"),
             "(b?\u{85}: string)"
         );
+        assert_eq!(blank_optional_marks("{ a?: string }"), "{ a : string }");
     }
 
     #[test]

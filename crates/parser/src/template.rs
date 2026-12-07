@@ -43,7 +43,13 @@ use crate::tag_read::{
 /// `range` is the byte range within `source` that contains template text.
 /// The returned [`Fragment`] has `range == range`.
 pub fn parse_template(source: &str, range: Range) -> (Fragment, Vec<ParseError>) {
-    let mut parser = TemplateParser::new(source, range);
+    parse_template_reading(source, range, compiler_reads_typescript(source))
+}
+
+/// [`parse_template`] with acorn reading every expression as TypeScript
+/// (`ts`) or JavaScript, whatever the component's `<script lang>`.
+fn parse_template_reading(source: &str, range: Range, ts: bool) -> (Fragment, Vec<ParseError>) {
+    let mut parser = TemplateParser::new(source, range, ts);
     let mut nodes = Vec::new();
     // A terminator surfacing at top level is a stray `{/...}` / `{:...}`
     // with no open block — upstream fires block_unexpected_close /
@@ -72,13 +78,31 @@ pub fn parse_template(source: &str, range: Range) -> (Fragment, Vec<ParseError>)
 /// `<script>`/`<style>` blocks sit) are NOT represented in the fragment;
 /// the emitter re-inserts script/style at their original locations.
 pub fn parse_all_template_runs(source: &str, runs: &[Range]) -> (Fragment, Vec<ParseError>) {
+    parse_all_template_runs_reading(source, runs, compiler_reads_typescript(source))
+}
+
+/// [`parse_all_template_runs`] reading every expression as TypeScript,
+/// as the compiler's retry does when a component without `lang="ts"`
+/// fails to parse.
+pub fn parse_all_template_runs_as_typescript(
+    source: &str,
+    runs: &[Range],
+) -> (Fragment, Vec<ParseError>) {
+    crate::acorn::with_flow_casts_failing(|| parse_all_template_runs_reading(source, runs, true))
+}
+
+fn parse_all_template_runs_reading(
+    source: &str,
+    runs: &[Range],
+    ts: bool,
+) -> (Fragment, Vec<ParseError>) {
     let mut all_nodes = Vec::new();
     let mut all_errors = Vec::new();
     let mut all_comments = Vec::new();
     let mut combined_start = u32::MAX;
     let mut combined_end = 0;
     for run in runs {
-        let (frag, errs) = parse_template(source, *run);
+        let (frag, errs) = parse_template_reading(source, *run, ts);
         if !run.is_empty() {
             combined_start = combined_start.min(run.start);
             combined_end = combined_end.max(run.end);
@@ -117,7 +141,11 @@ pub(crate) fn scan_document_sections<'src>(
     source: &'src str,
     collector: &mut SectionCollector<'src>,
 ) {
-    let mut parser = TemplateParser::new(source, Range::new(0, source.len() as u32));
+    let mut parser = TemplateParser::new(
+        source,
+        Range::new(0, source.len() as u32),
+        compiler_reads_typescript(source),
+    );
     parser.sections = Some(&mut *collector);
     loop {
         // A stray `{:...}` / `{/...}` at document level is consumed and
@@ -201,10 +229,9 @@ struct TemplateParser<'src, 'col> {
 }
 
 impl<'src, 'col> TemplateParser<'src, 'col> {
-    fn new(source: &'src str, range: Range) -> Self {
+    fn new(source: &'src str, range: Range, ts: bool) -> Self {
         let mut scanner = Scanner::new(source);
         scanner.set_pos(range.start);
-        let ts = compiler_reads_typescript(source);
         Self {
             scanner,
             fragment_range: range,
@@ -2728,9 +2755,9 @@ mod tests {
 
     #[test]
     fn each_tag_ends_where_the_compilers_read_ends() {
-        // The compiler reads the annotation after rewriting `?:` to `:`
-        // and keeps the rewritten text's positions, so its read ends one
-        // character early, on the type's own `}`: that closes the tag.
+        // The compiler blanks `?` in `?:` to a space before reading the
+        // annotation, so positions hold and the read ends after the
+        // type: `, i` is the index.
         let (b, src, errors) = each_block_after(
             "<script lang=\"ts\"></script>",
             "{#each rows as row: { b?: number }, i}x{/each}",
@@ -2738,17 +2765,17 @@ mod tests {
         assert!(errors.is_empty(), "{errors:?}");
         let clause = b.as_clause.expect("as-clause");
         assert_eq!(clause.context_range.map(|r| r.slice(&src)), Some("row"));
-        assert_eq!(clause.index_range, None);
+        assert_eq!(clause.index_range.map(|r| r.slice(&src)), Some("i"));
         let [Node::Text(text)] = b.body.nodes.as_slice() else {
             panic!("expected one text node, got {:?}", b.body.nodes);
         };
-        assert_eq!(text.range.slice(&src), ", i}x");
+        assert_eq!(text.range.slice(&src), "x");
     }
 
     #[test]
     fn await_value_tag_ends_where_the_compilers_read_ends() {
-        // The same `?:` rewrite as an `{#each}` context: the value's
-        // reading ends on the type's own `}`, which closes the tag.
+        // The same `?:` blanking as an `{#each}` context: the value's
+        // reading ends after the type.
         for template in [
             "{#await p then v: { a?: number }}x{/await}",
             "{#await p}{:then v: { a?: number }}x{/await}",
@@ -2763,13 +2790,13 @@ mod tests {
             let then = b.then_branch.as_ref().expect("then branch");
             assert_eq!(
                 then.context_range.map(|r| r.slice(&src)),
-                Some("v: { a?: number "),
+                Some("v: { a?: number }"),
                 "{template}"
             );
             let [Node::Text(text)] = then.body.nodes.as_slice() else {
                 panic!("expected one text node, got {:?}", then.body.nodes);
             };
-            assert_eq!(text.range.slice(&src), "}x", "{template}");
+            assert_eq!(text.range.slice(&src), "x", "{template}");
         }
     }
 

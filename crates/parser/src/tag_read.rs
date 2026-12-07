@@ -576,23 +576,21 @@ impl<'s> TagReader<'s> {
         limit: u32,
         comments: &mut Comments,
     ) -> Result<u32, TagReadError> {
+        // Without TypeScript the compiler reads no annotation at all,
+        // and the colon is left to fail where it stands.
+        if !self.ts {
+            return Ok(at);
+        }
         let colon = self.skip_whitespace(at);
         if self.byte(colon) != Some(b':') {
             return Ok(at);
         }
         // The compiler writes `_ as ` over the five characters before the
-        // type and has acorn read an expression from there. Without
-        // TypeScript acorn reads only the `_`, and the reading carries on
-        // right after it.
+        // type and has acorn read an expression from there.
         let after = colon + 1;
         let Some(origin) = after.checked_sub(acorn::ANNOTATION_PREFIX_LEN) else {
             return Ok(at);
         };
-        if !self.ts {
-            // One character past where the `_` was written. The compiler
-            // counts those five characters in UTF-16 units.
-            return Ok(self.units_before(after, acorn::ANNOTATION_PREFIX_LEN - 1));
-        }
         let rest = self
             .source
             .get(after as usize..limit as usize)

@@ -58,6 +58,9 @@ pub(crate) struct Settings {
     pub preprocess_ts: bool,
     /// The project's Svelte config brings its own `preprocess`.
     pub preprocess_configured: bool,
+    /// The component parses as TypeScript although it doesn't say so:
+    /// the error gets the compiler's `lang="ts"` hint.
+    pub typescript_hint: bool,
 }
 
 /// What svelte-check makes of the syntax error the compiler throws in
@@ -80,6 +83,94 @@ pub(crate) enum ScriptParseError {
 
 /// The syntax error the compiler throws in the component's scripts, if
 /// any, as svelte-check treats it.
+/// What the compiler appends to a parse error when the component, read
+/// as TypeScript, parses.
+pub(crate) const TYPESCRIPT_HINT: &str = " (did you forget to add `lang=\"ts\"`?)";
+
+/// A message's first line.
+pub(crate) fn first_line(message: &str) -> &str {
+    message.split('\n').next().unwrap_or(message)
+}
+
+/// Whether the whole component parses when read as TypeScript and has
+/// TypeScript syntax in it, which the compiler tries once when a
+/// component without `lang="ts"` fails with `js_parse_error` or
+/// `expected_token`: the template with every expression read as
+/// TypeScript, and every script. A Flow-style cast doesn't count, and
+/// neither does a parse that only succeeds because TypeScript skips a
+/// check JavaScript makes (a duplicate export, say): with no TypeScript
+/// node in it, the compiler throws the original error unchanged.
+/// `template_failed` says the template failed to parse as JavaScript;
+/// when it then parses as TypeScript, the difference is TypeScript
+/// syntax.
+pub(crate) fn parses_as_typescript(
+    doc: &Document<'_>,
+    source: &str,
+    template_failed: bool,
+) -> bool {
+    let (fragment, _) =
+        svn_parser::parse_all_template_runs_as_typescript(source, &doc.template.text_runs);
+    if crate::parse_errors::first_template_parse_error_reading(&fragment, source, true).is_some() {
+        return false;
+    }
+    let alloc = oxc_allocator::Allocator::default();
+    let parsed: Vec<_> = [doc.module_script.as_ref(), doc.instance_script.as_ref()]
+        .into_iter()
+        .flatten()
+        .map(|section| {
+            (
+                section,
+                svn_parser::parse_script_body(
+                    &alloc,
+                    section.content,
+                    svn_parser::document::ScriptLang::Ts,
+                ),
+            )
+        })
+        .collect();
+    // acorn-typescript also reads a Flow-style cast (`(x: T)`), which
+    // the compiler rules out; it isn't TypeScript, and oxc rejects it.
+    if parsed.iter().any(|(_, parsed)| !parsed.errors.is_empty()) {
+        return false;
+    }
+    let scripts: Vec<Script<'_, '_, '_>> = parsed
+        .iter()
+        .map(|(section, parsed)| Script {
+            section,
+            program: &parsed.program,
+            errors: &parsed.errors,
+            panicked: parsed.panicked,
+        })
+        .collect();
+    let settings = Settings {
+        ts: true,
+        preprocess_ts: false,
+        preprocess_configured: true,
+        typescript_hint: false,
+    };
+    if script_parse_error(doc, &fragment, source, &scripts, &settings).is_some() {
+        return false;
+    }
+    template_failed
+        || parsed.iter().any(|(_, parsed)| {
+            let mut finder = TypeScriptNodeFinder { found: false };
+            oxc_ast_visit::Visit::visit_program(&mut finder, &parsed.program);
+            finder.found
+        })
+}
+
+struct TypeScriptNodeFinder {
+    found: bool,
+}
+
+impl<'a> oxc_ast_visit::Visit<'a> for TypeScriptNodeFinder {
+    fn enter_node(&mut self, kind: oxc_ast::AstKind<'a>) {
+        if !self.found && format!("{:?}", kind.ty()).starts_with("TS") {
+            self.found = true;
+        }
+    }
+}
+
 pub(crate) fn script_parse_error(
     doc: &Document<'_>,
     fragment: &svn_parser::ast::Fragment,
@@ -113,7 +204,15 @@ pub(crate) fn script_parse_error(
         {
             at = mapped;
         }
-        let mut message = format!("{}\nhttps://svelte.dev/e/js_parse_error", candidate.message);
+        let mut message = if settings.typescript_hint {
+            format!(
+                "{}{}\nhttps://svelte.dev/e/js_parse_error",
+                first_line(&candidate.message),
+                crate::rules::js_parse_error::TYPESCRIPT_HINT
+            )
+        } else {
+            format!("{}\nhttps://svelte.dev/e/js_parse_error", candidate.message)
+        };
         if message.contains("expected") {
             if !settings.preprocess_configured && doc.has_language_attribute(fragment) {
                 return Some(ScriptParseError::Hidden {
@@ -2063,6 +2162,7 @@ mod tests {
             ts,
             preprocess_ts,
             preprocess_configured,
+            typescript_hint: false,
         };
         let ScriptParseError::Shown { message, range, .. } =
             script_parse_error(&doc, &fragment, source, &scripts, &settings)?

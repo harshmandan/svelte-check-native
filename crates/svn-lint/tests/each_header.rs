@@ -8,7 +8,10 @@
 //! (read with its own reader and checked by acorn), `, index`,
 //! `(key)` and the closing `}`. In TypeScript, acorn reads `as` as a
 //! cast, so nearly every header goes through those steps. Each case
-//! below is what svelte 5.57.2's `parse()` reports for the template.
+//! below is what svelte 5.60.2's `parse()` reports for the template.
+//! Without TypeScript, an error the component would not have as
+//! TypeScript becomes `js_parse_error` with a hint at `lang="ts"`
+//! (`typescript_hint.rs`).
 
 use std::path::Path;
 use svn_lint::CompatFeatures;
@@ -96,7 +99,7 @@ const CASES: &[(bool, &str, Expected)] = &[
         Some((
             "expected_token",
             "Expected token }\nhttps://svelte.dev/e/expected_token",
-            29,
+            32,
         )),
     ),
     (
@@ -105,7 +108,7 @@ const CASES: &[(bool, &str, Expected)] = &[
         Some((
             "expected_token",
             "Expected token }\nhttps://svelte.dev/e/expected_token",
-            29,
+            32,
         )),
     ),
     (
@@ -141,7 +144,7 @@ const CASES: &[(bool, &str, Expected)] = &[
         Some((
             "expected_token",
             "Expected token }\nhttps://svelte.dev/e/expected_token",
-            29,
+            32,
         )),
     ),
     (
@@ -195,7 +198,7 @@ const CASES: &[(bool, &str, Expected)] = &[
         Some((
             "expected_token",
             "Expected token }\nhttps://svelte.dev/e/expected_token",
-            29,
+            32,
         )),
     ),
     (
@@ -229,8 +232,8 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{#each [] as q as r}{/each}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
             33,
         )),
     ),
@@ -240,7 +243,7 @@ const CASES: &[(bool, &str, Expected)] = &[
         Some((
             "expected_token",
             "Expected token }\nhttps://svelte.dev/e/expected_token",
-            29,
+            32,
         )),
     ),
     (
@@ -339,8 +342,8 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{#each items as unknown as number[] as item}{/each}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
             42,
         )),
     ),
@@ -353,18 +356,18 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{#each [] as [a, b]: [number, string]}{/each}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
-            35,
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
+            37,
         )),
     ),
     (
         false,
         "{#each [] as item: string, i (item)}{/each}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
-            32,
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
+            35,
         )),
     ),
     (
@@ -372,7 +375,7 @@ const CASES: &[(bool, &str, Expected)] = &[
         "{#each f(x as any) as q}{/each}",
         Some((
             "js_parse_error",
-            "Unexpected token\nhttps://svelte.dev/e/js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
             29,
         )),
     ),
@@ -381,7 +384,7 @@ const CASES: &[(bool, &str, Expected)] = &[
         "{#each (a as any) as q}{/each}",
         Some((
             "js_parse_error",
-            "Unexpected token\nhttps://svelte.dev/e/js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
             28,
         )),
     ),
@@ -394,18 +397,18 @@ const CASES: &[(bool, &str, Expected)] = &[
         false,
         "{#each [] as q: Map<string, number>}{/each}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
-            29,
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
+            32,
         )),
     ),
     (
         false,
         "{#each [] as q: (a: string) => void, i}{/each}",
         Some((
-            "expected_token",
-            "Expected token }\nhttps://svelte.dev/e/expected_token",
-            29,
+            "js_parse_error",
+            "Unexpected token (did you forget to add `lang=\"ts\"`?)\nhttps://svelte.dev/e/js_parse_error",
+            32,
         )),
     ),
     (

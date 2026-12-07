@@ -58,5 +58,7 @@ pub use script_tag_expression::{
 };
 pub use sections::parse_sections;
 pub use tag_pattern::match_attributes_then;
-pub use template::{parse_all_template_runs, parse_template};
+pub use template::{
+    parse_all_template_runs, parse_all_template_runs_as_typescript, parse_template,
+};
 pub use ts_check::{ts_check_directive, ts_check_directives};

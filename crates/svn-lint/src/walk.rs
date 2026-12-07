@@ -320,20 +320,22 @@ pub fn walk_parsed(
     // analysis. The compiler parses each script where it stands while
     // it reads the component, so of a template error and a script's
     // syntax error, the one the parser reaches first is thrown.
-    let template_error = if ctx.template_parse_accepted {
+    let mut template_error = if ctx.template_parse_accepted {
         None
     } else {
         crate::parse_errors::first_template_parse_error_at(fragment, source)
     };
-    let report_template_error = |ctx: &mut LintContext<'_>| {
-        if let Some((_, finding)) = &template_error {
-            if finding.exception {
-                ctx.abort(&finding.message);
-            } else {
-                ctx.emit_error(finding.code, finding.message.clone(), finding.range);
+    let report_template_error =
+        |ctx: &mut LintContext<'_>,
+         template_error: &Option<(u32, crate::parse_errors::ParseFinding)>| {
+            if let Some((_, finding)) = template_error {
+                if finding.exception {
+                    ctx.abort(&finding.message);
+                } else {
+                    ctx.emit_error(finding.code, finding.message.clone(), finding.range);
+                }
             }
-        }
-    };
+        };
     {
         use crate::rules::js_parse_error::{Script, Settings, script_parse_error};
         let scripts: Vec<Script<'_, '_, '_>> = [
@@ -351,10 +353,11 @@ pub fn walk_parsed(
             })
         })
         .collect();
-        let settings = Settings {
+        let mut settings = Settings {
             ts: compiler_ts,
             preprocess_ts: ctx.ts_scripts_transpiled,
             preprocess_configured: ctx.preprocess_configured,
+            typescript_hint: false,
         };
         // A script whose body the preprocessor runs on past its close tag
         // is all the compiler sees up to there; see `merged_script_error`.
@@ -367,8 +370,8 @@ pub fn walk_parsed(
             None => scripts,
         };
         use crate::rules::js_parse_error::ScriptParseError;
-        let script_error =
-            script_parse_error(doc, fragment, source, &scripts, &settings).or_else(|| {
+        let mut script_error = script_parse_error(doc, fragment, source, &scripts, &settings)
+            .or_else(|| {
                 merged.and_then(|(first, error)| {
                     error.map(|(message, range)| ScriptParseError::Shown {
                         message,
@@ -381,11 +384,51 @@ pub fn walk_parsed(
             ScriptParseError::Shown { script_opens, .. }
             | ScriptParseError::Hidden { script_opens } => *script_opens,
         });
-        if template_error
+        let template_first = template_error
             .as_ref()
-            .is_some_and(|(at, _)| script_opens.is_none_or(|opens| *at < opens))
-        {
-            report_template_error(ctx);
+            .is_some_and(|(at, _)| script_opens.is_none_or(|opens| *at < opens));
+        // A component that doesn't say it's TypeScript and fails with
+        // `js_parse_error` or `expected_token` is parsed once more as
+        // TypeScript; if that succeeds, the error says so.
+        if !compiler_ts {
+            let hintable = if template_first {
+                template_error.as_ref().is_some_and(|(_, finding)| {
+                    !finding.exception
+                        && matches!(finding.code, Code::js_parse_error | Code::expected_token)
+                })
+            } else {
+                matches!(script_error, Some(ScriptParseError::Shown { .. }))
+            };
+            if hintable
+                && crate::rules::js_parse_error::parses_as_typescript(
+                    doc,
+                    source,
+                    template_error.is_some(),
+                )
+            {
+                if template_first {
+                    if let Some((_, finding)) = template_error.as_mut() {
+                        let first = if finding.code == Code::js_parse_error {
+                            crate::rules::js_parse_error::first_line(&finding.message).to_string()
+                        } else {
+                            "Unexpected token".to_string()
+                        };
+                        finding.code = Code::js_parse_error;
+                        finding.message = format!(
+                            "{first}{}\nhttps://svelte.dev/e/js_parse_error",
+                            crate::rules::js_parse_error::TYPESCRIPT_HINT
+                        );
+                        finding.range =
+                            svn_core::Range::new(finding.range.start, finding.range.start);
+                    }
+                } else {
+                    settings.typescript_hint = true;
+                    script_error = script_parse_error(doc, fragment, source, &scripts, &settings);
+                }
+            }
+        }
+        if template_first {
+            report_template_error(ctx, &template_error);
         }
         match script_error {
             Some(ScriptParseError::Shown { message, range, .. }) => {
@@ -407,7 +450,7 @@ pub fn walk_parsed(
         {
             ctx.needs_real_transpile = true;
         }
-        report_template_error(ctx);
+        report_template_error(ctx, &template_error);
     }
 
     // Once the component is parsed, the compiler resolves whether it

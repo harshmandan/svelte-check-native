@@ -58,12 +58,26 @@ pub(crate) fn first_template_parse_error_at(
     fragment: &Fragment,
     source: &str,
 ) -> Option<(u32, ParseFinding)> {
+    // The compiler decides once, from the component's first `<script
+    // lang>`, how acorn reads every expression.
+    first_template_parse_error_reading(
+        fragment,
+        source,
+        svn_parser::tag_read::compiler_reads_typescript(source),
+    )
+}
+
+/// [`first_template_parse_error_at`] with acorn reading expressions as
+/// TypeScript (`ts`) or JavaScript.
+pub(crate) fn first_template_parse_error_reading(
+    fragment: &Fragment,
+    source: &str,
+    ts: bool,
+) -> Option<(u32, ParseFinding)> {
     let mut finder = Finder {
         source,
         acorn_text: std::cell::OnceCell::new(),
-        // The compiler decides once, from the component's first `<script
-        // lang>`, how acorn reads every expression.
-        ts: svn_parser::tag_read::compiler_reads_typescript(source),
+        ts,
         found: None,
         meta_seen: Vec::new(),
     };

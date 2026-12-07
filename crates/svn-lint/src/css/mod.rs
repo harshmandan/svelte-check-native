@@ -5,6 +5,9 @@
 pub(crate) mod analyze;
 pub(crate) mod ast;
 pub(crate) mod parse;
+pub(crate) mod prune;
+pub(crate) mod template;
+pub(crate) mod warn;
 
 use ast::{Node, Rule, StyleSheet};
 

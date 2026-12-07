@@ -127,6 +127,7 @@ const PORTED_CODES: &[&str] = &[
     "css_nesting_selector_invalid_placement",
     "css_selector_invalid",
     "css_type_selector_invalid_placement",
+    "css_unused_selector",
 ];
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]

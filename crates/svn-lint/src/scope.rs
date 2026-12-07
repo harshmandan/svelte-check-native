@@ -2588,7 +2588,7 @@ pub(crate) fn dollar_name_error(name: &str) -> Option<(Code, String)> {
 
 /// Source range of a `{#snippet NAME(…)}` block's name: the identifier
 /// following the `{#snippet` keyword.
-fn snippet_name_range(block: &svn_parser::SnippetBlock, source: &str) -> Option<Range> {
+pub(crate) fn snippet_name_range(block: &svn_parser::SnippetBlock, source: &str) -> Option<Range> {
     let text = source.get(block.range.start as usize..block.range.end as usize)?;
     let after_kw = text.find("#snippet")? + "#snippet".len();
     let name_off = after_kw + text[after_kw..].find(block.name.as_str())?;

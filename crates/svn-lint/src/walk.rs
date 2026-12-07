@@ -702,11 +702,20 @@ pub fn walk_parsed(
         }
     }
 
-    // Then the stylesheet is analysed.
+    // Then the stylesheet is analysed, and its selectors matched
+    // against the template.
+    let mut unused_selectors = Vec::new();
     if let Some((_, Ok(sheet))) = &css {
         let sheet = crate::css::Sheet::new(sheet);
         if let Err((code, message, range)) = crate::css::analyze::analyze(&sheet) {
             ctx.emit_error(code, message, range);
+        } else if !ctx.errored {
+            let template = crate::css::template::build(fragment, source, ctx.scope_tree.as_ref());
+            let synthetic = crate::css::prune::Synthetic::new();
+            match crate::css::prune::prune(&sheet, &template, &synthetic) {
+                Ok(()) => unused_selectors = crate::css::warn::unused(sheet.sheet, source),
+                Err(message) => ctx.abort(message),
+            }
         }
     }
 
@@ -714,6 +723,25 @@ pub fn walk_parsed(
     // ignores `css_unused_selector`.
     if let Some(style) = &doc.style {
         crate::ignore::style_comment_bad_codes(fragment, style.open_tag_range.start, ctx);
+        let ignored = crate::ignore::style_comment_ignores(
+            fragment,
+            style.open_tag_range.start,
+            Code::css_unused_selector,
+            ctx,
+        );
+        // Without a preprocessor, svelte-check drops the warning for a
+        // `<style>` naming a language (`isNoFalsePositive`).
+        let lang = svn_parser::document::language_attribute(&style.attrs)
+            .is_some_and(|l| !l.strip_prefix("text/").unwrap_or(l).is_empty());
+        if !ignored && !(lang && !ctx.preprocess_configured) {
+            for (text, range) in unused_selectors {
+                ctx.emit(
+                    Code::css_unused_selector,
+                    messages::css_unused_selector(&text),
+                    range,
+                );
+            }
+        }
     }
 }
 

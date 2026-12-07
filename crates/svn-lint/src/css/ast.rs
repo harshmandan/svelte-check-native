@@ -11,8 +11,6 @@ use std::cell::Cell;
 /// `AST.CSS.StyleSheet`.
 #[derive(Debug)]
 pub(crate) struct StyleSheet {
-    /// Where the CSS text starts (after `<style ...>`).
-    pub content_start: u32,
     pub children: Vec<Node>,
 }
 
@@ -27,7 +25,6 @@ pub(crate) enum Node {
 #[derive(Debug)]
 pub(crate) struct Atrule {
     pub name: String,
-    pub prelude: String,
     pub block: Option<Block>,
 }
 

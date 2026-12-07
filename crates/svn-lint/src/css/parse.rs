@@ -49,10 +49,7 @@ pub(crate) fn read_style(source: &str, content_start: u32) -> Result<StyleSheet>
     };
     let children = p.read_body()?;
     p.eat_required("</style")?;
-    Ok(StyleSheet {
-        content_start,
-        children,
-    })
+    Ok(StyleSheet { children })
 }
 
 struct Parser<'s> {
@@ -168,18 +165,14 @@ impl Parser<'_> {
     fn read_at_rule(&mut self) -> Result<Atrule> {
         self.eat_required("@")?;
         let name = self.read_identifier()?;
-        let prelude = self.read_value()?;
+        self.read_value()?;
         let block = if self.matches("{") {
             Some(self.read_block()?)
         } else {
             self.eat_required(";")?;
             None
         };
-        Ok(Atrule {
-            name,
-            prelude,
-            block,
-        })
+        Ok(Atrule { name, block })
     }
 
     fn read_rule(&mut self) -> Result<Rule> {

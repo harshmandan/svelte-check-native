@@ -590,6 +590,22 @@ pub(crate) fn style_comment_bad_codes(
     }
 }
 
+/// Whether the `svelte-ignore` comment right before `<style>` ignores
+/// `code`.
+pub(crate) fn style_comment_ignores(
+    fragment: &Fragment,
+    style_start: u32,
+    code: Code,
+    ctx: &LintContext<'_>,
+) -> bool {
+    let Some(comment) = comment_before_tag(fragment, style_start, ctx.source) else {
+        return false;
+    };
+    ignore_list(comment.data_range.slice(ctx.source))
+        .map(|rest| parse_ignore_codes_public(rest, ctx.runes))
+        .is_some_and(|codes| codes.iter().any(|c| c.as_str() == code.as_str()))
+}
+
 /// The comment the compiler's parser keeps for a top-level `<script>`
 /// or `<style>` whose tag opens at `tag_start` (`element.js`): the node
 /// right before the tag must end where it opens, and walking back over

@@ -37,22 +37,6 @@ pub(crate) fn is_global(relative: &RelativeSelector) -> bool {
     }
 }
 
-/// `is_outer_global` of `utils.js`: `:global(...)` or `:global`,
-/// whatever pseudo-classes follow.
-pub(crate) fn is_outer_global(relative: &RelativeSelector) -> bool {
-    let Some(first) = relative.selectors.first() else {
-        return false;
-    };
-    match first.global() {
-        Some(false) => true,
-        Some(true) => relative
-            .selectors
-            .iter()
-            .all(|s| s.is_pseudo_class() || s.is_pseudo_element()),
-        None => false,
-    }
-}
-
 /// A pseudo-class that is not (or cannot be) scoped.
 pub(crate) fn is_unscoped_pseudo_class(selector: &SimpleSelector) -> bool {
     let Some((name, args)) = selector.pseudo_class() else {

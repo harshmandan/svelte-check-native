@@ -123,8 +123,25 @@ fn preprocessed_styles_are_checked_as_the_compiler_reads_them() {
         return;
     };
     let expected = vec![
-        // Only the preprocessor's error: the component is never compiled,
-        // so its `<img>` warning is not reported either.
+        // The CSS plugin checks the style as written, whatever the
+        // preprocessor does: `broken` is no language it knows, so CSS.
+        (
+            "src/Broken.svelte".to_string(),
+            "css".to_string(),
+            2,
+            13,
+            "property value expected".to_string(),
+        ),
+        (
+            "src/Broken.svelte".to_string(),
+            "css".to_string(),
+            2,
+            23,
+            "at-rule or selector expected".to_string(),
+        ),
+        // Only the preprocessor's error of the compiler's side: the
+        // component is never compiled, so its `<img>` warning is not
+        // reported either.
         (
             "src/Broken.svelte".to_string(),
             "svelte(style)".to_string(),
@@ -181,7 +198,7 @@ fn preprocessed_styles_are_checked_as_the_compiler_reads_them() {
         dir.path(),
         &["--experimental-ts7", "--tsconfig", "tsconfig.ts7.json"],
     );
-    ts7.retain(|d| d.1.starts_with("svelte"));
+    ts7.retain(|d| d.1.starts_with("svelte") || d.1 == "css");
     ts7.sort();
     assert_eq!(ts7, expected);
 }

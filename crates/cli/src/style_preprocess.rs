@@ -33,7 +33,7 @@ use crate::fallback_transpile::Preprocessed;
 use svn_svelte_compiler::{ConfigFacts, StylePreprocess};
 
 /// Bumped when what is cached changes shape or meaning.
-const CACHE_VERSION: &str = "styles-5";
+const CACHE_VERSION: &str = "styles-6";
 
 /// One component: its config's facts are wanted, and, when `styles` is
 /// set, what the style preprocessors make of it.
@@ -125,16 +125,31 @@ impl FileHashes {
 /// svelte-preprocess for the fallback. Otherwise the language server
 /// works with a fallback that neither preprocesses styles nor counts as
 /// configured.
-fn node_needed(directory: &Path, explicit: Option<(&Path, &Path)>) -> bool {
+fn node_needed(directory: &Path, explicit: Option<(&Path, &Path)>, probes: &Probes) -> bool {
     if explicit.is_some_and(|(_, root)| directory.starts_with(root)) {
         return true;
     }
     directory.ancestors().any(|dir| {
-        CONFIGS.iter().any(|name| dir.join(name).is_file())
-            || dir
-                .join("node_modules/svelte-preprocess/package.json")
-                .is_file()
+        CONFIGS.iter().any(|name| probes.is_file(&dir.join(name)))
+            || probes.is_file(&dir.join("node_modules/svelte-preprocess/package.json"))
     })
+}
+
+/// Whether a path is a file, asked of the disk once per run: every
+/// component's directory shares most of its ancestors with the others,
+/// and each ancestor is probed for every config name.
+#[derive(Default)]
+struct Probes(std::cell::RefCell<HashMap<PathBuf, bool>>);
+
+impl Probes {
+    fn is_file(&self, path: &Path) -> bool {
+        if let Some(&known) = self.0.borrow().get(path) {
+            return known;
+        }
+        let found = path.is_file();
+        self.0.borrow_mut().insert(path.to_path_buf(), found);
+        found
+    }
 }
 
 /// The config facts and style preprocessing of each item, from the cache
@@ -149,12 +164,20 @@ pub(crate) fn answers(
         .root
         .join("styles");
     let hashes = FileHashes::default();
+    let probes = Probes::default();
+    // What decides each directory's answers, or `None` where Node has
+    // nothing to say.
     let mut environments: HashMap<PathBuf, Option<blake3::Hash>> = HashMap::new();
-    let mut environment = |dir: &Path| {
-        *environments.entry(dir.to_path_buf()).or_insert_with(|| {
-            node_needed(dir, explicit).then(|| environment_hash(dir, explicit, &hashes))
+    let item_environments: Vec<Option<blake3::Hash>> = items
+        .iter()
+        .map(|item| {
+            let dir = &item.config_directory;
+            *environments.entry(dir.clone()).or_insert_with(|| {
+                node_needed(dir, explicit, &probes)
+                    .then(|| environment_hash(dir, explicit, &hashes, &probes))
+            })
         })
-    };
+        .collect();
     let key = |parts: &[&[u8]]| {
         let mut key = blake3::Hasher::new();
         key.update(CACHE_VERSION.as_bytes());
@@ -165,34 +188,24 @@ pub(crate) fn answers(
         cache_dir.join(format!("{}.json", key.finalize().to_hex()))
     };
 
-    let mut facts: HashMap<PathBuf, Option<ConfigFacts>> = HashMap::new();
-    let mut facts_missing: Vec<PathBuf> = Vec::new();
+    // The config's facts are the same for every directory with the same
+    // environment (the same config files above it), so they are kept,
+    // and asked of Node, once per environment.
+    let mut facts: HashMap<blake3::Hash, Option<ConfigFacts>> = HashMap::new();
+    let mut facts_missing: Vec<(blake3::Hash, PathBuf)> = Vec::new();
     let mut outcomes: HashMap<usize, StylePreprocess> = HashMap::new();
-    let mut outcomes_missing: Vec<&Item> = Vec::new();
-    for item in &items {
-        let dir = &item.config_directory;
-        let Some(env) = environment(dir) else {
-            facts.insert(
-                dir.clone(),
-                Some(ConfigFacts {
-                    configured: false,
-                    error: None,
-                    files: None,
-                }),
-            );
+    let mut outcomes_missing: Vec<(&Item, blake3::Hash)> = Vec::new();
+    for (item, env) in items.iter().zip(&item_environments) {
+        let Some(env) = *env else {
             outcomes.insert(item.idx, StylePreprocess::Unchanged);
             continue;
         };
-        if !facts.contains_key(dir) && !facts_missing.contains(dir) {
-            match hashes.read::<ConfigFacts>(&key(&[
-                b"dir",
-                dir.to_string_lossy().as_bytes(),
-                env.as_bytes(),
-            ])) {
+        if !facts.contains_key(&env) && !facts_missing.iter().any(|(missing, _)| *missing == env) {
+            match hashes.read::<ConfigFacts>(&key(&[b"config", env.as_bytes()])) {
                 Some(found) => {
-                    facts.insert(dir.clone(), Some(found));
+                    facts.insert(env, Some(found));
                 }
-                None => facts_missing.push(dir.clone()),
+                None => facts_missing.push((env, item.config_directory.clone())),
             }
         }
         if !item.has_style() {
@@ -209,15 +222,15 @@ pub(crate) fn answers(
             Some(found) => {
                 outcomes.insert(item.idx, found);
             }
-            None => outcomes_missing.push(item),
+            None => outcomes_missing.push((item, env)),
         }
     }
 
     if !facts_missing.is_empty() || !outcomes_missing.is_empty() {
-        let directories: Vec<&Path> = facts_missing.iter().map(PathBuf::as_path).collect();
+        let directories: Vec<&Path> = facts_missing.iter().map(|(_, dir)| dir.as_path()).collect();
         let inputs: Vec<svn_svelte_compiler::StyleInput<'_>> = outcomes_missing
             .iter()
-            .map(|item| svn_svelte_compiler::StyleInput {
+            .map(|(item, _)| svn_svelte_compiler::StyleInput {
                 file: &item.path,
                 source: &item.source,
                 config_directory: &item.config_directory,
@@ -228,21 +241,18 @@ pub(crate) fn answers(
         let _ = std::fs::create_dir_all(&cache_dir);
         match reply {
             Some((dir_facts, styles)) => {
-                for (dir, found) in facts_missing.iter().zip(dir_facts) {
-                    if let Some(env) = environment(dir) {
-                        let file = key(&[b"dir", dir.to_string_lossy().as_bytes(), env.as_bytes()]);
-                        hashes.write(&file, &found, found.files.as_deref());
-                    }
-                    facts.insert(dir.clone(), Some(found));
+                for ((env, _), found) in facts_missing.iter().zip(dir_facts) {
+                    let file = key(&[b"config", env.as_bytes()]);
+                    hashes.write(&file, &found, found.files.as_deref());
+                    facts.insert(*env, Some(found));
                 }
-                for (item, found) in outcomes_missing.iter().zip(styles) {
+                for ((item, env), found) in outcomes_missing.iter().zip(styles) {
                     // A preprocessor that threw may not have said what it
                     // read, so its error is asked for again next time.
                     if !matches!(
                         found.preprocess,
                         StylePreprocess::NotRun | StylePreprocess::Threw(_)
-                    ) && let Some(env) = environment(&item.config_directory)
-                    {
+                    ) {
                         let file = key(&[
                             b"style",
                             env.as_bytes(),
@@ -255,10 +265,10 @@ pub(crate) fn answers(
                 }
             }
             None => {
-                for dir in &facts_missing {
-                    facts.insert(dir.clone(), None);
+                for (env, _) in &facts_missing {
+                    facts.insert(*env, None);
                 }
-                for item in &outcomes_missing {
+                for (item, _) in &outcomes_missing {
                     outcomes.insert(item.idx, StylePreprocess::NotRun);
                 }
             }
@@ -267,9 +277,17 @@ pub(crate) fn answers(
 
     items
         .iter()
-        .map(|item| Answer {
+        .zip(&item_environments)
+        .map(|(item, env)| Answer {
             idx: item.idx,
-            facts: facts.get(&item.config_directory).cloned().flatten(),
+            facts: match env {
+                Some(env) => facts.get(env).cloned().flatten(),
+                None => Some(ConfigFacts {
+                    configured: false,
+                    error: None,
+                    files: None,
+                }),
+            },
             preprocess: outcomes
                 .remove(&item.idx)
                 .unwrap_or(StylePreprocess::NotRun),
@@ -302,6 +320,7 @@ fn environment_hash(
     directory: &Path,
     explicit: Option<(&Path, &Path)>,
     hashes: &FileHashes,
+    probes: &Probes,
 ) -> blake3::Hash {
     const BESIDE: &[&str] = &[
         "package.json",
@@ -343,7 +362,7 @@ fn environment_hash(
     let beside = |dir: &Path, add: &mut dyn FnMut(&Path)| {
         for name in BESIDE {
             let path = dir.join(name);
-            if path.is_file() {
+            if probes.is_file(&path) {
                 add(&path);
             }
         }
@@ -361,7 +380,7 @@ fn environment_hash(
         let mut has_config = false;
         for name in CONFIGS {
             let path = dir.join(name);
-            if path.is_file() {
+            if probes.is_file(&path) {
                 add(&path);
                 has_config = true;
             }
@@ -373,7 +392,7 @@ fn environment_hash(
             && let Some(path) = LOCKFILES
                 .iter()
                 .map(|name| dir.join(name))
-                .find(|path| path.is_file())
+                .find(|path| probes.is_file(path))
         {
             add(&path);
             lockfile_found = true;

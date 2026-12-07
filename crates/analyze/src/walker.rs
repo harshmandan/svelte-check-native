@@ -770,9 +770,9 @@ pub(crate) struct AnalyzeVisitor<'src> {
     /// for `Node::EachBlock`).
     pub(crate) pending_each_items_range: Option<Range>,
     /// Same idea, for `{#await EXPR ...}`. Consumed by the next
-    /// `enter_scope(AwaitThen, …)` (or AwaitCatch if there's no
-    /// then branch). Reset per await-block so each branch picks up
-    /// the same promise range.
+    /// `enter_scope(AwaitThen, …)`. Set when the block is visited and
+    /// again after its pending branch, which may hold await blocks of
+    /// its own.
     pub(crate) pending_await_promise_range: Option<Range>,
     /// Owner of the `let:` directives on the node being visited, set by
     /// its `visit_*` hook and consumed by the `enter_scope(LetDirective,
@@ -819,6 +819,12 @@ impl crate::template_scope::TemplateScopeVisitor for AnalyzeVisitor<'_> {
     }
 
     fn visit_await_block(&mut self, b: &svn_parser::AwaitBlock) {
+        crate::nodes::await_pending_catch_block::visit(self, b);
+    }
+
+    fn visit_await_branches(&mut self, b: &svn_parser::AwaitBlock) {
+        // The promise the `{:then}` scope resolves against is this
+        // block's, whatever await blocks its pending branch held.
         crate::nodes::await_pending_catch_block::visit(self, b);
     }
 

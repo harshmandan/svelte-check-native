@@ -1,0 +1,4 @@
+{
+    "errors": [],
+    "_note": "An {#await} nested in another's pending branch must not change what the outer {:then} value is typed from. The outer `{:then s}` here is forwarded as a slot prop; its type is the outer promise's (`{ name: string }`), so the consumer's `foo.name.toUpperCase()` checks clean. Resolved against the inner promise (`number`), it would be TS2339."
+}

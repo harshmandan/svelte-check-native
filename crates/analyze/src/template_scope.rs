@@ -527,6 +527,13 @@ pub trait TemplateScopeVisitor {
     /// walks.
     fn visit_await_block(&mut self, block: &svn_parser::AwaitBlock) {}
 
+    /// Visited once the pending branch of an await block has been
+    /// walked, before its `{:then}` / `{:catch}` scopes are entered. A
+    /// visitor that keeps per-block state from [`Self::visit_await_block`]
+    /// for those scopes sets it again here: an await block nested in the
+    /// pending branch has been visited in between.
+    fn visit_await_branches(&mut self, block: &svn_parser::AwaitBlock) {}
+
     /// Visited at key-block entry, BEFORE control-flow / expression
     /// walks.
     fn visit_key_block(&mut self, block: &svn_parser::KeyBlock) {}
@@ -735,6 +742,7 @@ fn walk_node_inner<V: TemplateScopeVisitor>(node: &Node, source: &str, visitor: 
             if let Some(p) = &b.pending {
                 walk_fragment_inner(p, source, visitor);
             }
+            visitor.visit_await_branches(b);
             if let Some(t) = &b.then_branch {
                 let pb = match &t.context_range {
                     Some(r) => collect_pattern_bindings_from_slice(source, *r),
@@ -1067,6 +1075,7 @@ mod compiler {
                 if let Some(p) = &b.pending {
                     walk_block_fragment(p, p.range, source, visitor);
                 }
+                visitor.visit_await_branches(b);
                 let branches = [
                     b.then_branch
                         .as_ref()

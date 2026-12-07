@@ -222,6 +222,7 @@ pub enum Code {
     store_invalid_subscription,
     store_rune_conflict,
     style_directive_invalid_modifier,
+    style_duplicate,
     svelte_body_illegal_attribute,
     svelte_boundary_invalid_attribute,
     svelte_boundary_invalid_attribute_value,
@@ -512,6 +513,7 @@ impl Code {
             Self::store_invalid_subscription => "store_invalid_subscription",
             Self::store_rune_conflict => "store_rune_conflict",
             Self::style_directive_invalid_modifier => "style_directive_invalid_modifier",
+            Self::style_duplicate => "style_duplicate",
             Self::svelte_body_illegal_attribute => "svelte_body_illegal_attribute",
             Self::svelte_boundary_invalid_attribute => "svelte_boundary_invalid_attribute",
             Self::svelte_boundary_invalid_attribute_value => {
@@ -828,6 +830,7 @@ impl Code {
             "store_invalid_subscription" => Some(Self::store_invalid_subscription),
             "store_rune_conflict" => Some(Self::store_rune_conflict),
             "style_directive_invalid_modifier" => Some(Self::style_directive_invalid_modifier),
+            "style_duplicate" => Some(Self::style_duplicate),
             "svelte_body_illegal_attribute" => Some(Self::svelte_body_illegal_attribute),
             "svelte_boundary_invalid_attribute" => Some(Self::svelte_boundary_invalid_attribute),
             "svelte_boundary_invalid_attribute_value" => {
@@ -885,7 +888,7 @@ impl Code {
 }
 
 /// All known codes, alphabetically sorted.
-pub const CODES: &[&str; 251] = &[
+pub const CODES: &[&str; 252] = &[
     "a11y_accesskey",
     "a11y_aria_activedescendant_has_tabindex",
     "a11y_aria_attributes",
@@ -1098,6 +1101,7 @@ pub const CODES: &[&str; 251] = &[
     "store_invalid_subscription",
     "store_rune_conflict",
     "style_directive_invalid_modifier",
+    "style_duplicate",
     "svelte_body_illegal_attribute",
     "svelte_boundary_invalid_attribute",
     "svelte_boundary_invalid_attribute_value",
@@ -1279,6 +1283,7 @@ pub const COMPILER_ERROR_CODES: &[&str] = &[
     "store_invalid_scoped_subscription",
     "store_invalid_subscription",
     "style_directive_invalid_modifier",
+    "style_duplicate",
     "svelte_body_illegal_attribute",
     "svelte_boundary_invalid_attribute",
     "svelte_boundary_invalid_attribute_value",

@@ -136,8 +136,29 @@ pub(crate) fn report_tag_errors(
     ctx: &mut LintContext<'_>,
 ) -> bool {
     // The compiler throws reading a `<script>` / `<style>` tag's
-    // attributes, unless the template before the tag already threw.
-    if let Some((code, message, range)) = crate::parse_rejection::section_tag_error(errors) {
+    // attributes, or on a second `<style>`, unless the template before
+    // the tag already threw.
+    let attribute_error =
+        crate::parse_rejection::section_tag_error(errors).map(|(code, message, range)| {
+            (
+                range.start,
+                crate::parse_errors::ParseFinding {
+                    code,
+                    message,
+                    range,
+                    exception: false,
+                    css: false,
+                    silent: false,
+                },
+            )
+        });
+    let duplicate_style =
+        crate::css::duplicate_style_error(doc, fragment, source, errors, ctx.preprocess_configured);
+    let tag_error = [attribute_error, duplicate_style]
+        .into_iter()
+        .flatten()
+        .min_by_key(|(at, _)| *at);
+    if let Some((tag_at, tag_finding)) = tag_error {
         let mut first = crate::parse_errors::first_template_parse_error_at(fragment, source);
         if let Some((style, Err(error))) = crate::css::read(doc, source, ctx.preprocess_configured)
         {
@@ -147,20 +168,19 @@ pub(crate) fn report_tag_errors(
                 first = Some(css_error);
             }
         }
-        match first {
-            // Where the parser throws, not where the error is shown:
-            // an exception, or an error shown at the file start, is
-            // still thrown only when the parser gets that far.
-            Some((at, finding)) if at < range.start => {
-                if finding.silent {
-                    ctx.fail_silently();
-                } else if finding.exception {
-                    ctx.abort(&finding.message);
-                } else {
-                    ctx.emit_error(finding.code, finding.message, finding.range);
-                }
-            }
-            _ => ctx.emit_error(code, message, range),
+        // Where the parser throws, not where the error is shown: an
+        // exception, or an error shown at the file start, is still
+        // thrown only when the parser gets that far.
+        let finding = match first {
+            Some((at, finding)) if at < tag_at => finding,
+            _ => tag_finding,
+        };
+        if finding.silent {
+            ctx.fail_silently();
+        } else if finding.exception {
+            ctx.abort(&finding.message);
+        } else {
+            ctx.emit_error(finding.code, finding.message, finding.range);
         }
         return true;
     }

@@ -127,3 +127,55 @@ pub(crate) fn parse_error(
     }
     (style.open_tag_range.start, finding)
 }
+
+/// What the compiler throws on a second top-level `<style>`: it reads
+/// that stylesheet too, so an error in it comes first, then
+/// `style_duplicate` at the tag. Keyed like [`parse_error`].
+pub(crate) fn duplicate_style_error(
+    doc: &svn_parser::Document<'_>,
+    fragment: &svn_parser::ast::Fragment,
+    source: &str,
+    errors: &[svn_parser::ParseError],
+    preprocess_configured: bool,
+) -> Option<(u32, crate::parse_errors::ParseFinding)> {
+    let tag = errors.iter().find_map(|e| match e {
+        svn_parser::ParseError::DuplicateStyle { range } => Some(*range),
+        _ => None,
+    })?;
+    // A preprocessor may turn the second stylesheet into anything; only
+    // the tag is known then.
+    if !preprocess_configured && let Err(error) = parse::read_style(source, tag.end) {
+        let second = svn_parser::StyleSection {
+            open_tag_range: tag,
+            content_range: svn_core::Range::new(tag.end, tag.end),
+            close_tag_range: svn_core::Range::new(tag.end, tag.end),
+            content: "",
+            attrs: Vec::new(),
+        };
+        let content_end = source[tag.end as usize..]
+            .find("</style")
+            .map_or(source.len(), |i| tag.end as usize + i) as u32;
+        let second = svn_parser::StyleSection {
+            content_range: svn_core::Range::new(tag.end, content_end),
+            ..second
+        };
+        return Some(parse_error(
+            doc,
+            fragment,
+            &second,
+            error,
+            preprocess_configured,
+        ));
+    }
+    Some((
+        tag.start,
+        crate::parse_errors::ParseFinding {
+            code: crate::codes::Code::style_duplicate,
+            message: crate::messages::style_duplicate(),
+            range: svn_core::Range::new(tag.start, tag.start),
+            exception: false,
+            css: false,
+            silent: false,
+        },
+    ))
+}

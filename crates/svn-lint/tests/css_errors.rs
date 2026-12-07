@@ -108,3 +108,30 @@ fn preprocessed_styles_are_not_read() {
         ["css_empty_declaration"]
     );
 }
+
+#[test]
+fn a_second_style_is_read_then_refused() {
+    let found = lint(
+        "<p>a</p><style>p{}</style>\n<style>a{}</style>",
+        LintOptions::default(),
+    );
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].0, "style_duplicate");
+    assert_eq!(found[0].2, (2, 0));
+    // An error reading the second stylesheet comes first.
+    assert_eq!(
+        codes(
+            "<style>a{}</style>\n<style>.1x{}</style>",
+            LintOptions::default()
+        ),
+        ["css_expected_identifier"]
+    );
+    // A template error before the tags comes before both.
+    assert_eq!(
+        codes(
+            "<p>{#if}</p><style>a{}</style><style>b{}</style>",
+            LintOptions::default()
+        ),
+        ["expected_whitespace"]
+    );
+}

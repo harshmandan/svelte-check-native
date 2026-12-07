@@ -600,3 +600,10 @@ pub fn css_type_selector_invalid_placement() -> String {
         "`:global(...)` must not be followed by a type selector\nhttps://svelte.dev/e/css_type_selector_invalid_placement"
     )
 }
+
+/// A component can have a single top-level `<style>` element
+pub fn style_duplicate() -> String {
+    format!(
+        "A component can have a single top-level `<style>` element\nhttps://svelte.dev/e/style_duplicate"
+    )
+}

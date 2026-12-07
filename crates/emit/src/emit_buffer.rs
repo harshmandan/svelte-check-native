@@ -1,6 +1,6 @@
 //! Position-tracking emit buffer.
 //!
-//! Phase 4 / R2 of `notes/PLAN.md`: a small, minimal abstraction over
+//! A small, minimal abstraction over
 //! the `String` buffer + `Vec<LineMapEntry>` + `Vec<TokenMapEntry>`
 //! pattern emit has threaded through every entry point. The buffer
 //! knows how to append verbatim regions from the user's source (and

@@ -21,7 +21,7 @@
 //! `--compiler-warnings` flag.
 //!
 //! Supported patterns cover ~97% of real-world usage observed on
-//! GitHub (100-sample survey logged in `notes/lint-progress.md`):
+//! GitHub (a survey of 100 public svelte.config files):
 //!   - `w.code === 'x'` / `w.code !== 'x'`
 //!   - `w.code.startsWith('x')` (or `.includes` / `.endsWith`)
 //!   - `w.filename.includes('x')` / `w.filename?.includes('x')`

@@ -1,8 +1,8 @@
 //! Flatten a TS project-references solution into its per-reference
 //! contributions.
 //!
-//! Motivating use-case (from `notes/NEXT.md`'s solution-style redirect
-//! sibling-visibility gap): the CLI redirects a solution-shaped root
+//! Motivating use-case (a solution-style redirect that left sibling
+//! projects invisible): the CLI redirects a solution-shaped root
 //! (`files: []` + `references: [...]` + no `include`) to a sub-project
 //! with real `compilerOptions.paths`. The overlay built around that
 //! sub-project's chain has `include` scoped to the sub-project's tree,

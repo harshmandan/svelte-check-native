@@ -6,8 +6,7 @@
 //! `emit/kit_inject.rs`, `emit/sveltekit.rs`, and
 //! `typecheck/kit_types_mirror.rs`. Round 3 F4, Round 4 G4 / G5 each
 //! fixed one site without touching the others; the next bug followed
-//! the same pattern. The plan in `notes/PLAN-sveltekit-path-centralization.md`
-//! drives the consolidation.
+//! the same pattern, so the route classification lives here once.
 //!
 //! ### What lives here
 //!

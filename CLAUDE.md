@@ -2,13 +2,13 @@
 
 This file is loaded into every Claude Code session in this repo. Read
 `README.md` for the public-facing overview, and `notes/` (gitignored)
-for the current scoreboard (`notes/ROADMAP.md`), open work
-(`notes/OPEN.md`), bench fleet (`notes/BENCH.md`), deferred items
-(`notes/DEFERRED.md`), chronological decision log
-(`notes/HISTORY.md`), the parity strategy
-(`notes/PARITY_TESTING_PLAN.md`), and the active convergence work
-(`notes/LS_CONVERGENCE.md`). This file is the shorter
-"rules of engagement" layer on top of all of them.
+for open work (`notes/OPEN.md`), the bench rigs and their numbers
+(`notes/BENCH.md`), deferred items (`notes/DEFERRED.md`), the decision
+log with the approaches that failed (`notes/HISTORY.md`), the map from
+upstream's files to ours (`notes/PORT_MAP.md`), the parity strategy
+(`notes/PARITY_TESTING_PLAN.md`), and how the language-server fixtures
+are measured against svelte-check (`notes/LS_CONVERGENCE.md`). This
+file is the shorter "rules of engagement" layer on top of all of them.
 
 ## Project at a glance
 
@@ -26,7 +26,8 @@ for the current scoreboard (`notes/ROADMAP.md`), open work
   `node_modules`, with svelte-check's own version switch
   (`crates/typecheck/src/ts_version.rs`): TypeScript 7.1+ as
   `typescript` (or `--experimental-ts7`) selects the TypeScript 7 mode
-  (content mappers, being ported — see `notes/TS7_MODE_PLAN.md`);
+  (content mappers, experimental as upstream's is — see
+  `docs/typescript-7-mode.md` and `notes/TS7_MODE_PLAN.md`);
   otherwise the default `--tsgo` mode needs TypeScript 5/6 as
   `typescript` and runs TypeScript 7 from `@typescript/native`, then
   `@typescript/native-preview`, then `tsrs` — never `typescript`
@@ -365,8 +366,7 @@ no-op on this machine.
    upstream-named declaration exists only so that overlay-diff tools
    (`scripts/diff-emit.mjs`) can resolve the symbol on either side
    without manual name translation. This was a miss in the original
-   rename (see `notes/TEMPLATE_WALKER_SPLIT.md` rationale and the
-   2026-05-12 audit) — the rename happened in the same change as the
+   rename — the rename happened in the same change as the
    VoidRefRegistry introduction, so the diffability cost wasn't
    surfaced separately. Don't repeat it for new helpers.
 

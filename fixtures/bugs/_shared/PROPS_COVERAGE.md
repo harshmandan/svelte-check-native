@@ -1,6 +1,6 @@
 # Props-churn coverage map
 
-Phase 1 of the architectural refactor (see `notes/PLAN.md`) centralised
+Phase 1 of the architectural refactor centralised
 every Props decision behind `svn_analyze::PropsInfo`. Before that, the
 same logic was scattered across `find_props_type_source`, `find_props`,
 `synthesize_props_type_from_export_let`, and an emit-side

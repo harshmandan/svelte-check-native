@@ -6,9 +6,8 @@
 //! conclusions about which identifiers are bound. Each round of bug
 //! fixes had to land in both — F5 (`{:then}`/`{:catch}` branch
 //! isolation), G6 (`{@const}` retag boundary), G9 (array-rest
-//! coverage). The plan in `notes/PLAN-template-scope-unification.md`
-//! drives consolidation behind a single primitive; this module is
-//! Phase 1: the leaf pattern walker that both crates call.
+//! coverage). Both now go through a single primitive; this module
+//! holds it: the leaf pattern walker that both crates call.
 //!
 //! ### What lives here today
 //!

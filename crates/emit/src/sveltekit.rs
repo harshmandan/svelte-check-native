@@ -45,7 +45,7 @@ use svn_core::sveltekit::{KitFilesSettings, KitRole, classify};
 /// Re-exported from the centralised `svn_core::sveltekit::RouteShape`
 /// — emit/lib.rs has many `RouteKind::Page` / `Layout` / `Error`
 /// callsites that keep working through the alias without a churning
-/// rename. See `notes/PLAN-sveltekit-path-centralization.md` (Phase 4).
+/// rename.
 pub type RouteKind = svn_core::sveltekit::RouteShape;
 
 /// Inspect `path` and return a `RouteKind` when its basename matches

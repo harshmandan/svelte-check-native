@@ -3588,7 +3588,7 @@ fn check_project(
     // warning whose path contains a `node_modules/` component.
     // Mirrors upstream's common `warningFilter: (w) => !w.filename?.
     // includes('node_modules')` pattern (19/100 sampled real-world
-    // uses — see notes/lint-progress.md Tier-1 section). Only
+    // uses in a survey of public svelte.config files). Only
     // affects Svelte diagnostics; TS/JS diagnostics fall through
     // because tsgo's `include`/`exclude` already own that boundary.
     // A compile's warnings only: the compiler's `warningFilter` never sees

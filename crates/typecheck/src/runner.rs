@@ -172,9 +172,9 @@ pub fn run_with(
         args.push("--noUnusedParameters".into());
     }
     args.extend(extra_args.iter().cloned());
-    // TS 7.0 parallelism knobs, exposed via env vars while we
-    // validate impact. Eventually become first-class CLI flags on
-    // `svelte-check-native`. See `notes/ts7-tracking.md`.
+    // TypeScript 7's parallelism knobs, kept as env vars for
+    // debugging. Swept on two 1,000-file apps, the compiler's
+    // defaults were the fastest setting.
     //
     // `SVN_TSGO_BUILDERS` is intentionally NOT plumbed here.
     // `--builders` is a `tsgo --build` (project-references) flag;

@@ -3,8 +3,7 @@
 //!
 //! Mirrors upstream `packages/svelte/src/compiler/phases/scope.js`'s
 //! two-pass algorithm — declarations in walk-1, then a drain pass
-//! resolves references + tags `reassigned`/`mutated`. See
-//! `notes/lint.md §4.5` for the full design rationale.
+//! resolves references + tags `reassigned`/`mutated`.
 //!
 //! **Scope of this port (intentionally partial):**
 //!
@@ -1453,9 +1452,8 @@ impl TreeBuilder {
     ///
     /// Only `walk_const_tag` calls this directly today —
     /// `declare_each_context` / `declare_snippet_params` /
-    /// `declare_let_directive` retired in Phase 4 of
-    /// `notes/PLAN-template-scope-unification.md` (the unified
-    /// walker emits bindings via `enter_scope` instead).
+    /// `declare_let_directive` are retired: the unified template
+    /// walker emits bindings via `enter_scope` instead.
     #[allow(clippy::too_many_arguments)]
     fn declare_each_pattern(
         &mut self,

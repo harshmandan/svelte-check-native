@@ -215,7 +215,7 @@ pub(crate) fn render_function_name(source_path: &Path) -> SmolStr {
 }
 
 /// Companion-class name for [`render_function_name`]. Used by the
-/// class-wrapper emit path (Phase 2 / R1 of `notes/PLAN.md`) to
+/// class-wrapper emit path to
 /// extract body-scoped Props types at module scope via
 /// `ReturnType<__svn_Render_<hash><T>['props']>`.
 ///

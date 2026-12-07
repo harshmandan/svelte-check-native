@@ -610,7 +610,6 @@ fn run() -> ExitCode {
             experimental_async: svelte_config_summary.experimental_async,
             ts_scripts_transpiled: svelte_config_summary.ts_scripts_transpiled,
             preprocess_configured: svelte_config_summary.preprocess_configured,
-            preprocess_module: svelte_config_summary.preprocess_module.clone(),
             compile_options: svelte_config_summary.compile_options.clone(),
         },
         cli.config.is_some(),
@@ -680,6 +679,7 @@ fn run() -> ExitCode {
         cli.include_suggestions,
         // TSGO-ENHANCEMENT: kill-switch — flag OR env var.
         cli.disable_enhance || std::env::var_os("SVN_DISABLE_ENHANCE").is_some(),
+        cli.config.as_ref().and(analysed_config.as_deref()),
     )
 }
 
@@ -1269,7 +1269,7 @@ impl NativeLint<'_> {
             svn_parser::parse_all_template_runs(text, &doc.template.text_runs);
         let script_alloc = oxc_allocator::Allocator::default();
         let scripts = svn_parser::ScriptParses::new(&script_alloc, &doc);
-        let mut result = native_diagnostics_for_parsed(
+        let result = native_diagnostics_for_parsed(
             path,
             text,
             &doc,
@@ -1288,68 +1288,76 @@ impl NativeLint<'_> {
             bidi_last_index,
             false,
         );
-        let Some(pre) = preprocessed else {
-            return Some(result);
-        };
-        if result.broken {
-            return None;
+        match preprocessed {
+            Some(pre) => map_back(result, pre, source),
+            None => Some(result),
         }
-        // The style tag's content in the component as written, where the
-        // language server finds it (`adjustMappings`).
-        let style = {
-            let (doc, errors) = svn_parser::parse_sections(source);
-            let content = doc.style.as_ref().map(|s| s.content_range).or_else(|| {
-                errors.iter().find_map(|e| match e {
-                    svn_parser::ParseError::UnterminatedTag {
-                        tag_name: "style",
-                        range,
-                    } => Some(svn_core::Range::new(range.end, source.len() as u32)),
-                    _ => None,
-                })
-            });
-            content.map(|r| {
-                let (from, to) = svn_core::PositionMap::new(source).range_positions(r);
-                ((from.line, from.character), (to.line, to.character))
-            })
-        };
-        result.warnings = std::mem::take(&mut result.warnings)
-            .into_iter()
-            .filter(|w| {
-                !fallback_transpile::is_transpile_false_positive(
-                    w.code.as_str(),
-                    &w.message,
-                    source,
-                )
-            })
-            .map(|w| {
-                let ((mut sl, mut sc), (mut el, mut ec)) = fallback_transpile::map_range(
-                    pre,
-                    (w.start_line.saturating_sub(1), w.start_column),
-                    (w.end_line.saturating_sub(1), w.end_column),
-                );
-                // An unused selector that maps outside the style tag is
-                // shown at the start of its content.
-                if w.code == svn_lint::Code::css_unused_selector
-                    && let Some((from, to)) = style
-                    && !(from <= (sl, sc) && (sl, sc) <= to)
-                {
-                    (sl, sc) = from;
-                    (el, ec) = from;
-                }
-                // `range` stays in the preprocessed text's offsets;
-                // only the line/column pairs are reported.
-                svn_lint::Warning {
-                    start_line: sl + 1,
-                    start_column: sc,
-                    end_line: el + 1,
-                    end_column: ec,
-                    ..w
-                }
-            })
-            .collect();
-        result.needs_real_transpile = false;
-        Some(result)
     }
+}
+
+/// The diagnostics of a component linted as `pre`, the text its
+/// preprocessing hands the compiler, mapped back to `source` as the
+/// language server maps them (`mapObjWithRangeToOriginal`, then
+/// `adjustMappings`). `None` when the preprocessed text does not parse.
+fn map_back(
+    mut result: NativeFileDiagnostics,
+    pre: &fallback_transpile::Preprocessed,
+    source: &str,
+) -> Option<NativeFileDiagnostics> {
+    if result.broken {
+        return None;
+    }
+    // The style tag's content in the component as written, where the
+    // language server finds it (`adjustMappings`).
+    let style = {
+        let (doc, errors) = svn_parser::parse_sections(source);
+        let content = doc.style.as_ref().map(|s| s.content_range).or_else(|| {
+            errors.iter().find_map(|e| match e {
+                svn_parser::ParseError::UnterminatedTag {
+                    tag_name: "style",
+                    range,
+                } => Some(svn_core::Range::new(range.end, source.len() as u32)),
+                _ => None,
+            })
+        });
+        content.map(|r| {
+            let (from, to) = svn_core::PositionMap::new(source).range_positions(r);
+            ((from.line, from.character), (to.line, to.character))
+        })
+    };
+    result.warnings = std::mem::take(&mut result.warnings)
+        .into_iter()
+        .filter(|w| {
+            !fallback_transpile::is_transpile_false_positive(w.code.as_str(), &w.message, source)
+        })
+        .map(|w| {
+            let ((mut sl, mut sc), (mut el, mut ec)) = fallback_transpile::map_range(
+                pre,
+                (w.start_line.saturating_sub(1), w.start_column),
+                (w.end_line.saturating_sub(1), w.end_column),
+            );
+            // An unused selector that maps outside the style tag is
+            // shown at the start of its content.
+            if w.code == svn_lint::Code::css_unused_selector
+                && let Some((from, to)) = style
+                && !(from <= (sl, sc) && (sl, sc) <= to)
+            {
+                (sl, sc) = from;
+                (el, ec) = from;
+            }
+            // `range` stays in the preprocessed text's offsets;
+            // only the line/column pairs are reported.
+            svn_lint::Warning {
+                start_line: sl + 1,
+                start_column: sc,
+                end_line: el + 1,
+                end_column: ec,
+                ..w
+            }
+        })
+        .collect();
+    result.needs_real_transpile = false;
+    Some(result)
 }
 
 /// The scripts of the components the compiler reads as the fallback
@@ -2150,6 +2158,7 @@ fn run_typecheck(
     bridge_config: &svn_svelte_compiler::BridgeConfig,
     include_suggestions: bool,
     disable_enhance: bool,
+    explicit_config: Option<&Path>,
 ) -> ExitCode {
     match check_project(
         workspace,
@@ -2165,6 +2174,7 @@ fn run_typecheck(
         bridge_config,
         include_suggestions,
         disable_enhance,
+        explicit_config,
     ) {
         Ok(run) => render_runs(
             workspace,
@@ -2205,6 +2215,9 @@ fn check_project(
     bridge_config: &svn_svelte_compiler::BridgeConfig,
     include_suggestions: bool,
     disable_enhance: bool,
+    // `--config`: the language server looks it up for every component
+    // below the tsconfig's directory.
+    explicit_config: Option<&Path>,
 ) -> Result<ProjectRun, ExitCode> {
     let phase_start = std::time::Instant::now();
 
@@ -2495,7 +2508,7 @@ fn check_project(
     let compile_option_warnings = &compile_option_warnings;
     let mut native_results: Vec<Option<NativeFileDiagnostics>>;
     let mut real_transpile: Option<RealTranspile> = None;
-    let mut style_preprocessing: Option<style_preprocess::StylePreprocessing> = None;
+    let mut style_preprocessing: Option<style_preprocess::Running> = None;
     // Components whose template the compiler's `parse()` rejects — left
     // out of the program, the diagnostics and the entry count.
     let mut dropped_files: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
@@ -2797,12 +2810,31 @@ fn check_project(
             real_transpile = start_real_transpile(workspace, &svelte_sources, &native_results);
             // The project's style preprocessors run on Node beside the
             // type check too.
-            style_preprocessing = style_preprocess::start(
-                workspace,
-                &svelte_sources,
-                &native_results,
-                config_resolver_ref,
-            );
+            let items: Vec<style_preprocess::Item> = native_results
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.as_ref().is_some_and(|r| !r.broken))
+                .filter_map(|(idx, _)| {
+                    let (path, source) = &svelte_sources[idx];
+                    style_preprocess::wanted(source, config_resolver_ref.for_path(path)).then(
+                        || style_preprocess::Item {
+                            idx,
+                            path: path.clone(),
+                            source: source.clone(),
+                            config_directory: path
+                                .parent()
+                                .map_or_else(|| workspace.to_path_buf(), Path::to_path_buf),
+                        },
+                    )
+                })
+                .collect();
+            let explicit = explicit_config.map(|config| {
+                (
+                    config.to_path_buf(),
+                    tsconfig.parent().unwrap_or(workspace).to_path_buf(),
+                )
+            });
+            style_preprocessing = style_preprocess::start(workspace, explicit, items);
         }
 
         // Kit files (`+server.ts`, `+page.ts`, hooks, params): run them
@@ -2920,12 +2952,21 @@ fn check_project(
             &mut native_results,
             &native,
         );
-        preprocessed.extend(style_preprocess::relint(
-            style_preprocessing.take(),
-            &svelte_sources,
-            &mut native_results,
-            &native,
-        ));
+        if let Some(running) = style_preprocessing.take() {
+            let relinted = style_preprocess::relint(
+                running.join(),
+                |idx| svelte_sources[idx].clone(),
+                |idx, path, source, pre, styles_as_written| {
+                    native.lint_with(idx, path, source, pre, 0, styles_as_written)
+                },
+            );
+            for (idx, result, pre) in relinted {
+                native_results[idx] = Some(result);
+                if let Some(pre) = pre {
+                    preprocessed.insert(idx, pre);
+                }
+            }
+        }
         carry_bidi_regex(
             &svelte_sources,
             &svelte_files_all,

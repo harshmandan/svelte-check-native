@@ -50,7 +50,11 @@ use serde::{Deserialize, Serialize};
 /// anything beyond `bun`/`node` and a `svelte` package.
 const BRIDGE_JS: &str = include_str!("bridge.mjs");
 const TRANSPILE_JS: &str = include_str!("transpile.mjs");
+/// Appended to [`LOAD_CONFIG_JS`].
 const PREPROCESS_JS: &str = include_str!("preprocess.mjs");
+/// The Svelte config the language server uses for a directory, as a
+/// script prelude (see `load_config.js`).
+pub const LOAD_CONFIG_JS: &str = include_str!("load_config.js");
 
 /// Errors from the compiler bridge.
 #[derive(Debug, thiserror::Error)]
@@ -1095,19 +1099,47 @@ pub struct StyleError {
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum StyleAnswer {
-    Changed { code: String, mappings: String },
-    Threw { error: StyleError },
+    Changed {
+        code: String,
+        mappings: String,
+    },
+    Threw {
+        error: StyleError,
+    },
+    #[allow(dead_code)]
+    NotRun {
+        #[serde(rename = "notRun")]
+        not_run: bool,
+    },
 }
 
-/// Run the style preprocessors of the Svelte config `config` (an
-/// importable `svelte.config.{js,mjs,cjs}`) over each `(file name,
-/// component)`, as svelte-check preprocesses them before compiling. One
-/// answer per component, in order.
+/// One component for [`preprocess_styles`].
+pub struct StyleInput<'a> {
+    pub file: &'a Path,
+    pub source: &'a str,
+    /// Where its Svelte config is looked up from, as the language server
+    /// does: the component's directory, or in TypeScript 7 mode its
+    /// project's.
+    pub config_directory: &'a Path,
+}
+
+/// Run the style preprocessors of each component's Svelte config over
+/// it, as svelte-check preprocesses components before compiling them.
+/// The config is found the way the language server finds it (a
+/// `vite.config` with the Svelte plugin's options, else a
+/// `svelte.config`; see `load_config.js`), `explicit` being `--config`
+/// with the directory it applies below. One answer per component, in
+/// order.
 ///
 /// Always on Node, which svelte-check runs on: preprocessors and the
-/// tools they load behave differently elsewhere. One process per call,
-/// in the config's directory.
-pub fn preprocess_styles(config: &Path, components: &[(&Path, &str)]) -> Vec<StylePreprocess> {
+/// tools they load behave differently elsewhere. One process, run in
+/// `workspace`, loads each config once.
+pub fn preprocess_styles(
+    workspace: &Path,
+    explicit: Option<(&Path, &Path)>,
+    components: &[StyleInput<'_>],
+) -> Vec<StylePreprocess> {
+    const MARKER: &str = "\u{1}svn-style-preprocess:";
     let not_run = || vec![StylePreprocess::NotRun; components.len()];
     if components.is_empty() {
         return Vec::new();
@@ -1115,25 +1147,28 @@ pub fn preprocess_styles(config: &Path, components: &[(&Path, &str)]) -> Vec<Sty
     let Ok(node) = which_in_path("node") else {
         return not_run();
     };
-    let Ok((_script_dir, script)) = write_script_to_temp("preprocess", PREPROCESS_JS) else {
-        return not_run();
-    };
-    let Ok(config) = std::path::absolute(config) else {
-        return not_run();
-    };
-    let Some(dir) = config.parent() else {
-        return not_run();
-    };
+    let argument = serde_json::json!({
+        "explicit": explicit.map(|(config, root)| serde_json::json!({
+            "configPath": config,
+            "rootDirectory": root,
+        })),
+    });
     let request: Vec<serde_json::Value> = components
         .iter()
-        .map(|(file, source)| {
-            serde_json::json!({ "filename": file.to_string_lossy(), "source": source })
+        .map(|c| {
+            serde_json::json!({
+                "filename": c.file.to_string_lossy(),
+                "source": c.source,
+                "directory": c.config_directory.to_string_lossy(),
+            })
         })
         .collect();
     let Ok(mut child) = Command::new(node)
-        .arg(&script)
-        .arg(&config)
-        .current_dir(dir)
+        .arg("--input-type=module")
+        .arg("-e")
+        .arg(format!("{LOAD_CONFIG_JS}{PREPROCESS_JS}"))
+        .arg(argument.to_string())
+        .current_dir(workspace)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -1141,34 +1176,60 @@ pub fn preprocess_styles(config: &Path, components: &[(&Path, &str)]) -> Vec<Sty
     else {
         return not_run();
     };
-    let Some(mut stdin) = child.stdin.take() else {
+    let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        let _ = child.kill();
+        let _ = child.wait();
         return not_run();
     };
     let body = serde_json::Value::Array(request).to_string();
-    // Written from its own thread: the child answers only once it has
-    // read everything, but a full pipe must not stall this one.
+    // Written and read on their own threads: the child answers only once
+    // it has read everything, and may print a lot meanwhile.
     let writer = thread::spawn(move || {
         let _ = stdin.write_all(body.as_bytes());
     });
-    let Ok(output) = child.wait_with_output() else {
+    let reader = thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stdout.read_to_string(&mut text);
+        text
+    });
+    // A config that never settles (a server started at import time)
+    // must not hang the check.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(300);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if std::time::Instant::now() < deadline => {
+                thread::sleep(std::time::Duration::from_millis(5));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return not_run();
+            }
+        }
+    }
+    let _ = writer.join();
+    let Ok(text) = reader.join() else {
         return not_run();
     };
-    let _ = writer.join();
-    let answers: Option<Vec<Option<StyleAnswer>>> = match serde_json::from_slice(&output.stdout) {
-        Ok(answers) => answers,
-        Err(_) => return not_run(),
+    let Some(line) = text.lines().rev().find_map(|l| l.strip_prefix(MARKER)) else {
+        return not_run();
     };
-    match answers {
-        Some(answers) if answers.len() == components.len() => answers
-            .into_iter()
-            .map(|a| match a {
-                None => StylePreprocess::Unchanged,
-                Some(StyleAnswer::Changed { code, mappings }) => {
-                    StylePreprocess::Changed { code, mappings }
-                }
-                Some(StyleAnswer::Threw { error }) => StylePreprocess::Threw(error),
-            })
-            .collect(),
-        _ => not_run(),
+    let Ok(answers) = serde_json::from_str::<Vec<Option<StyleAnswer>>>(line) else {
+        return not_run();
+    };
+    if answers.len() != components.len() {
+        return not_run();
     }
+    answers
+        .into_iter()
+        .map(|a| match a {
+            None => StylePreprocess::Unchanged,
+            Some(StyleAnswer::Changed { code, mappings }) => {
+                StylePreprocess::Changed { code, mappings }
+            }
+            Some(StyleAnswer::Threw { error }) => StylePreprocess::Threw(error),
+            Some(StyleAnswer::NotRun { .. }) => StylePreprocess::NotRun,
+        })
+        .collect()
 }

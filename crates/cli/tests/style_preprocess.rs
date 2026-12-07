@@ -73,15 +73,19 @@ fn workspace(files: &[(&str, &str)]) -> Option<tempfile::TempDir> {
 
 /// Each diagnostic as (file, source, start line, start character,
 /// first message line).
-fn check(root: &Path) -> Vec<(String, String, u64, u64, String)> {
+fn check(root: &Path, extra: &[&str]) -> Vec<(String, String, u64, u64, String)> {
     let tsgo = svn_typecheck::discover(&repo_root())
         .expect("could not locate native TypeScript; install dependencies or set TSGO_BIN");
-    let output = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"));
+    command
         .args(["--workspace", root.to_str().unwrap()])
         .args(["--output", "machine-verbose"])
-        .env("TSGO_BIN", tsgo.path)
-        .output()
-        .expect("run svelte-check-native");
+        .args(extra);
+    // TypeScript 7 mode finds its own TypeScript.
+    if extra.is_empty() {
+        command.env("TSGO_BIN", tsgo.path);
+    }
+    let output = command.output().expect("run svelte-check-native");
     String::from_utf8_lossy(&output.stdout)
         .lines()
         .filter_map(|line| {
@@ -145,7 +149,7 @@ fn preprocessed_styles_are_checked_as_the_compiler_reads_them() {
             "Unused CSS selector \".b\"".to_string(),
         ),
     ];
-    let mut first = check(dir.path());
+    let mut first = check(dir.path(), &[]);
     first.sort();
     assert_eq!(first, expected);
     // The answers come from the cache the second time.
@@ -153,7 +157,31 @@ fn preprocessed_styles_are_checked_as_the_compiler_reads_them() {
         .path()
         .join("node_modules/.cache/svelte-check-native/styles");
     assert_eq!(fs::read_dir(&cache).unwrap().count(), 3);
-    let mut second = check(dir.path());
+    let mut second = check(dir.path(), &[]);
     second.sort();
     assert_eq!(second, expected);
+
+    // TypeScript 7 mode compiles with the same config, so its Svelte
+    // diagnostics are the same, when the repository has TypeScript 7.1
+    // as `@typescript/native`.
+    let typescript_7 = repo_root().join("node_modules/@typescript");
+    if !typescript_7.join("native/package.json").is_file() {
+        eprintln!("SKIP TypeScript 7 mode: no TypeScript 7.1 at node_modules/@typescript/native");
+        return;
+    }
+    std::os::unix::fs::symlink(&typescript_7, dir.path().join("node_modules/@typescript")).unwrap();
+    fs::write(
+        dir.path().join("tsconfig.ts7.json"),
+        r#"{ "extends": "./tsconfig.json",
+             "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "extensions": [".svelte"] }] }"#,
+    )
+    .unwrap();
+    fs::remove_dir_all(&cache).unwrap();
+    let mut ts7 = check(
+        dir.path(),
+        &["--experimental-ts7", "--tsconfig", "tsconfig.ts7.json"],
+    );
+    ts7.retain(|d| d.1.starts_with("svelte"));
+    ts7.sort();
+    assert_eq!(ts7, expected);
 }

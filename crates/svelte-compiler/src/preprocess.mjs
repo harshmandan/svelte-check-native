@@ -1,74 +1,106 @@
-// Runs a Svelte config's style preprocessors over components, the way
-// svelte-check's language server preprocesses them before compiling
-// (`svelte.preprocess`), for the CSS the compiler then reads.
+// Runs the style preprocessors of each component's Svelte config, the
+// way svelte-check's language server preprocesses a component before
+// compiling it (`svelte.preprocess`), for the CSS the compiler then
+// reads. Appended to `load_config.js`, which finds the config of a
+// directory as the language server does (`vite.config` plugin options,
+// else `svelte.config`).
 //
-//   node preprocess.mjs <svelte config>
+//   node --input-type=module -e <load_config.js + this> <{ explicit }>
 //
-// Runs in the config's directory. stdin: a JSON array of
-// { filename, source }. stdout: a JSON array with, for each, null when
+// stdin: a JSON array of { filename, source, directory }, where
+// `directory` is where the component's config is looked up from.
+// stdout (after a marker line): a JSON array with, for each, null when
 // the component comes out unchanged, { code, mappings } (the whole
-// preprocessed component and its source map's mappings), or
-// { error } with what the language server reads of the error a
-// preprocessor threw. `null` alone when the config or
-// `svelte/compiler` cannot be loaded.
+// preprocessed component and its source map's mappings), { error }
+// with what the language server reads of the error a preprocessor
+// threw, or { notRun: true } when it could not be asked.
 
-import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
-import { pathToFileURL } from 'node:url'
-
-const configPath = process.argv[2]
-let preprocess = null
-let styles = []
-try {
-  const require = createRequire(join(dirname(configPath), 'package.json'))
-  const svelte = await import(pathToFileURL(require.resolve('svelte/compiler')).href)
-  preprocess = svelte.preprocess ?? svelte.default?.preprocess
-  const config = (await import(pathToFileURL(configPath).href)).default
-  styles = [config?.preprocess]
-    .flat()
-    .filter((p) => p && typeof p.style === 'function')
-    .map((p) => ({ name: p.name, style: p.style }))
-} catch {
-  preprocess = null
+// `load_config.js` summarises compiler options with this; nothing here
+// reads the summary.
+function encode() {
+    return null;
 }
 
-let input = ''
-process.stdin.setEncoding('utf8')
-for await (const chunk of process.stdin) input += chunk
+const svelteByPackage = new Map();
+async function svelteFor(filename) {
+    const compilerPath = createRequire(filename).resolve('svelte/compiler');
+    let loading = svelteByPackage.get(compilerPath);
+    if (!loading) {
+        loading = import(pathToFileURL(compilerPath).href).then(
+            (m) => m.preprocess ?? m.default?.preprocess
+        );
+        svelteByPackage.set(compilerPath, loading);
+    }
+    return loading;
+}
 
-let body = 'null'
-if (typeof preprocess === 'function') {
-  const out = []
-  for (const { filename, source } of JSON.parse(input)) {
+function stylePreprocessors(config) {
+    return [config?.preprocess]
+        .flat()
+        .filter((p) => p && typeof p.style === 'function')
+        .map((p) => ({ name: p.name, style: p.style }));
+}
+
+let stdin = '';
+process.stdin.setEncoding('utf8');
+for await (const chunk of process.stdin) stdin += chunk;
+
+const answers = [];
+for (const { filename, source, directory } of JSON.parse(stdin)) {
+    let loaded;
+    try {
+        loaded = await loadConfigForDirectory(directory);
+    } catch {
+        answers.push({ notRun: true });
+        continue;
+    }
+    // A config that failed to load gets an error of its own, which this
+    // does not report.
+    if (loaded?.error !== undefined) {
+        answers.push({ notRun: true });
+        continue;
+    }
+    // No config (the fallback preprocessor touches no styles), or none of
+    // its preprocessors handles styles.
+    const styles = stylePreprocessors(loaded?.config);
     if (styles.length === 0) {
-      out.push(null)
-      continue
+        answers.push(null);
+        continue;
+    }
+    let preprocess;
+    try {
+        preprocess = await svelteFor(filename);
+    } catch {}
+    if (typeof preprocess !== 'function') {
+        answers.push({ notRun: true });
+        continue;
     }
     try {
-      const result = await preprocess(source, styles, { filename })
-      out.push(
-        result.code === source
-          ? null
-          : { code: result.code, mappings: result.map?.mappings ?? '' },
-      )
+        const result = await preprocess(source, styles, { filename });
+        answers.push(
+            result.code === source
+                ? null
+                : { code: result.code, mappings: result.map?.mappings ?? '' }
+        );
     } catch (e) {
-      // What the language server reads of the error.
-      const field = (name, type) => (typeof e?.[name] === type ? e[name] : null)
-      out.push({
-        error: {
-          message: field('message', 'string'),
-          formatted: field('formatted', 'string'),
-          line: field('line', 'number'),
-          column: field('column', 'number'),
-          file: field('file', 'string'),
-          cannotFindModules:
-            e instanceof Error && e.message.startsWith('Cannot find any of modules'),
-        },
-      })
+        // What the language server reads of the error.
+        const field = (name, type) => (typeof e?.[name] === type ? e[name] : null);
+        answers.push({
+            error: {
+                message: field('message', 'string'),
+                formatted: field('formatted', 'string'),
+                line: field('line', 'number'),
+                column: field('column', 'number'),
+                file: field('file', 'string'),
+                cannotFindModules:
+                    e instanceof Error && e.message.startsWith('Cannot find any of modules'),
+            },
+        });
     }
-  }
-  body = JSON.stringify(out)
 }
-// Exit once the answer is written: a preprocessor may leave handles
-// open (Vite's config, watchers), and a pipe write may still be pending.
-process.stdout.write(body, () => process.exit(0))
+// A config or preprocessor may print too, and leave handles open (Vite,
+// watchers): the answer is the line with the marker, and the process
+// exits once it is written.
+process.stdout.write('\n\u0001svn-style-preprocess:' + JSON.stringify(answers) + '\n', () =>
+    process.exit(0)
+);

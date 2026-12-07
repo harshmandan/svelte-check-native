@@ -261,8 +261,8 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         let projects = project_svelte_configs(check, &runs, &svelte_files);
         let config_resolver = projects
             .as_ref()
-            .map_or(check.config_resolver, |(resolver, _)| resolver);
-        let config_errors = projects.as_ref().map(|(_, errors)| errors);
+            .map_or(check.config_resolver, |(resolver, _, _)| resolver);
+        let config_errors = projects.as_ref().map(|(_, errors, _)| errors);
         let config_error = |file: &Path| config_errors.and_then(|errors| errors.get(file));
         // The compiler warns about a deprecated or removed compile option
         // once per process: on the first component compiled with it.
@@ -340,6 +340,64 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                 *pf = relinted;
             }
             last_index = after;
+        }
+        // The project's style preprocessors, run as svelte-check runs
+        // them: what the compiler reads of a component's styles.
+        if let Some((_, _, directories)) = &projects {
+            let mut sources: HashMap<usize, (PathBuf, std::sync::Arc<str>)> = HashMap::new();
+            let items: Vec<crate::style_preprocess::Item> = per_file
+                .iter()
+                .enumerate()
+                .filter(|(_, pf)| !pf.unread && !pf.broken)
+                .filter_map(|(idx, pf)| {
+                    let config_directory = directories.get(&pf.path)?.clone();
+                    let source: std::sync::Arc<str> =
+                        std::fs::read_to_string(&pf.path).ok()?.into();
+                    if !crate::style_preprocess::wanted(&source, config_resolver.for_path(&pf.path))
+                    {
+                        return None;
+                    }
+                    sources.insert(idx, (pf.path.clone(), source.clone()));
+                    Some(crate::style_preprocess::Item {
+                        idx,
+                        path: pf.path.clone(),
+                        source,
+                        config_directory,
+                    })
+                })
+                .collect();
+            let root_directory = check.tsconfig.parent().unwrap_or(check.workspace);
+            let answers = crate::style_preprocess::answers(
+                check.workspace,
+                check.explicit_config.map(|config| (config, root_directory)),
+                items,
+            );
+            let option_warnings_of = |path: &Path| {
+                svelte_files
+                    .iter()
+                    .position(|f| f.as_path() == path)
+                    .map(|i| option_warnings[i].clone())
+                    .unwrap_or_default()
+            };
+            let relinted = crate::style_preprocess::relint(
+                answers,
+                |idx| sources[&idx].clone(),
+                |_, path, source, pre, styles_as_written| {
+                    svelte_diagnostics_of(
+                        path,
+                        source,
+                        pre,
+                        styles_as_written,
+                        config_resolver,
+                        compat,
+                        0,
+                        option_warnings_of(path),
+                    )
+                },
+            );
+            for (idx, result, _) in relinted {
+                per_file[idx] = result;
+            }
         }
         compiler_errors_for_unread_components(check, config_resolver, &mut per_file);
         // A config that failed to load: its error in place of what the
@@ -1184,6 +1242,15 @@ struct ConfigErrors {
     compiles_with: Option<std::sync::Arc<svelte_config::ResolvedConfig>>,
 }
 
+/// The resolver with each component's config, the components whose
+/// config failed to load, and where each component's config was looked
+/// up from.
+type ProjectConfigs = (
+    svelte_config::ConfigResolver,
+    HashMap<PathBuf, ConfigErrors>,
+    HashMap<PathBuf, PathBuf>,
+);
+
 /// The Svelte config each component compiles with, the one of the
 /// first project whose program has it, and the errors of the configs of
 /// its projects that failed to load. `None` when Node can't load the
@@ -1192,10 +1259,7 @@ fn project_svelte_configs(
     check: &Ts7Check<'_>,
     runs: &[svn_typecheck::ts7::ProjectRun],
     svelte_files: &[&PathBuf],
-) -> Option<(
-    svelte_config::ConfigResolver,
-    HashMap<PathBuf, ConfigErrors>,
-)> {
+) -> Option<ProjectConfigs> {
     if svelte_files.is_empty() {
         return None;
     }
@@ -1231,11 +1295,13 @@ fn project_svelte_configs(
             .map(|at| &configs[at])
     };
     let wanted: HashSet<&PathBuf> = svelte_files.iter().copied().collect();
-    let mut of_file: HashMap<PathBuf, Vec<&ts7_svelte_config::ProjectConfig>> = HashMap::new();
+    let mut of_file: HashMap<PathBuf, Vec<(&ts7_svelte_config::ProjectConfig, PathBuf)>> =
+        HashMap::new();
     for run in runs {
         let Some(config) = config_of(run) else {
             continue;
         };
+        let dir = directory(run);
         for file in run
             .output
             .program_files
@@ -1245,25 +1311,35 @@ fn project_svelte_configs(
             let list = of_file.entry(file.clone()).or_default();
             if !list
                 .iter()
-                .any(|c| std::sync::Arc::ptr_eq(&c.resolved, &config.resolved))
+                .any(|(c, _)| std::sync::Arc::ptr_eq(&c.resolved, &config.resolved))
             {
-                list.push(config);
+                list.push((config, dir.clone()));
             }
         }
     }
     let mut fixed = HashMap::new();
     let mut errors = HashMap::new();
+    // Where each component's config was looked up from: the project
+    // whose config it compiles with.
+    let mut directories = HashMap::new();
     for (file, list) in of_file {
         let compiles_with = list
             .iter()
-            .find(|c| c.load_error.is_none())
-            .map(|c| c.resolved.clone());
-        let messages: Vec<String> = list.iter().filter_map(|c| c.load_error.clone()).collect();
+            .find(|(c, _)| c.load_error.is_none())
+            .map(|(c, dir)| (c.resolved.clone(), dir.clone()));
+        let messages: Vec<String> = list
+            .iter()
+            .filter_map(|(c, _)| c.load_error.clone())
+            .collect();
+        if let Some((_, dir)) = &compiles_with {
+            directories.insert(file.clone(), dir.clone());
+        }
+        let compiles_with = compiles_with.map(|(resolved, _)| resolved);
         fixed.insert(
             file.clone(),
             compiles_with
                 .clone()
-                .unwrap_or_else(|| list[0].resolved.clone()),
+                .unwrap_or_else(|| list[0].0.resolved.clone()),
         );
         if !messages.is_empty() {
             errors.insert(
@@ -1275,7 +1351,11 @@ fn project_svelte_configs(
             );
         }
     }
-    Some((check.config_resolver.with_file_configs(fixed), errors))
+    Some((
+        check.config_resolver.with_file_configs(fixed),
+        errors,
+        directories,
+    ))
 }
 
 /// What the language server reports on a component whose Svelte config
@@ -1361,9 +1441,37 @@ fn svelte_diagnostics(
     compile_option_warnings: Vec<(svn_lint::Code, String)>,
 ) -> Option<NativeFileDiagnostics> {
     let source = std::fs::read_to_string(file).ok()?;
-    let (doc, section_errors) = svn_parser::parse_sections(&source);
+    svelte_diagnostics_of(
+        file,
+        &source,
+        None,
+        false,
+        config_resolver,
+        compat,
+        bidi_last_index,
+        compile_option_warnings,
+    )
+}
+
+/// [`svelte_diagnostics`] of the component `source`, linted as `pre`
+/// when its styles were preprocessed (mapping back), or as written
+/// (`styles_as_written`: its `<style lang>` is the CSS the compiler
+/// reads).
+#[allow(clippy::too_many_arguments)]
+fn svelte_diagnostics_of(
+    file: &Path,
+    source: &str,
+    pre: Option<&crate::fallback_transpile::Preprocessed>,
+    styles_as_written: bool,
+    config_resolver: &svelte_config::ConfigResolver,
+    compat: svn_lint::CompatFeatures,
+    bidi_last_index: u32,
+    compile_option_warnings: Vec<(svn_lint::Code, String)>,
+) -> Option<NativeFileDiagnostics> {
+    let text = pre.map_or(source, |p| p.text.as_str());
+    let (doc, section_errors) = svn_parser::parse_sections(text);
     let (fragment, template_errors) =
-        svn_parser::parse_all_template_runs(&source, &doc.template.text_runs);
+        svn_parser::parse_all_template_runs(text, &doc.template.text_runs);
     let script_alloc = oxc_allocator::Allocator::default();
     let scripts = svn_parser::ScriptParses::new(&script_alloc, &doc);
     let unread = section_errors
@@ -1372,7 +1480,7 @@ fn svelte_diagnostics(
         .any(|e| e.is_fatal());
     let mut diagnostics = native_diagnostics_for_parsed(
         file,
-        &source,
+        text,
         &doc,
         &fragment,
         &scripts,
@@ -1382,7 +1490,7 @@ fn svelte_diagnostics(
         compat,
         compile_option_warnings,
         false,
-        false,
+        styles_as_written || pre.is_some(),
         bidi_last_index,
         true,
     );
@@ -1399,7 +1507,10 @@ fn svelte_diagnostics(
             .retain(|w| !(w.is_error && w.message.contains("expected")));
     }
     diagnostics.unread = unread;
-    Some(diagnostics)
+    match pre {
+        Some(pre) => crate::map_back(diagnostics, pre, source),
+        None => Some(diagnostics),
+    }
 }
 
 /// A content mapper failure (`isContentMapperFailure`): TypeScript's

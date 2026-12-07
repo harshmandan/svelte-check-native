@@ -26,9 +26,10 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   CSS checks read their output and positions map back through its
   source map; a preprocessor's error is reported as svelte-check
   reports it (`svelte(style)`). Answers are cached per component, so
-  only changed components are preprocessed again. Needs `node` and a
-  `svelte.config.{js,mjs,cjs}`; preprocessors set inline in
-  `vite.config.*`, and markup and script preprocessors, are not run.
+  only changed components are preprocessed again. The config is found
+  as svelte-check finds it: the Svelte plugin's options in
+  `vite.config.*`, else `svelte.config.*`, in TypeScript 7 mode too.
+  Needs `node`; markup and script preprocessors are not run.
 
 ## [1.15.0]
 

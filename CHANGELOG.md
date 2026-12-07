@@ -4,6 +4,76 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0]
+
+svelte-check's TypeScript 7 mode, with our Rust emitter as the content
+mapper, and TypeScript 7.1 (the release candidate included) supported
+in both modes. Two monorepo fixes from the issue tracker.
+
+### Added
+
+- **Experimental TypeScript 7 mode.** As in svelte-check, TypeScript
+  7.1+ installed as `typescript` turns it on, and `--experimental-ts7`
+  selects it with TypeScript 7.1 installed as `@typescript/native` next
+  to TypeScript 5 or 6. TypeScript 7.1 then reads Svelte files itself
+  through a content mapper: our emitter, run by the compiler as a
+  separate process. The tsconfig needs a `contentMappers` entry for
+  `@sveltejs/ts-content-mapper`; the checker puts its own mapper in its
+  place, so the package doesn't need to be installed. Svelte 5 only.
+  On svelte-check's language-server fixtures in this mode, 102 of 103
+  give the same diagnostics as svelte-check's; the remaining one is an
+  upstream bug
+  ([sveltejs/language-tools#3254](https://github.com/sveltejs/language-tools/issues/3254)).
+  See the README.
+- **The TypeScript version decides the mode, as in svelte-check.**
+  TypeScript 5 or 6 as `typescript` keeps the default (`--tsgo`) mode,
+  run on TypeScript 7 from `@typescript/native`, the native preview or
+  tsrs. TypeScript 7.0 as `typescript` fails with svelte-check's
+  message. tsrs installed under the `@typescript/native` alias runs as
+  tsrs.
+- **A component outside the workspace that the tsconfig's `files`
+  lists is checked** (tsgo enhancement), as the default svelte-check
+  engine checks it: its errors and Svelte warnings are reported. `svelte-check --tsgo` fails on such an entry.
+  `--disable-enhance` turns it off.
+
+### Fixed
+
+- **Imports inside a component from another workspace package resolve
+  from that package** (tsgo enhancement): its own dependencies, its
+  `package.json` `imports` (`#lib/*`) and references to itself, instead
+  of the checking package's. No more false `Cannot find module` and
+  implicit `any`. ([#91](https://github.com/harshmandan/svelte-check-native/issues/91))
+- **Windows: `.ts` files no component imports are checked again.** The
+  generated tsconfig wrote `include` and `exclude` with backslashes,
+  which TypeScript 7 doesn't match; they are now written with forward
+  slashes. ([#92](https://github.com/harshmandan/svelte-check-native/issues/92))
+- **A JavaScript component outside the tsconfig's `include` is typed**
+  when something imports it, instead of `any`.
+- **A component's generated declaration is written even beside a
+  hand-written `X.svelte.d.ts`**, as svelte-check `--tsgo` writes it, so
+  a named import that only the hand-written file declares is TS2614 as
+  there.
+- An `{#each}` block's `{:else}` resolves names in the enclosing scope,
+  as the compiler does; an inline class in parentheses is recognised; a
+  virtual file's language follows the scripts svelte2tsx reads; a typed
+  event dispatcher whose event key svelte2tsx can't name is rejected as
+  there.
+
+### Changed
+
+- **Upstream moved to language-tools `master`**: untyped `$props()` is
+  typed as svelte2tsx now types it, a `bind:` type error is reported at
+  the directive's start, package.json `imports` that reach `.svelte`
+  files map to their generated types, and a `vite.config` without a
+  Svelte plugin no longer stops the search for a Svelte config.
+- README: TypeScript 7.x releases and the 7.1 release candidate are the
+  supported TypeScript 7 versions; the nightly preview is no longer
+  documented.
+- `typescript` dev pin 6.0.3, with TypeScript 7.1.1-rc as
+  `@typescript/native`.
+- Dependency updates: oxc_resolver 11.24 → 11.25, serde_json, blake3,
+  cc, memchr and others.
+
 ## [1.13.0]
 
 Components imported from another package of a monorepo are typed the

@@ -11,6 +11,7 @@
 #![cfg_attr(test, allow(clippy::expect_used, clippy::unwrap_used))]
 
 mod content_mapper;
+mod css_validate;
 mod discovery;
 mod fallback_transpile;
 mod output;
@@ -2079,7 +2080,10 @@ fn render_runs(
     diagnostics.sort_by_key(|d| {
         let is_ts = !matches!(
             d.source,
-            svn_typecheck::DiagnosticSource::Svelte | svn_typecheck::DiagnosticSource::Css
+            svn_typecheck::DiagnosticSource::Svelte
+                | svn_typecheck::DiagnosticSource::Css
+                | svn_typecheck::DiagnosticSource::Scss
+                | svn_typecheck::DiagnosticSource::Less
         );
         (file_rank[&d.source_path], is_ts)
     });
@@ -2509,6 +2513,21 @@ fn check_project(
     let mut native_results: Vec<Option<NativeFileDiagnostics>>;
     let mut real_transpile: Option<RealTranspile> = None;
     let mut style_preprocessing: Option<style_preprocess::Running> = None;
+    // svelte-check's CSS plugin, run on its own thread beside the emit and
+    // tsgo phases; it reads only the components' text.
+    let css_checking = sources.css.then(|| {
+        let items = svelte_sources[..svelte_sources_in_scope_end]
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, source))| css_validate::wanted(source))
+            .map(|(idx, (path, source))| css_validate::Item {
+                idx,
+                path: path.clone(),
+                source: source.clone(),
+            })
+            .collect();
+        css_validate::start(workspace, items)
+    });
     // Components whose template the compiler's `parse()` rejects — left
     // out of the program, the diagnostics and the entry count.
     let mut dropped_files: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
@@ -3274,11 +3293,23 @@ fn check_project(
     }
     let t_compiler = mark.elapsed();
 
-    // `css` source is reserved — once we add a CSS linter (or wire one
-    // through preprocessor output), this is where we'd run it. For now
-    // the flag's effect on `css` is purely opt-out semantics; opting in
-    // is a no-op until we have something to emit.
-    let _ = sources.css;
+    // The CSS plugin's diagnostics follow the compiler's, file by file. A
+    // component left out of the run (the compiler or svelte2tsx rejects
+    // it) has none, as it has no entry upstream.
+    if let Some(running) = css_checking {
+        let answers = running.join();
+        if answers.not_run {
+            eprintln!(
+                "svelte-check-native: CSS diagnostics were not checked: no JavaScript runtime (node or bun) answered"
+            );
+        }
+        for (idx, mut found) in answers.per_item {
+            let path = &svelte_sources[idx].0;
+            if !dropped_files.contains(path) && !broken_files.contains(path) {
+                diagnostics.append(&mut found);
+            }
+        }
+    }
 
     // `--ignore-node-modules-warnings`: drop every Svelte-source
     // warning whose path contains a `node_modules/` component.

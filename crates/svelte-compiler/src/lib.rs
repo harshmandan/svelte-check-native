@@ -52,6 +52,9 @@ const BRIDGE_JS: &str = include_str!("bridge.mjs");
 const TRANSPILE_JS: &str = include_str!("transpile.mjs");
 /// Appended to [`LOAD_CONFIG_JS`].
 const PREPROCESS_JS: &str = include_str!("preprocess.mjs");
+/// svelte-check's `css` diagnostics (svelte-language-server's CSS plugin
+/// with vscode-css-languageservice), bundled by `scripts/css-validate`.
+const CSS_VALIDATE_JS: &str = include_str!("css_validate.mjs");
 /// The Svelte config the language server uses for a directory, as a
 /// script prelude (see `load_config.js`).
 pub const LOAD_CONFIG_JS: &str = include_str!("load_config.js");
@@ -1232,4 +1235,81 @@ pub fn preprocess_styles(
             Some(StyleAnswer::NotRun { .. }) => StylePreprocess::NotRun,
         })
         .collect()
+}
+
+/// The bundled CSS checker's own text: what a cached answer depends on
+/// besides the component.
+pub fn css_validator_text() -> &'static str {
+    CSS_VALIDATE_JS
+}
+
+/// A 0-based line and UTF-16 character, as the language server counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
+pub struct LspPosition {
+    pub line: u32,
+    pub character: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
+pub struct LspRange {
+    pub start: LspPosition,
+    pub end: LspPosition,
+}
+
+/// One diagnostic of svelte-check's CSS plugin, as it reports it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
+pub struct CssDiagnostic {
+    /// The protocol's severity: 1 error, 2 warning, 3 information, 4 hint.
+    pub severity: Option<u8>,
+    pub code: Option<String>,
+    pub message: String,
+    /// The style's language: `css`, `scss` or `less`.
+    pub source: String,
+    /// In the component.
+    pub range: LspRange,
+}
+
+/// What svelte-check's CSS plugin reports for each component: its first
+/// top-level `<style>`, found and checked as the language server does.
+/// `default_style_languages` is, per component, the language a style
+/// naming none takes (svelte-preprocess v4's `defaultLanguages.style`).
+///
+/// `None` when no JS runtime is found or it gives no answer. A component
+/// the checker threw on gets `None` of its own.
+pub fn validate_css(
+    components: &[(&str, Option<&str>)],
+) -> Option<Vec<Option<Vec<CssDiagnostic>>>> {
+    const MARKER: &str = "\u{1}svn-css-validate:";
+    if components.is_empty() {
+        return Some(Vec::new());
+    }
+    let runtime = pick_runtime().ok()?;
+    let (_script_dir, script) = write_script_to_temp("css_validate", CSS_VALIDATE_JS).ok()?;
+    let request: Vec<serde_json::Value> = components
+        .iter()
+        .map(|(text, lang)| serde_json::json!({ "text": text, "defaultStyleLanguage": lang }))
+        .collect();
+    let mut child = Command::new(runtime)
+        .arg(&script)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdin = child.stdin.take()?;
+    let body = serde_json::Value::Array(request).to_string();
+    // Written from its own thread: the child answers only once it has
+    // read everything, and a full pipe must not stall this one.
+    let writer = thread::spawn(move || {
+        let _ = stdin.write_all(body.as_bytes());
+    });
+    let output = child.wait_with_output().ok()?;
+    let _ = writer.join();
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(output.stdout).ok()?;
+    let line = text.lines().rev().find_map(|l| l.strip_prefix(MARKER))?;
+    let answers: Vec<Option<Vec<CssDiagnostic>>> = serde_json::from_str(line).ok()?;
+    (answers.len() == components.len()).then_some(answers)
 }

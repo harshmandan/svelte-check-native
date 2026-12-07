@@ -289,7 +289,11 @@ pub enum DiagnosticSource {
     /// An error the project's style preprocessors threw: svelte-check
     /// reports it in place of the component's compile.
     SvelteStyle,
+    /// svelte-language-server's CSS plugin (vscode-css-languageservice),
+    /// labelled with the style's language.
     Css,
+    Scss,
+    Less,
 }
 
 impl DiagnosticSource {
@@ -300,6 +304,8 @@ impl DiagnosticSource {
             Self::Svelte => "svelte",
             Self::SvelteStyle => "svelte(style)",
             Self::Css => "css",
+            Self::Scss => "scss",
+            Self::Less => "less",
         }
     }
 }

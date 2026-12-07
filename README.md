@@ -99,7 +99,7 @@ The tsconfig that includes your Svelte files needs a `contentMappers` entry, at 
 }
 ```
 
-The checker uses its own mapper in place of that package, so you don't need to install it. The mode supports Svelte 5 only.
+The checker uses its own mapper in place of that package, so you don't need to install it (svelte-check itself needs it installed). The mode supports Svelte 5 only.
 
 ## Compatibility
 

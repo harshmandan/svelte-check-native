@@ -16,9 +16,17 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   `css_empty_declaration`), and `css_unused_selector` for every
   selector that matches no element of the component. A
   `svelte-ignore css_unused_selector` comment before `<style>` and
-  `--compiler-warnings` work as for other warnings. CSS
-  language-service diagnostics (`--diagnostic-sources css`) remain
-  unsupported.
+  `--compiler-warnings` work as for other warnings.
+- **CSS language-service diagnostics.** svelte-check also checks each
+  component's first top-level `<style>` with vscode-css-languageservice
+  (the `css` diagnostic source): syntax errors such as "property value
+  expected" and lint warnings such as "Do not use empty rulesets",
+  "Also define the standard property ... for compatibility" and
+  "Unknown property", labelled `css`, `scss` or `less`. These were
+  missing in every mode. They now run from a bundled copy of the same
+  code and versions svelte-check ships, on `bun` or `node`, cached per
+  component; without a JS runtime they are skipped with a note.
+  `--diagnostic-sources` without `css` turns them off.
 - **Preprocessed styles are checked as Svelte sees them.** When the
   Svelte config has a `preprocess` (`vitePreprocess`,
   `svelte-preprocess`, PostCSS, Sass, ...), its style preprocessors now

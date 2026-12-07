@@ -55,7 +55,13 @@ Out of scope — do NOT implement:
 - Watch mode (use `watchexec` externally)
 - tsc fallback (tsgo only)
 - Formatting
-- CSS lint rules beyond the narrow vendor-prefix carve-out in ROADMAP
+- Our own CSS lint rules. svelte-check's `css`/`scss`/`less` diagnostics
+  (svelte-language-server's CSS plugin, vscode-css-languageservice) ARE
+  reported, by running that code itself: `scripts/css-validate` bundles
+  the submodule's plugin code with the pinned library versions into
+  `crates/svelte-compiler/src/css_validate.mjs`, run on bun/node and
+  cached (`crates/cli/src/css_validate.rs`). Never port its rules; bump
+  the pins and rebuild with the submodule.
 
 Svelte-4 compat isolated: every Svelte-4-specific helper goes under
 `crates/*/src/svelte4/` with a `// SVELTE-4-COMPAT` marker at each

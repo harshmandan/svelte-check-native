@@ -333,7 +333,6 @@ function runUpstream(bin, { tsgo, cwd }) {
     const runArgs = [
         '--workspace', cwd ?? targetAbs,
         '--output', outputFormat,
-        '--diagnostic-sources', 'js,svelte',
         // Forward the same --tsconfig the user passed for ours so the
         // comparison is apples-to-apples. Without this, ours runs
         // against a specific sub-app tsconfig while upstream runs

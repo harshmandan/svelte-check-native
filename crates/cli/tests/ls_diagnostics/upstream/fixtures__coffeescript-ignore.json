@@ -1,0 +1,191 @@
+{
+ "crash": null,
+ "diagnostics": [
+  {
+   "file": "input.svelte",
+   "line": 1,
+   "character": 0,
+   "code": 1127
+  },
+  {
+   "file": "input.svelte",
+   "line": 1,
+   "character": 2,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 5,
+   "character": 0,
+   "code": 1127
+  },
+  {
+   "file": "input.svelte",
+   "line": 5,
+   "character": 2,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 6,
+   "character": 13,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 6,
+   "character": 16,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 8,
+   "character": 0,
+   "code": 1127
+  },
+  {
+   "file": "input.svelte",
+   "line": 8,
+   "character": 2,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 9,
+   "character": 14,
+   "code": 1109
+  },
+  {
+   "file": "input.svelte",
+   "line": 11,
+   "character": 0,
+   "code": 1127
+  },
+  {
+   "file": "input.svelte",
+   "line": 11,
+   "character": 2,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 14,
+   "character": 0,
+   "code": 1127
+  },
+  {
+   "file": "input.svelte",
+   "line": 14,
+   "character": 2,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 16,
+   "character": 6,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 18,
+   "character": 15,
+   "code": 1109
+  },
+  {
+   "file": "input.svelte",
+   "line": 18,
+   "character": 28,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 20,
+   "character": 0,
+   "code": 1127
+  },
+  {
+   "file": "input.svelte",
+   "line": 20,
+   "character": 2,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 21,
+   "character": 23,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 21,
+   "character": 26,
+   "code": 1128
+  },
+  {
+   "file": "input.svelte",
+   "line": 21,
+   "character": 29,
+   "code": 1109
+  },
+  {
+   "file": "input.svelte",
+   "line": 22,
+   "character": 8,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 24,
+   "character": 0,
+   "code": 1127
+  },
+  {
+   "file": "input.svelte",
+   "line": 24,
+   "character": 2,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 25,
+   "character": 0,
+   "code": 1435
+  },
+  {
+   "file": "input.svelte",
+   "line": 25,
+   "character": 19,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 25,
+   "character": 22,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 27,
+   "character": 0,
+   "code": 1127
+  },
+  {
+   "file": "input.svelte",
+   "line": 27,
+   "character": 2,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 28,
+   "character": 19,
+   "code": 1005
+  },
+  {
+   "file": "input.svelte",
+   "line": 28,
+   "character": 27,
+   "code": 1005
+  }
+ ]
+}

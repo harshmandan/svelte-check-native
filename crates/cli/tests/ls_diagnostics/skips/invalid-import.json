@@ -1,0 +1,4 @@
+{
+  "fixture": "fixtures/invalid-import",
+  "reason": "TSGO-ENHANCEMENT: the import of a missing .svelte file is TS2307, as the default svelte-check engine reports it; svelte-check --tsgo resolves it through Svelte's `*.svelte` wildcard and reports nothing"
+}

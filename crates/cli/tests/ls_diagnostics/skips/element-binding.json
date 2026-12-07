@@ -1,0 +1,4 @@
+{
+  "fixture": "fixtures/element-binding",
+  "reason": "the recorded svelte-check 4.7.9 predates language-tools d5f00af7 (Dec 2 2026), which moved a bind: directive's type error to the directive's start; the pinned submodule includes it and so do we. Remove when the results are re-recorded from a release with it"
+}

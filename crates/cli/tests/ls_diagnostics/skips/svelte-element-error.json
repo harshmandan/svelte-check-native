@@ -1,4 +1,4 @@
 {
-  "bucket": "missing-code",
-  "reason": "-1 svelte-compiler parser error path differs"
+  "fixture": "fixtures/svelte-element-error",
+  "reason": "TSGO-ENHANCEMENT: a component svelte2tsx can't convert gets the compiler's error, as the default svelte-check engine reports it; svelte-check --tsgo drops the file and reports nothing for it"
 }

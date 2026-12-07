@@ -1,4 +1,4 @@
 {
-  "bucket": "overlay-counts",
-  "reason": "sibling-workspace import: ../$$props-valid/input.svelte is in a sibling fixture dir; its overlay isn't generated under $$props-usage/.svelte-check/svelte/. Same root cause as $$events-usage and $$slots-usage"
+  "fixture": "fixtures/$$props-usage",
+  "reason": "TSGO-ENHANCEMENT: the import of a missing ./$$props-invalid3.svelte is TS2307, as the default svelte-check engine reports it, so the @ts-expect-error above it is used; svelte-check --tsgo resolves the import through Svelte's `*.svelte` wildcard and reports the directive as unused (TS2578). With --disable-enhance we report 2578 as --tsgo does"
 }

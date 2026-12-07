@@ -1,4 +1,0 @@
-{
-  "bucket": "overlay-counts",
-  "reason": "sibling-workspace import: imports a sibling fixture's input.svelte; overlay not generated for the sibling. Same root cause as $$events-usage and $$props-usage"
-}

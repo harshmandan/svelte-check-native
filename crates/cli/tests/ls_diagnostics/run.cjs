@@ -1,396 +1,316 @@
-// LS diagnostic-fixture runner. Iterates upstream's
-// language-tools/.../diagnostics/fixtures/<name>/ and asserts that our
-// binary's diagnostics match `expected_svelte_5.json` (preferred) or
-// `expectedv2.json` on (file, line, character, code).
+// The language server's diagnostic fixtures, run through our binary in
+// one of svelte-check's two modes and compared with what upstream
+// svelte-check reports for each fixture in the same mode.
 //
-// Lossy compare per notes/PARITY_TESTING_PLAN.md P1 — message + range.end
-// not asserted. Upgrades to strict are gated by STRICT_LS_DIAGNOSTICS=1.
+// `MODE=tsgo` (the default mode): `--tsgo`, the TypeScript 7 compiler
+// run on generated files next to TypeScript 6 as `typescript`.
+// `MODE=ts7`: `--experimental-ts7`, TypeScript 7.1 with the content
+// mapper. Upstream's `content-mapper.test.ts` runs the TS6 diagnostics
+// fixtures plus its own `typescript-go/.../fixtures` this way.
+//
+// The fixtures' own expectation files are the language server's: it runs
+// TypeScript in-process and moves, drops and adds diagnostics svelte-check
+// doesn't, so we compare with svelte-check's results instead
+// (`UPSTREAM_EXPECT`, one file per fixture, written by the recording mode
+// below). Without `UPSTREAM_EXPECT` the language server's files are used,
+// for triage. The key is `(file, line, character, code)` on each fixture's
+// `input.svelte`, numeric codes only (Svelte's own have string codes).
+//
+// The fixture roots are copied into one scratch workspace whose
+// `node_modules` holds the TypeScripts and Svelte, so the fixtures'
+// tsconfig (`"types": ["svelte"]`) and each component's
+// `///<reference types="svelte" />` resolve the way they do in upstream's
+// installed repository, and no run writes into the submodule. Per
+// fixture, a wrapper tsconfig extends the fixture's and includes the
+// fixture directory.
 //
 // Env:
-//   SVELTE_CHECK_BIN          absolute path to the binary
-//   FIXTURES_DIR              upstream fixtures dir (read-only)
-//   STRICT_LS_DIAGNOSTICS=1   also assert message text + range.end (not yet)
-//
-// Each fixture is run with --workspace <fixture> and --tsconfig <fixture>/
-// tsconfig.json (falling back to <fixtures-root>/tsconfig.json). Skip-list
-// is the explicit "future parity bug" list — every entry should map to an
-// open ROADMAP item.
+//   SVELTE_CHECK_BIN   absolute path to the binary
+//   MODE               `tsgo` or `ts7` (default)
+//   FIXTURE_ROOTS      `name=dir` pairs separated by the path delimiter
+//   TYPESCRIPT_DIR     a `node_modules/@typescript` holding TypeScript 7.1 as `native`
+//   TS6_DIR            (tsgo) a TypeScript 6 package directory, installed as `typescript`
+//   SVELTE_DIR         a Svelte 5 package directory
+//   SKIPS_DIR          skip files: `{ "fixture", "reason" }` each
+//   SHARD_COUNT / SHARD_INDEX  optional sharding
 
 'use strict';
 
 const { execFileSync } = require('child_process');
-const { readdirSync, readFileSync, statSync, rmSync, existsSync, mkdtempSync, writeFileSync } = require('fs');
+const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const BIN = process.env.SVELTE_CHECK_BIN;
-if (!BIN) throw new Error('run.cjs: SVELTE_CHECK_BIN env var required');
-const FIXTURES_DIR = process.env.FIXTURES_DIR;
-if (!FIXTURES_DIR) throw new Error('run.cjs: FIXTURES_DIR env var required');
+const ROOTS = (process.env.FIXTURE_ROOTS || '')
+    .split(path.delimiter)
+    .filter(Boolean)
+    .map((pair) => {
+        const at = pair.indexOf('=');
+        return { name: pair.slice(0, at), dir: pair.slice(at + 1) };
+    });
+const TYPESCRIPT_DIR = process.env.TYPESCRIPT_DIR;
+const SVELTE_DIR = process.env.SVELTE_DIR;
+const MODE = process.env.MODE || 'ts7';
+const TS6_DIR = process.env.TS6_DIR;
+if (!BIN || !ROOTS.length || !TYPESCRIPT_DIR || !SVELTE_DIR) {
+    throw new Error('run.cjs: SVELTE_CHECK_BIN, FIXTURE_ROOTS, TYPESCRIPT_DIR, SVELTE_DIR required');
+}
+if (MODE !== 'ts7' && MODE !== 'tsgo') throw new Error(`run.cjs: unknown MODE ${MODE}`);
+if (MODE === 'tsgo' && !TS6_DIR) throw new Error('run.cjs: MODE=tsgo needs TS6_DIR');
+// Recording: run upstream's svelte-check (`UPSTREAM_CLI`, its
+// `bin/svelte-check`) instead of our binary, in TS7 mode with its content
+// mapper (`UPSTREAM_MAPPER`, a package dir whose dependencies resolve on
+// their own), and write each fixture's diagnostics to
+// `<UPSTREAM_OUT>/<fixture>.json` instead of comparing.
+const UPSTREAM_CLI = process.env.UPSTREAM_CLI;
+const UPSTREAM_MAPPER = process.env.UPSTREAM_MAPPER;
+const UPSTREAM_OUT = process.env.UPSTREAM_OUT;
+// Compare against upstream svelte-check's own results (written by the
+// mode above; `upstream/` beside this runner holds them for the pinned
+// submodule) instead of the language server's expectation files.
+const UPSTREAM_EXPECT = process.env.UPSTREAM_EXPECT;
+const SUGGESTIONS = !UPSTREAM_CLI && !UPSTREAM_EXPECT;
+const SHARD_COUNT = Number(process.env.SHARD_COUNT || 1);
+const SHARD_INDEX = Number(process.env.SHARD_INDEX || 0);
+const CHILD_ENV = { ...process.env, CLAUDECODE: '', GEMINI_CLI: '', CODEX_CI: '', TSGO_BIN: '' };
+delete CHILD_ENV.TSGO_BIN;
 
-const SHARED_TSCONFIG = path.join(FIXTURES_DIR, 'tsconfig.json');
+// Upstream's fixture tsconfig excludes these, and its content-mapper
+// harness doesn't run them. svelte-check `--tsgo` takes a project's files
+// from its tsconfig like ours, so in that mode every fixture is compared.
+const UPSTREAM_EXCLUDED = new Set(
+    MODE === 'ts7'
+        ? [
+              'fixtures/accessors-customElement-configs',
+              'fixtures/svelte-native',
+              'fixtures/node16',
+              'fixtures/project-reference'
+          ]
+        : []
+);
 
-// Defang the agentic env-flag so the binary doesn't auto-coerce to the
-// human output format and starve our parser. Same defense as
-// bug_fixtures/run.cjs.
-const CHILD_ENV = { ...process.env, CLAUDECODE: '', GEMINI_CLI: '', CODEX_CI: '' };
-
-// Fixtures the upstream root tsconfig explicitly excludes — these run with
-// project-specific harness setup we don't replicate. Round-Parity #2:
-// `svelte-native` was previously here, but its expectations file is empty
-// (`[]`) and our binary produces no `input.svelte` diagnostics for it, so
-// it passes strict matching trivially. Removed — kept node16 and
-// project-reference because their special module-resolution / project-
-// references harnesses aren't yet replicated.
-const UPSTREAM_EXCLUDED = new Set([
-    'node16',
-    'project-reference',
-]);
-
-// Fixtures we deliberately skip with a one-line reason. Treat each as a
-// future parity bug; the count should monotonically decrease as overlay-
-// shape and lint coverage close gaps. One file per skipped fixture lives
-// under `skips/<name>.json` with shape `{bucket, reason}`; see
-// `skips/README.md` for the schema and bucket vocabulary.
-//
-// `node16` and `project-reference` aren't here — they sit in
-// `UPSTREAM_EXCLUDED` above (the upstream root tsconfig excludes them).
-const SKIPS_DIR = path.join(__dirname, 'skips');
-function loadSkipList() {
-    const map = Object.create(null);
-    if (!existsSync(SKIPS_DIR)) return map;
-    for (const fname of readdirSync(SKIPS_DIR)) {
-        if (!fname.endsWith('.json')) continue;
-        const fixture = fname.slice(0, -'.json'.length);
-        let data;
-        try {
-            data = JSON.parse(readFileSync(path.join(SKIPS_DIR, fname), 'utf-8'));
-        } catch (err) {
-            throw new Error(`skips/${fname}: parse error \u2014 ${err.message}`);
+const SKIPS_DIR = process.env.SKIPS_DIR;
+const SKIPS = Object.create(null);
+if (SKIPS_DIR && fs.existsSync(SKIPS_DIR)) {
+    for (const file of fs.readdirSync(SKIPS_DIR)) {
+        if (!file.endsWith('.json')) continue;
+        const data = JSON.parse(fs.readFileSync(path.join(SKIPS_DIR, file), 'utf-8'));
+        if (typeof data.fixture !== 'string' || typeof data.reason !== 'string') {
+            throw new Error(`skips/${file}: needs "fixture" and "reason"`);
         }
-        if (typeof data.bucket !== 'string' || typeof data.reason !== 'string') {
-            throw new Error(`skips/${fname}: missing required "bucket" or "reason"`);
-        }
-        map[fixture] = `${data.bucket}: ${data.reason}`;
+        SKIPS[data.fixture] = data.reason;
     }
-    return map;
-}
-const SKIP_LIST = loadSkipList();
-
-let passed = 0;
-let failed = 0;
-let skipped = 0;
-const skipReasons = [];
-const failureReasons = [];
-
-function diagnosticKey(d) {
-    return `${d.file}:${d.line}:${d.character} [${d.code}]`;
 }
 
-function diagnosticCodeKey(d) {
-    return `${d.file} [${d.code}]`;
+function expectationFile(dir) {
+    const mapper = path.join(dir, 'expected_tsgo_content_mapper.json');
+    if (fs.existsSync(mapper)) return mapper;
+    for (const name of [
+        'expected_tsgo_svelte_5.json',
+        'expected_svelte_5.json',
+        'expected_tsgo.json',
+        'expectedv2.json'
+    ]) {
+        const file = path.join(dir, name);
+        if (fs.existsSync(file)) return file;
+    }
+    return null;
 }
 
-// Round-Parity #1: default match is now `(file, line, character,
-// code)` — STRICT position parity, matching the plan in
-// notes/PARITY_TESTING_PLAN.md. Pre-fix the suite compared
-// `(file, code)` only; the printed PASS line meant "we fired the
-// right categories of error in the right files" but said nothing
-// about line/character drift. A position regression could land
-// silently as long as the (file, code) multiset stayed unchanged.
-//
-// Fixtures whose positions don't yet match upstream's reverse-
-// mapped output are added to SKIP_LIST with a `bucket=position-drift`
-// reason. Those entries are now visible work, not invisible
-// passes.
-//
-// LOOSE mode (LS_DIAGNOSTICS_LOOSE=1) keeps the legacy `(file,
-// code)` comparison for cases where the local environment can't
-// reach byte-perfect positions yet (CI cold-cache scenarios, etc.).
-const LOOSE = process.env.LS_DIAGNOSTICS_LOOSE === '1';
-const compareKey = LOOSE ? diagnosticCodeKey : diagnosticKey;
-function makeMultiset(list, keyFn) {
+const key = (d) => `${d.file}:${d.line}:${d.character} [${d.code}]`;
+
+function multiset(list) {
     const map = new Map();
-    for (const d of list) {
-        const k = keyFn(d);
-        map.set(k, (map.get(k) ?? 0) + 1);
-    }
+    for (const d of list) map.set(key(d), (map.get(key(d)) ?? 0) + 1);
     return map;
 }
 
-function diffMultisets(expected, actual) {
+function diff(expected, actual) {
     const missing = [];
     const extra = [];
-    const keys = new Set([...expected.keys(), ...actual.keys()]);
-    for (const k of keys) {
-        const exp = expected.get(k) ?? 0;
-        const act = actual.get(k) ?? 0;
-        if (act < exp) missing.push(`${k} (×${exp - act})`);
-        else if (act > exp) extra.push(`${k} (×${act - exp})`);
+    for (const k of new Set([...expected.keys(), ...actual.keys()])) {
+        const e = expected.get(k) ?? 0;
+        const a = actual.get(k) ?? 0;
+        if (a < e) missing.push(`${k} (×${e - a})`);
+        else if (a > e) extra.push(`${k} (×${a - e})`);
     }
     return { missing: missing.sort(), extra: extra.sort() };
 }
 
-function loadExpected(fixtureDir) {
-    const v5 = path.join(fixtureDir, 'expected_svelte_5.json');
-    const v2 = path.join(fixtureDir, 'expectedv2.json');
-    const file = existsSync(v5) ? v5 : (existsSync(v2) ? v2 : null);
-    if (!file) return null;
-    let raw;
-    try {
-        raw = JSON.parse(readFileSync(file, 'utf-8'));
-    } catch (err) {
-        return { error: `parse error in ${file}: ${err.message}` };
+const WS = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'svn-ls-ts7-')));
+fs.mkdirSync(path.join(WS, 'node_modules'));
+fs.symlinkSync(TYPESCRIPT_DIR, path.join(WS, 'node_modules', '@typescript'));
+fs.symlinkSync(SVELTE_DIR, path.join(WS, 'node_modules', 'svelte'));
+if (MODE === 'tsgo') fs.symlinkSync(TS6_DIR, path.join(WS, 'node_modules', 'typescript'));
+if (UPSTREAM_MAPPER) {
+    fs.mkdirSync(path.join(WS, 'node_modules', '@sveltejs'));
+    fs.symlinkSync(UPSTREAM_MAPPER, path.join(WS, 'node_modules', '@sveltejs', 'ts-content-mapper'));
+}
+for (const root of ROOTS) {
+    const copy = path.join(WS, 'fixtures', root.name);
+    fs.cpSync(root.dir, copy, {
+        recursive: true,
+        // Caches earlier runs left beside the fixtures.
+        filter: (src) => !/[\\/](\.svelte-check|\.cache)$/.test(src)
+    });
+    root.dir = copy;
+}
+process.on('exit', () => fs.rmSync(WS, { recursive: true, force: true }));
+
+function fixtureTsconfig(dir, root) {
+    let current = dir;
+    while (current.startsWith(root.dir)) {
+        const candidate = path.join(current, 'tsconfig.json');
+        if (fs.existsSync(candidate)) return candidate;
+        current = path.dirname(current);
     }
-    // Normalize each entry to the shape we'll compare on. Filenames in
-    // upstream's expected files are unqualified (the LS opens one document
-    // by URI, so the diagnostic comes back keyed only by that document).
-    // Our binary emits paths relative to --workspace, which IS the fixture
-    // dir, so basenames line up.
-    const list = raw.map(d => ({
-        file: d.filename ? path.basename(d.filename) : 'input.svelte',
-        line: d.range?.start?.line ?? -1,
-        character: d.range?.start?.character ?? -1,
-        code: d.code,
-    }));
-    return { list };
+    return path.join(root.dir, 'tsconfig.json');
 }
 
-function runBinary(fixtureDir) {
-    rmSync(path.join(fixtureDir, '.svelte-check'), { recursive: true, force: true });
-    rmSync(path.join(fixtureDir, '.svelte-kit'), { recursive: true, force: true });
-
-    const fixtureTsconfig = path.join(fixtureDir, 'tsconfig.json');
-    const projectTsconfig = existsSync(fixtureTsconfig) ? fixtureTsconfig : SHARED_TSCONFIG;
-    // The language server checks the document it opens whatever the
-    // project's file set is, but these tsconfigs declare no `include`,
-    // and a `--tsgo` run then checks nothing (its overlay's own `files`
-    // list switches the compiler's default scan off). A wrapper config
-    // that extends the fixture's and includes the fixture directory
-    // reproduces the language server's view.
-    const wrapperDir = mkdtempSync(path.join(os.tmpdir(), 'svn-ls-fixture-'));
-    const tsconfig = path.join(wrapperDir, 'tsconfig.json');
-    writeFileSync(
+function runBinary(dir, root) {
+    const ws = WS;
+    const tsconfig = path.join(ws, 'tsconfig.json');
+    fs.writeFileSync(
         tsconfig,
-        JSON.stringify({
-            extends: projectTsconfig,
-            include: [path.join(fixtureDir, '**/*')],
-        }),
+        JSON.stringify(
+            MODE === 'ts7'
+                ? {
+                      extends: fixtureTsconfig(dir, root),
+                      include: [path.join(dir, '**/*')],
+                      // Declared here so the package resolves from this workspace,
+                      // as it does next to the fixtures in upstream's installed repo.
+                      contentMappers: [{ package: '@sveltejs/ts-content-mapper', extensions: ['.svelte'] }]
+                  }
+                : {
+                      extends: fixtureTsconfig(dir, root),
+                      // Relative, as in a real project: svelte-check --tsgo
+                      // rebases an absolute include pattern under its
+                      // generated directory and then matches nothing.
+                      include: [path.relative(ws, path.join(dir, '**/*'))],
+                      // The fixtures declare the content mapper for TS7 mode;
+                      // `--tsgo` runs TypeScript 7 without `--runExternalCode`,
+                      // which rejects a config that names one.
+                      contentMappers: []
+                  }
+        )
     );
-
-    const args = [
-        '--workspace', fixtureDir,
-        '--tsconfig', tsconfig,
-        '--output', 'machine-verbose',
-        // Upstream LS's DiagnosticsProvider always calls
-        // getSuggestionDiagnostics in addition to
-        // getSemanticDiagnostics (DiagnosticsProvider.ts:97), so
-        // hint-severity codes (TS6133/6192/6196/6385/6387) are
-        // part of every fixture's expected output. Pass our
-        // equivalent flag so the comparison sees the same surface.
-        '--include-suggestions',
-    ];
-
     let stdout = '';
-    let crashed = null;
+    let crash = null;
     try {
-        stdout = execFileSync(BIN, args, {
-            encoding: 'utf-8',
-            timeout: 60_000,
-            env: CHILD_ENV,
-            maxBuffer: 64 * 1024 * 1024,
-        });
+        stdout = execFileSync(
+            UPSTREAM_CLI ? 'node' : BIN,
+            [
+                ...(UPSTREAM_CLI ? [UPSTREAM_CLI] : []),
+                '--workspace', ws,
+                '--tsconfig', tsconfig,
+                MODE === 'ts7' ? '--experimental-ts7' : '--tsgo',
+                '--output', 'machine-verbose',
+                ...(SUGGESTIONS ? ['--include-suggestions'] : [])
+            ],
+            { encoding: 'utf-8', timeout: 60_000, env: CHILD_ENV, maxBuffer: 64 * 1024 * 1024 }
+        );
     } catch (err) {
         stdout = err.stdout || '';
-        if (!stdout) crashed = err;
-    }
-    rmSync(wrapperDir, { recursive: true, force: true });
-    if (crashed) {
-        return {
-            crash: `signal=${crashed.signal} status=${crashed.status} msg=${crashed.message}`,
-            diagnostics: [],
-        };
+        if (!stdout) crash = `status=${err.status} ${String(err.stderr || err.message).slice(0, 400)}`;
     }
     const diagnostics = [];
+    let failure = null;
     for (const line of stdout.split('\n')) {
-        const idx = line.indexOf('{');
-        if (idx < 0) continue;
+        if (/^\d+ FAILURE /.test(line)) failure = line.replace(/^\d+ FAILURE /, '');
+        const at = line.indexOf('{');
+        if (at < 0) continue;
         let entry;
         try {
-            entry = JSON.parse(line.slice(idx));
+            entry = JSON.parse(line.slice(at));
         } catch {
             continue;
         }
-        if (entry.type !== 'ERROR' && entry.type !== 'WARNING' && entry.type !== 'HINT') continue;
+        if (!['ERROR', 'WARNING', 'HINT'].includes(entry.type)) continue;
         const fname = String(entry.filename || '').replace(/\\/g, '/');
-        const base = path.basename(fname);
-        // Upstream's LS test asserts diagnostics for ONE opened document
-        // (`input.svelte`, see test-utils.ts createSnapshotTester) — sibling
-        // .svelte files only enter as imports, never as the diagnostic
-        // target. Generated shim files / cache dirs / node_modules entries
-        // also don't enter the expected JSON. Our binary reports workspace-
-        // wide, so we trim to input.svelte only for an apples-to-apples
-        // compare.
-        if (base !== 'input.svelte') continue;
-        if (
-            fname.includes('.svelte-check/')
-            || fname.includes('.svelte-kit/')
-            || fname.includes('node_modules/')
-        ) continue;
-        // svn-lint warnings have string codes (`element_invalid_self_closing_tag`
-        // etc.); upstream's LS test doesn't run our linter, so drop them
-        // from the comparison. Numeric codes are the TS diagnostic codes
-        // upstream's expectedv2.json keys on.
+        if (path.basename(fname) !== 'input.svelte' || !fname.endsWith(
+            path.relative(ws, path.join(dir, 'input.svelte')).replace(/\\/g, '/')
+        )) continue;
         if (typeof entry.code !== 'number') continue;
         diagnostics.push({
-            file: base,
+            file: 'input.svelte',
             line: entry.start?.line ?? -1,
             character: entry.start?.character ?? -1,
-            code: entry.code,
+            code: entry.code
         });
     }
-    return { diagnostics };
+    return { diagnostics, crash: crash || failure };
 }
 
-// Round-Parity #2: collect "stale skip" entries — fixtures listed
-// in SKIP_LIST or UPSTREAM_EXCLUDED that actually pass strict
-// matching today. They become drift the same way bench.mjs's stale
-// allowlist entries do (R-Parity #3): a SKIP entry whose underlying
-// divergence got fixed must be removed, otherwise the next reviewer
-// thinks the fixture still needs work.
-const staleSkips = [];
+const fixtures = [];
+function collect(root, dir, name) {
+    if (fs.existsSync(path.join(dir, 'input.svelte'))) {
+        fixtures.push({ root, dir, name });
+        return;
+    }
+    for (const entry of fs.readdirSync(dir).sort()) {
+        const sub = path.join(dir, entry);
+        if (fs.statSync(sub).isDirectory()) collect(root, sub, `${name}/${entry}`);
+    }
+}
+for (const root of ROOTS) collect(root, root.dir, root.name);
 
-function runFixture(name, fixtureDir) {
-    const userSkipped = name in SKIP_LIST || UPSTREAM_EXCLUDED.has(name);
-
-    const expected = loadExpected(fixtureDir);
-    if (!expected) {
-        if (userSkipped) {
-            // No expectations file is its own kind of skip — record
-            // under the shared "skipped" bucket without flagging the
-            // SKIP_LIST entry as stale.
-            skipped++;
-            skipReasons.push(`  SKIP: ${name} — ${
-                name in SKIP_LIST
-                    ? SKIP_LIST[name]
-                    : 'upstream-root tsconfig excludes it'
-            }`);
-            return;
-        }
+let passed = 0;
+let failed = 0;
+let skipped = 0;
+const stale = [];
+const lines = [];
+fixtures.forEach((fixture, index) => {
+    if (index % SHARD_COUNT !== SHARD_INDEX) return;
+    const { name, dir, root } = fixture;
+    if (UPSTREAM_EXCLUDED.has(name)) {
         skipped++;
-        skipReasons.push(`  SKIP: ${name} — no expectedv2.json / expected_svelte_5.json`);
         return;
     }
-    if (expected.error) {
-        failed++;
-        failureReasons.push(`  FAIL: ${name} — ${expected.error}`);
-        return;
-    }
-
-    if (userSkipped) {
-        // Run the fixture anyway so we can detect stale skips.
-        // Keep the slot in the SKIP bucket for the scoreboard, but
-        // if we find a clean match we'll flag it as drift.
-        const { diagnostics, crash } = runBinary(fixtureDir);
-        if (!crash) {
-            const expMs = makeMultiset(expected.list, compareKey);
-            const actMs = makeMultiset(diagnostics, compareKey);
-            const { missing, extra } = diffMultisets(expMs, actMs);
-            if (missing.length === 0 && extra.length === 0) {
-                staleSkips.push(name);
-            }
-        }
+    const file = UPSTREAM_EXPECT
+        ? path.join(UPSTREAM_EXPECT, name.replace(/[\/]/g, '__') + '.json')
+        : expectationFile(dir);
+    if (!file || !fs.existsSync(file)) {
         skipped++;
-        skipReasons.push(`  SKIP: ${name} — ${
-            name in SKIP_LIST
-                ? SKIP_LIST[name]
-                : 'upstream-root tsconfig excludes it'
-        }`);
+        lines.push(`  SKIP: ${name} — no expectation`);
         return;
     }
-
-    const { diagnostics, crash } = runBinary(fixtureDir);
-    if (crash) {
-        failed++;
-        failureReasons.push(`  FAIL: ${name} — binary crashed (${crash})`);
+    const expected = UPSTREAM_EXPECT
+        ? JSON.parse(fs.readFileSync(file, 'utf-8')).diagnostics
+        : JSON.parse(fs.readFileSync(file, 'utf-8')).map((d) => ({
+              file: 'input.svelte',
+              line: d.range?.start?.line ?? -1,
+              character: d.range?.start?.character ?? -1,
+              code: d.code
+          }));
+    const { diagnostics, crash } = runBinary(dir, root);
+    if (UPSTREAM_OUT) {
+        const out = path.join(UPSTREAM_OUT, name.replace(/[\/]/g, '__') + '.json');
+        fs.writeFileSync(out, JSON.stringify({ crash, diagnostics }, null, 1));
+        lines.push(`  WROTE: ${name}`);
         return;
     }
-
-    // Round-Parity #1: default-strict on `(file, line, character,
-    // code)`. `LS_DIAGNOSTICS_LOOSE=1` falls back to the legacy
-    // `(file, code)` multiset comparison.
-    const expMs = makeMultiset(expected.list, compareKey);
-    const actMs = makeMultiset(diagnostics, compareKey);
-    const { missing, extra } = diffMultisets(expMs, actMs);
-
-    if (missing.length === 0 && extra.length === 0) {
+    const { missing, extra } = crash
+        ? { missing: ['(run failed)'], extra: [crash] }
+        : diff(multiset(expected), multiset(diagnostics));
+    const clean = !missing.length && !extra.length;
+    if (name in SKIPS) {
+        skipped++;
+        if (clean) stale.push(name);
+        lines.push(`  SKIP: ${name} — ${SKIPS[name]}`);
+        return;
+    }
+    if (clean) {
         passed++;
-        console.log(`  PASS: ${name}`);
-    } else {
-        failed++;
-        const lines = [`  FAIL: ${name}`];
-        if (missing.length) {
-            lines.push(`    missing (${missing.length}):`);
-            for (const k of missing) lines.push(`      ${k}`);
-        }
-        if (extra.length) {
-            lines.push(`    extra (${extra.length}):`);
-            for (const k of extra) lines.push(`      ${k}`);
-        }
-        failureReasons.push(lines.join('\n'));
+        lines.push(`  PASS: ${name}`);
+        return;
     }
-}
-
-console.log('svelte-check-native LS diagnostic fixtures\n');
-
-// Sharding — see `bug_fixtures/run.cjs` for the rationale. Each shard
-// reports its own tally and its own stale-skip list; the Rust side sums
-// them, so a SKIP_LIST entry that has started passing is still caught
-// no matter which shard its fixture lands in.
-//
-// Defaults to a single shard, so running this file by hand is unchanged.
-const SHARD_COUNT = Math.max(1, Number(process.env.SHARD_COUNT) || 1);
-const SHARD_INDEX = Math.max(0, Number(process.env.SHARD_INDEX) || 0);
-
-const entries = readdirSync(FIXTURES_DIR)
-    .sort()
-    .filter((_, i) => i % SHARD_COUNT === SHARD_INDEX);
-for (const entry of entries) {
-    if (entry.startsWith('_') || entry === 'tsconfig.json') continue;
-    const dir = path.join(FIXTURES_DIR, entry);
-    try {
-        if (!statSync(dir).isDirectory()) continue;
-    } catch {
-        continue;
-    }
-    runFixture(entry, dir);
-}
-
-if (skipReasons.length) {
-    console.log('\nskipped:');
-    for (const line of skipReasons) console.log(line);
-}
-if (failureReasons.length) {
-    console.log('\nfailures:');
-    for (const block of failureReasons) console.log(block);
-}
-
-// Round-Parity #2: stale skips count as failures. A SKIP_LIST entry
-// (or UPSTREAM_EXCLUDED member) whose fixture now matches expected
-// strictly must be removed from the list — otherwise the scoreboard
-// shows an artificial work item that's already been done. Same
-// discipline as bench.mjs's stale-allowlist treatment in #3.
-let stalePenalty = 0;
-if (staleSkips.length) {
-    console.log('\nstale skips (now passing — remove from SKIP_LIST / UPSTREAM_EXCLUDED):');
-    for (const name of staleSkips) {
-        console.log(`  STALE: ${name}`);
-    }
-    stalePenalty = staleSkips.length;
-}
-
-console.log(
-    `\n${passed} passed, ${failed + stalePenalty} failed${skipped ? `, ${skipped} skipped` : ''}` +
-    (stalePenalty ? ` (incl. ${stalePenalty} stale skip${stalePenalty === 1 ? '' : 's'})` : '')
-);
-process.exit(failed + stalePenalty > 0 ? 1 : 0);
+    failed++;
+    lines.push(`  FAIL: ${name} (${path.basename(file)})`);
+    if (missing.length) lines.push(`    missing: ${missing.join(', ')}`);
+    if (extra.length) lines.push(`    extra: ${extra.join(', ')}`);
+});
+console.log(lines.join('\n'));
+for (const name of stale) console.log(`  STALE: ${name}`);
+console.log(`${passed} passed, ${failed} failed, ${skipped} skipped, ${stale.length} stale`);
+process.exit(failed || stale.length ? 1 : 0);

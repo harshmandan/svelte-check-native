@@ -1,43 +1,20 @@
-# LS-diagnostic fixture skips
+# LS diagnostic fixture skips (default mode)
 
-One JSON file per upstream LS fixture we deliberately skip. The
-basename (sans `.json`) is the fixture-directory name as it appears
-under
-`language-tools/packages/language-server/test/plugins/typescript/features/diagnostics/fixtures/`.
-
-The runner (`../run.cjs`) loads this directory at startup and treats
-the resulting map exactly like the previous hard-coded `SKIP_LIST`
-constant. Adding a new skip = drop a JSON here, no code change.
-Closing a skip = `git rm` the file (the stale-skip detector flags
-fixtures that pass strict but are still listed).
-
-## Schema
+One JSON file per fixture whose diagnostics we deliberately don't match
+with what upstream `svelte-check --tsgo` reports for it (`../upstream/`).
+The runner (`../run.cjs`) reads this directory through `SKIPS_DIR`; a
+skipped fixture that starts matching fails the suite as stale, so remove
+its file then.
 
 ```json
 {
-  "bucket": "missing-code",
-  "reason": "6385/6387 deprecation hints not surfaced"
+  "fixture": "fixtures/invalid-import",
+  "reason": "why we differ from svelte-check --tsgo here"
 }
 ```
 
-Both fields are required. The printed scoreboard joins them as
-`"<bucket>: <reason>"`.
-
-## Buckets
-
-| bucket               | meaning                                                                         |
-| -------------------- | ------------------------------------------------------------------------------- |
-| `missing-code`       | TS code our typecheck doesn't surface in this scenario (deprecation/unused hints filtered, parser-error path differs, etc.). |
-| `shim-resolution`    | TS2307 "cannot find module 'svelte'" cascade — the LS fixtures dir has no `svelte` package installed; upstream LS resolves it in-process. |
-| `overlay-counts`     | Same code categories as upstream but our overlay produces a different count per source position. |
-| `tsgo-divergence`    | Tsgo emits a different code than upstream's LS for the same trigger.            |
-| `namespace-handling` | Fixture relies on a JSX-namespace switch (`svelteOptions.namespace=...`) that our overlay doesn't model. |
-
-(See the bucket comments in `../run.cjs` for the full prose definitions.)
-
-## Upstream-excluded vs skipped
-
-`node16` and `project-reference` are in `UPSTREAM_EXCLUDED` (the
-upstream root tsconfig excludes them) — those don't get JSON files
-here. The runner falls back to the generic
-"upstream-root tsconfig excludes it" reason for those.
+A skip is for a decided difference only: a TSGO-ENHANCEMENT (the default
+svelte-check engine's behaviour, see `crates/enhance`), or the recorded
+upstream release predating an upstream fix our pin already has. A
+difference from the language server's own expectation files is not a
+skip: those files aren't what the suite compares with.

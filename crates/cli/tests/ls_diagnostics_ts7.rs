@@ -9,6 +9,9 @@
 //! fixture). Skips, with reasons, live in `ls_diagnostics_ts7/skips/`;
 //! a skipped fixture that starts matching fails the suite as stale.
 //!
+//! The runner, `ls_diagnostics/run.cjs`, is shared with the default-mode
+//! suite (`ls_diagnostics.rs`); this one runs it with `MODE=ts7`.
+//!
 //! Regenerating the upstream results after a submodule bump: build the
 //! pinned `language-tools` checkout and run `run.cjs` with `UPSTREAM_CLI`
 //! (its `packages/svelte-check/bin/svelte-check`), `UPSTREAM_MAPPER`
@@ -77,7 +80,9 @@ fn ls_diagnostics_ts7_suite() {
                 let fixture_roots = fixture_roots.join(":");
                 scope.spawn(move || {
                     match Command::new("node")
-                        .arg(suite.join("run.cjs"))
+                        .arg(suite.join("../ls_diagnostics/run.cjs"))
+                        .env("MODE", "ts7")
+                        .env("SKIPS_DIR", suite.join("skips"))
                         .env("SVELTE_CHECK_BIN", bin)
                         .env("FIXTURE_ROOTS", fixture_roots)
                         .env("TYPESCRIPT_DIR", typescript)

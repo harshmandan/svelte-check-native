@@ -1,18 +1,31 @@
-//! Language-server diagnostic-fixture parity suite.
+//! Language-server diagnostic fixtures in svelte-check's default mode
+//! (`--tsgo`).
 //!
-//! Drives `node run.cjs` against
-//! `language-tools/packages/language-server/test/plugins/typescript/features/
-//! diagnostics/fixtures/`, asserting that our binary's diagnostics match
-//! upstream's `expectedv2.json` (or `expected_svelte_5.json` when present)
-//! on `(file, line, character, code)` — the lossy-compare gate per
-//! `notes/PARITY_TESTING_PLAN.md` P1.
+//! Runs upstream's TypeScript diagnostic fixtures
+//! (`language-tools/packages/language-server/test/plugins/typescript/
+//! features/diagnostics/fixtures/`) through our binary and compares
+//! `(file, line, character, code)` on each fixture's `input.svelte` with
+//! what upstream `svelte-check --tsgo` reports for it
+//! (`ls_diagnostics/upstream/`, one file per fixture). The fixtures' own
+//! expectation files are the language server's, which runs TypeScript
+//! in-process and reports a different set; they aren't the target. Skips,
+//! with reasons, live in `ls_diagnostics/skips/`; a skipped fixture that
+//! starts matching fails the suite as stale.
 //!
-//! Same harness shape as `bug_fixtures.rs`, including the split across
-//! several runner processes: the fixtures are independent and each
-//! spends its wall time waiting on a compiler subprocess. Skip-list
-//! (with reasons) is enforced inside the runner so the count stays
-//! explicit, and stale-skip detection still covers every fixture — each
-//! shard reports the stale skips it saw and the tallies are summed.
+//! The runner, `ls_diagnostics/run.cjs`, is shared with the TypeScript 7
+//! suite (`ls_diagnostics_ts7.rs`); this one runs it with `MODE=tsgo`.
+//!
+//! Regenerating the upstream results after a submodule bump: install the
+//! svelte-check release that matches the pin, with its `svelte` replaced
+//! by the Svelte below (so both sides load the same declarations), and
+//! run `run.cjs` with `UPSTREAM_CLI` (its `bin/svelte-check`) and
+//! `UPSTREAM_OUT` set to `ls_diagnostics/upstream`, plus the variables
+//! this test sets below. Then drop any skip the new release makes stale.
+//!
+//! Needs the repository's TypeScript 6 (`node_modules/typescript`) and
+//! TypeScript 7 (`node_modules/@typescript`), and the Svelte
+//! `scripts/upstream-emit` pins; without them the test says so and
+//! passes.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -23,38 +36,51 @@ use std::process::Command;
 fn ls_diagnostics_suite() {
     let bin = env!("CARGO_BIN_EXE_svelte-check-native");
     let crate_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-
-    let runner = crate_dir.join("tests/ls_diagnostics/run.cjs");
-    assert!(runner.exists(), "runner not found at {}", runner.display());
-
-    let fixtures_root = crate_dir
-        .join("../../language-tools/packages/language-server/test/plugins/typescript/features/diagnostics/fixtures");
-    let fixtures = match fixtures_root.canonicalize() {
-        Ok(p) => p,
-        Err(_) => {
-            eprintln!(
-                "SKIP: language-tools submodule fixtures not found at {}. \
-                 Run `git submodule update --init --recursive` first.",
-                fixtures_root.display()
-            );
-            return;
-        }
+    let suite = crate_dir.join("tests/ls_diagnostics");
+    let repo = crate_dir.join("../..");
+    let Ok(fixtures) = repo
+        .join("language-tools/packages/language-server/test/plugins/typescript/features/diagnostics/fixtures")
+        .canonicalize()
+    else {
+        eprintln!(
+            "SKIP: language-tools submodule fixtures not found. \
+             Run `git submodule update --init --recursive` first."
+        );
+        return;
+    };
+    let Ok(typescript_7) = repo.join("node_modules/@typescript").canonicalize() else {
+        eprintln!("SKIP: no TypeScript 7 at node_modules/@typescript");
+        return;
+    };
+    let Ok(typescript_6) = repo.join("node_modules/typescript").canonicalize() else {
+        eprintln!("SKIP: no TypeScript 6 at node_modules/typescript");
+        return;
+    };
+    let Ok(svelte) = repo
+        .join("scripts/upstream-emit/node_modules/svelte")
+        .canonicalize()
+    else {
+        eprintln!("SKIP: run `npm install` in scripts/upstream-emit for its Svelte");
+        return;
     };
 
     let shards = shard_count();
     let results: Vec<_> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..shards)
             .map(|index| {
-                let runner = runner.clone();
-                let fixtures = fixtures.clone();
+                let (suite, fixtures, typescript_7, typescript_6, svelte) =
+                    (&suite, &fixtures, &typescript_7, &typescript_6, &svelte);
                 scope.spawn(move || {
                     match Command::new("node")
-                        .arg(runner.to_str().expect("runner path is utf-8"))
+                        .arg(suite.join("run.cjs"))
+                        .env("MODE", "tsgo")
+                        .env("SKIPS_DIR", suite.join("skips"))
                         .env("SVELTE_CHECK_BIN", bin)
-                        .env(
-                            "FIXTURES_DIR",
-                            fixtures.to_str().expect("fixtures dir is utf-8"),
-                        )
+                        .env("FIXTURE_ROOTS", format!("fixtures={}", fixtures.display()))
+                        .env("TYPESCRIPT_DIR", typescript_7)
+                        .env("TS6_DIR", typescript_6)
+                        .env("SVELTE_DIR", svelte)
+                        .env("UPSTREAM_EXPECT", suite.join("upstream"))
                         .env("SHARD_COUNT", shards.to_string())
                         .env("SHARD_INDEX", index.to_string())
                         .output()
@@ -71,10 +97,9 @@ fn ls_diagnostics_suite() {
         handles.into_iter().map(|h| h.join().unwrap()).collect()
     });
 
-    let mut total_passed = 0usize;
-    let mut total_failed = 0usize;
+    let mut passed = 0usize;
+    let mut failed = 0usize;
     let mut missing_tally = false;
-
     for (index, output) in results.iter().enumerate() {
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -83,26 +108,21 @@ fn ls_diagnostics_suite() {
             eprintln!("----- shard {index} stderr -----\n{stderr}");
         }
         match parse_tally(&stdout) {
-            Some((passed, failed)) => {
-                total_passed += passed;
-                total_failed += failed;
+            Some((p, f)) => {
+                passed += p;
+                failed += f;
             }
-            None => {
-                missing_tally = true;
-                eprintln!("shard {index} produced no tally line");
-            }
+            None => missing_tally = true,
         }
         if !output.status.success() {
-            total_failed = total_failed.max(1);
+            failed = failed.max(1);
         }
     }
-
     assert!(
-        !missing_tally && total_failed == 0,
-        "LS diagnostic fixtures suite did not pass cleanly: \
-         {total_passed} passed, {total_failed} failed{}",
+        !missing_tally && failed == 0,
+        "LS diagnostic fixtures did not pass cleanly: {passed} passed, {failed} failed{}",
         if missing_tally {
-            " (a shard produced no tally — see its output above)"
+            " (a shard produced no tally)"
         } else {
             ""
         }
@@ -120,17 +140,8 @@ fn shard_count() -> usize {
 /// Pull `(passed, failed)` out of the runner's `N passed, M failed…` line.
 fn parse_tally(stdout: &str) -> Option<(usize, usize)> {
     let line = stdout.lines().rev().find(|l| l.contains(" passed, "))?;
-    let mut passed = None;
-    let mut failed = None;
-    for part in line.split(',') {
-        let part = part.trim();
-        if let Some(n) = part.strip_suffix(" passed") {
-            passed = n.trim().parse().ok();
-        } else if let Some(rest) = part.split(" failed").next()
-            && part.contains(" failed")
-        {
-            failed = rest.trim().parse().ok();
-        }
-    }
-    Some((passed?, failed?))
+    let mut parts = line.split(',').map(str::trim);
+    let passed = parts.next()?.strip_suffix(" passed")?.parse().ok()?;
+    let failed = parts.next()?.strip_suffix(" failed")?.parse().ok()?;
+    Some((passed, failed))
 }

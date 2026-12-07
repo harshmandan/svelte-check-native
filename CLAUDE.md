@@ -500,25 +500,28 @@ interaction" bugs — the kind where emit looks fine and tsgo looks
 fine but the combination has a surprise. Kept small on purpose;
 broad type-check surveying is the emit_snapshots job, not these.
 
-**LS diagnostic parity (`ls_diagnostics`).** Strictest gate, P1 of the
-parity plan. Runs upstream's 78 LS-feature diagnostic fixtures under
-`language-tools/packages/language-server/test/plugins/typescript/features/diagnostics/fixtures/`
-through our binary and asserts strict
-`(file, line, character, code)` multiset equality against
-`expectedv2.json` / `expected_svelte_5.json`. Every miss is a real
-upstream-divergence, not a self-snapshot drift. Each entry in
-`SKIP_LIST` (in `crates/cli/tests/ls_diagnostics/run.cjs`) carries a
-one-line bucket reason and is gated by stale-skip detection — a
-fixture that starts passing strict will fail the suite with `STALE:
-<name>` until removed from the list. Loose mode
-`LS_DIAGNOSTICS_LOOSE=1` falls back to `(file, code)` for envs
-that can't reach byte-perfect positions yet. Current skip state:
-18 fixtures under `crates/cli/tests/ls_diagnostics/skips/` (the
-suite's own denominator is authoritative; run it for the live
-pass count). Per-fixture investigation profiles for every current
-skip live in `notes/LS_CONVERGENCE.md` (consolidated 2026-07-31
-from the former batch docs; the V5 workstream completed earlier —
-all three v5 fixtures closed).
+**LS diagnostic parity (`ls_diagnostics`, `ls_diagnostics_ts7`).**
+Strictest gate, P1 of the parity plan. Runs upstream's language-server
+diagnostic fixtures (`language-tools/packages/language-server/test/plugins/typescript/features/diagnostics/fixtures/`,
+plus the `typescript-go` ones in TS7 mode) through our binary and
+asserts `(file, line, character, code)` multiset equality on each
+fixture's `input.svelte` against **what upstream svelte-check reports
+for it** in the same mode, recorded per fixture under
+`crates/cli/tests/ls_diagnostics/upstream/` (`--tsgo`) and
+`crates/cli/tests/ls_diagnostics_ts7/upstream/` (`--experimental-ts7`).
+The fixtures' own `expectedv2.json` / `expected_svelte_5.json` are the
+language server's: it runs TypeScript in-process and moves, drops and
+adds diagnostics svelte-check doesn't, so they are not the target (until
+2026-12-07 the default suite compared against them, and its skip list
+was mostly LS-vs-svelte-check differences rather than ours). One shared
+runner (`ls_diagnostics/run.cjs`, `MODE=tsgo|ts7`) copies the fixtures
+into a scratch workspace with the repo's TypeScripts and Svelte, so
+nothing is written into the submodule; each harness's doc comment
+(`ls_diagnostics.rs`, `ls_diagnostics_ts7.rs`) says how to re-record
+after a submodule bump. Skips are decided differences
+only (TSGO-ENHANCEMENT behaviour, or the recorded release predating a
+fix our pin has), one JSON each under the suite's `skips/`, gated by
+stale-skip detection.
 
 **End-to-end — `upstream_sanity`.** Reuses upstream's
 `test-sanity.js` unmodified via a node shim. Submodule bump =

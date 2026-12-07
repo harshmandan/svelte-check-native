@@ -1,0 +1,4 @@
+{
+  "bucket": "tsgo-divergence",
+  "reason": "svelte-check --tsgo writes its generated declaration for a.svelte and c.svelte even beside the fixture's hand-written a.svelte.d.ts and c.d.svelte.ts; it comes first in rootDirs, so the named imports fire TS2614 twice, which the language server doesn't report; we follow --tsgo"
+}

@@ -174,41 +174,6 @@ pub(crate) fn svelte_html_types(workspace: &Path) -> Option<PathBuf> {
     .and_then(|svelte| dunce::canonicalize(svelte.join("svelte-html.d.ts")).ok())
 }
 
-/// True when the user has authored their own ambient declaration
-/// next to a `.svelte` source. Two shapes are recognised:
-///
-/// - `Foo.svelte.d.ts` — TS's standard ambient-for-extension shape
-///   (matches `import './Foo.svelte'` directly when present in the
-///   resolution roots).
-/// - `Foo.d.svelte.ts` — the `allowArbitraryExtensions` ambient form
-///   that TS resolves for non-`.ts` extensions; mirrors the path
-///   shape our cache writes.
-///
-/// When either exists, our cache MUST NOT write its own re-export
-/// ambient at the mirrored path — under `rootDirs` the cache is
-/// listed first and would shadow the user's. The user's ambient
-/// declares the surface (e.g. `export declare const a: boolean;`)
-/// that consumer modules import; our re-export-only ambient only
-/// surfaces `default` from the overlay, so any named import fires
-/// TS2614 "no exported member" against the shadowed view.
-fn user_has_svelte_ambient(svelte_source: &Path) -> bool {
-    let parent = match svelte_source.parent() {
-        Some(p) => p,
-        None => return false,
-    };
-    let file_name = match svelte_source.file_name().and_then(|s| s.to_str()) {
-        Some(n) => n,
-        None => return false,
-    };
-    // `Foo.svelte` → bare = `Foo`.
-    let bare = match file_name.strip_suffix(".svelte") {
-        Some(b) => b,
-        None => return false,
-    };
-    parent.join(format!("{bare}.svelte.d.ts")).is_file()
-        || parent.join(format!("{bare}.d.svelte.ts")).is_file()
-}
-
 pub use svn_emit::{LineMapEntry, TokenMapEntry};
 
 /// Walk `svelte_dir` and delete every regular file not present in
@@ -684,53 +649,38 @@ impl CheckSession {
                 // importer's own directory before any `rootDirs`
                 // alternative, exactly as it does under svelte-check.
                 let ambient_path = layout.ambient_path(&input.source_path);
-                // Skip writing our re-export ambient when the user has
-                // their own hand-written ambient sibling next to the
-                // `.svelte` source (`Foo.svelte.d.ts` or its variant
-                // `Foo.d.svelte.ts` under `allowArbitraryExtensions`).
-                // The cache `rootDirs` lists our cache dir FIRST, so
-                // ours would shadow the user's — and ours re-exports
-                // from `Foo.svelte.svn.ts` whose surface is purely the
-                // overlay's `default` (no named exports). User-owned
-                // ambients exist precisely to declare named exports
-                // (`export declare const a: boolean;`) that consumers
-                // import — shadowing them with our re-export-only
-                // form fires TS2614 "no exported member" on every
-                // such named import. Mirrors upstream svelte-check's
-                // behavior of only synthesizing ambients when no
-                // user-owned counterpart exists.
-                let user_has_ambient = user_has_svelte_ambient(&input.source_path);
-                if user_has_ambient {
-                    None
+                // Written even beside a hand-written `Foo.svelte.d.ts` or
+                // `Foo.d.svelte.ts`, as svelte-check writes its own: the
+                // cache comes first in `rootDirs`, so this re-export is what
+                // an import of `./Foo.svelte` from another component sees,
+                // and a named import the user's file declares is TS2614.
+                let overlay_file_name = gen_path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("unknown.svelte.svn.ts");
+                // The compiler loads a `.js` file found through an
+                // import under `node_modules` only up to
+                // `maxNodeModuleJsDepth`, 0 by default, and our cache
+                // lives there: the re-export alone leaves a JavaScript
+                // component typed `any` wherever it isn't in `files`
+                // (outside the tsconfig's `include`). svelte-check's
+                // cache isn't under `node_modules`, so the import loads
+                // its overlay. A referenced file loads whatever its
+                // directory, and only when this sidecar does — when
+                // something imports the component. Without `allowJs`
+                // the overlay stays out, as svelte-check's does.
+                let reference = if self.allow_js && !input.is_ts_overlay {
+                    format!("/// <reference path=\"./{overlay_file_name}\" />\n")
                 } else {
-                    let overlay_file_name = gen_path
-                        .file_name()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("unknown.svelte.svn.ts");
-                    // The compiler loads a `.js` file found through an
-                    // import under `node_modules` only up to
-                    // `maxNodeModuleJsDepth`, 0 by default, and our cache
-                    // lives there: the re-export alone leaves a JavaScript
-                    // component typed `any` wherever it isn't in `files`
-                    // (outside the tsconfig's `include`). svelte-check's
-                    // cache isn't under `node_modules`, so the import loads
-                    // its overlay. A referenced file loads whatever its
-                    // directory, and only when this sidecar does — when
-                    // something imports the component. Without `allowJs`
-                    // the overlay stays out, as svelte-check's does.
-                    let reference = if self.allow_js && !input.is_ts_overlay {
-                        format!("/// <reference path=\"./{overlay_file_name}\" />\n")
-                    } else {
-                        String::new()
-                    };
-                    let ambient_text = format!(
-                        "{reference}// generated by svelte-check-native; do not edit\n\
-                         export {{ default }} from './{overlay_file_name}';\n\
-                         export * from './{overlay_file_name}';\n"
-                    );
-                    write_if_changed(&ambient_path, &ambient_text)?;
-                    Some(ambient_path)
-                }
+                    String::new()
+                };
+                let ambient_text = format!(
+                    "{reference}// generated by svelte-check-native; do not edit\n\
+                     export {{ default }} from './{overlay_file_name}';\n\
+                     export * from './{overlay_file_name}';\n"
+                );
+                write_if_changed(&ambient_path, &ambient_text)?;
+                Some(ambient_path)
             }
             InputKind::KitFile => {
                 // Mirror overlay: the original source path goes into the

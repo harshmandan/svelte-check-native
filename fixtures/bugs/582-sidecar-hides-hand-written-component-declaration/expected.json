@@ -1,0 +1,6 @@
+{
+    "errors": [
+        { "file": "src/App.svelte", "line": 1, "column": 13, "code": 2614 }
+    ],
+    "_note": "A hand-written Flag.svelte.d.ts beside Flag.svelte declares a named export. svelte-check --tsgo writes its generated declaration for the component regardless, and that one comes first in rootDirs, so another component's named import from './Flag.svelte' sees only the generated default export and fires TS2614. We used to skip our generated declaration when the user had their own, so the import passed where upstream reports it."
+}

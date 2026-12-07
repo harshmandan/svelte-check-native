@@ -1,0 +1,11 @@
+{
+    "errors": [
+        {
+            "file": "src/GlobalPlacement.svelte",
+            "line": 3,
+            "column": 5,
+            "code": "css_global_invalid_placement"
+        }
+    ],
+    "_note": "A config's warningFilter is a compile option: the compiler applies it to warnings only, so a filter dropping every css_ code hides css_unused_selector but not the css_global_invalid_placement error. Expected: svelte-check 4.7.8 --tsgo."
+}

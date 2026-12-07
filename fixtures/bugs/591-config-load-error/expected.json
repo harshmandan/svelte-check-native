@@ -1,0 +1,15 @@
+{
+    "errors": [
+        {
+            "file": "src/A.svelte",
+            "line": 0,
+            "column": 0
+        },
+        {
+            "file": "src/B.svelte",
+            "line": 0,
+            "column": 0
+        }
+    ],
+    "_note": "svelte-check loads the Svelte config with Node; one that throws gives each component 'Error in svelte.config.js' with the error, in place of the compiler's diagnostics. Expected: svelte-check 4.7.8 --tsgo."
+}

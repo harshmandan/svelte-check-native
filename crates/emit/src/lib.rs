@@ -390,8 +390,25 @@ fn emit_document_with_render_name(
             !verbatim_scripts::is_recognised(&spans, s.open_tag_range, s.close_tag_range)
         })
     };
-    if unrecognised(&doc.instance_script) || unrecognised(&doc.module_script) {
+    // The same for a style block svelte2tsx's `styleRegex` misses (one
+    // the compiler ends at `</styles>`, say): it is no style to
+    // svelte2tsx, and its text stays in the template.
+    let style_unrecognised = doc.style.as_ref().is_some_and(|s| {
+        let span = (
+            s.open_tag_range.start as usize,
+            s.close_tag_range.end as usize,
+        );
+        !svn_parser::svelte2tsx_style_spans(doc.source).contains(&span)
+    });
+    if unrecognised(&doc.instance_script) || unrecognised(&doc.module_script) || style_unrecognised
+    {
         let mut verbatim: Vec<svn_core::Range> = Vec::new();
+        if style_unrecognised && let Some(s) = &doc.style {
+            verbatim.push(svn_core::Range::new(
+                s.open_tag_range.start,
+                s.close_tag_range.end,
+            ));
+        }
         let mut keep = |s: &Option<svn_parser::ScriptSection<'_>>| {
             if let Some(sec) = s.as_ref().filter(|_| unrecognised(s)) {
                 verbatim.push(svn_core::Range::new(
@@ -417,7 +434,11 @@ fn emit_document_with_render_name(
             } else {
                 doc.instance_script.clone()
             },
-            style: doc.style.clone(),
+            style: if style_unrecognised {
+                None
+            } else {
+                doc.style.clone()
+            },
             template: svn_parser::Template {
                 text_runs: doc.template.text_runs.clone(),
             },

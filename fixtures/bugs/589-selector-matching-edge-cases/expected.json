@@ -1,0 +1,12 @@
+{
+    "errors": [],
+    "warnings": [
+        {
+            "file": "src/DynamicComponent.svelte",
+            "line": 10,
+            "column": 2,
+            "code": "css_unused_selector"
+        }
+    ],
+    "_note": "Selector matching as the compiler does it: the parser takes <svelte:component this> out of the attributes, so it is no prop linking the component to every snippet (section span is unused); a <textarea> whose content is more than plain text gets that content as a value attribute, which [value] matches and an unknown expression chunk matches any value; numbers print as JavaScript's String(). Expected: svelte-check 4.7.8 --tsgo."
+}

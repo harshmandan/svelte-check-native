@@ -1,0 +1,47 @@
+{
+    "errors": [
+        {
+            "file": "src/CloseTagWithSuffix.svelte",
+            "line": 4,
+            "column": 0,
+            "code": "css-ruleorselectorexpected"
+        },
+        {
+            "file": "src/CloseTagWithSuffix.svelte",
+            "line": 5,
+            "column": 0,
+            "code": "css-lcurlyexpected"
+        },
+        {
+            "file": "src/CloseTagWithSuffix.svelte",
+            "line": 2,
+            "column": 10,
+            "code": 1005
+        },
+        {
+            "file": "src/CloseTagWithSuffix.svelte",
+            "line": 2,
+            "column": 17,
+            "code": 1381
+        },
+        {
+            "file": "src/CloseTagWithSuffix.svelte",
+            "line": 3,
+            "column": 10,
+            "code": 1005
+        },
+        {
+            "file": "src/CloseTagWithSuffix.svelte",
+            "line": 3,
+            "column": 17,
+            "code": 1381
+        },
+        {
+            "file": "src/CloseTagWithSuffix.svelte",
+            "line": 5,
+            "column": 0,
+            "code": 1005
+        }
+    ],
+    "_note": "The compiler's stylesheet reading stops at the first </style whatever follows (</styles>), so the component compiles. svelte2tsx's style expression needs a literal </style>, so to it there is no style: the tag's text stays in the template and TypeScript reports it. The CSS plugin's HTML parse finds no close tag and reads the style to the end. Expected: svelte-check 4.7.8 --tsgo."
+}

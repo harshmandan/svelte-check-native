@@ -54,7 +54,8 @@ pub use mustache::find_mustache_end;
 pub use scanner::is_svelte_whitespace;
 pub use script::{ParsedScript, ScriptKind, ScriptParses, parse_script_body};
 pub use script_tag_expression::{
-    script_tag_expression_spans, svelte2tsx_script_spans, typescript_regex_end,
+    script_tag_expression_spans, svelte2tsx_script_spans, svelte2tsx_style_spans,
+    typescript_regex_end,
 };
 pub use sections::parse_sections;
 pub use tag_pattern::match_attributes_then;

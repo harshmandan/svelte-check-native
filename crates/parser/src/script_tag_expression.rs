@@ -28,6 +28,37 @@ pub fn svelte2tsx_script_spans(source: &str) -> Vec<(usize, usize)> {
     verbatim_spans(source, true)
 }
 
+/// The style blocks svelte2tsx recognises (`findVerbatimElements`,
+/// `styleRegex`): an opening `<style …>` tag, the shortest run of text
+/// after it and a literal `</style>`, matched in the same pass as the
+/// scripts. Source spans, opening `<` through the closing `>`.
+pub fn svelte2tsx_style_spans(source: &str) -> Vec<(usize, usize)> {
+    let bytes = source.as_bytes();
+    let mut spans = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        if source[i..].starts_with("<!--") {
+            if let Some(end) = source[i + 4..].find("-->") {
+                i = i + 4 + end + 3;
+                continue;
+            }
+        } else if let Some(end) = block_end(source, i, "script", false) {
+            i = end;
+            continue;
+        } else if let Some(end) = block_end(source, i, "style", false) {
+            spans.push((i, end));
+            i = end;
+            continue;
+        }
+        i += 1;
+    }
+    spans
+}
+
 fn verbatim_spans(source: &str, styles_shadow_scripts: bool) -> Vec<(usize, usize)> {
     let bytes = source.as_bytes();
     // The compiler's `preprocess` also takes a self-closing `<script />`;

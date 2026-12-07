@@ -1,0 +1,12 @@
+{
+    "errors": [],
+    "warnings": [
+        {
+            "file": "src/BareScriptLang.svelte",
+            "line": 4,
+            "column": 0,
+            "code": "a11y_missing_attribute"
+        }
+    ],
+    "_note": "The language server reads an attribute without a value as its own name (parseAttributes), so a bare <style lang> or <script lang> names a language: with no preprocess configured, svelte-check drops css_unused_selector for the style and keeps only a11y warnings for the script (isNoFalsePositive). It also drops export_let_unused for a name the text exports as an enum or namespace, here only in a comment. Expected: svelte-check 4.7.8 --tsgo."
+}

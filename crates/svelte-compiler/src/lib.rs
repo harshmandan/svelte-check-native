@@ -50,6 +50,7 @@ use serde::{Deserialize, Serialize};
 /// anything beyond `bun`/`node` and a `svelte` package.
 const BRIDGE_JS: &str = include_str!("bridge.mjs");
 const TRANSPILE_JS: &str = include_str!("transpile.mjs");
+const PREPROCESS_JS: &str = include_str!("preprocess.mjs");
 
 /// Errors from the compiler bridge.
 #[derive(Debug, thiserror::Error)]
@@ -1058,5 +1059,116 @@ mod tests {
         let path_var = tmp.path().as_os_str().to_owned();
         let pathext = std::ffi::OsString::from(".EXE");
         assert_eq!(which_in(&path_var, &pathext, "svn_dummy"), Some(bare),);
+    }
+}
+
+/// What a Svelte config's style preprocessors make of one component.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
+pub enum StylePreprocess {
+    /// It comes out as it went in.
+    Unchanged,
+    /// The whole preprocessed component and its source map's `mappings`.
+    Changed { code: String, mappings: String },
+    /// A preprocessor threw this.
+    Threw(StyleError),
+    /// It could not be asked: no Node, or the config or
+    /// `svelte/compiler` could not be loaded.
+    NotRun,
+}
+
+/// What the language server reads of the error a style preprocessor
+/// threw (`getStyleErrorDiagnostics`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StyleError {
+    pub message: Option<String>,
+    /// Sass's own rendering of the error.
+    pub formatted: Option<String>,
+    pub line: Option<i64>,
+    pub column: Option<i64>,
+    /// The file the error is in, when the preprocessor says.
+    pub file: Option<String>,
+    /// svelte-preprocess could not find the tool it needs.
+    pub cannot_find_modules: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum StyleAnswer {
+    Changed { code: String, mappings: String },
+    Threw { error: StyleError },
+}
+
+/// Run the style preprocessors of the Svelte config `config` (an
+/// importable `svelte.config.{js,mjs,cjs}`) over each `(file name,
+/// component)`, as svelte-check preprocesses them before compiling. One
+/// answer per component, in order.
+///
+/// Always on Node, which svelte-check runs on: preprocessors and the
+/// tools they load behave differently elsewhere. One process per call,
+/// in the config's directory.
+pub fn preprocess_styles(config: &Path, components: &[(&Path, &str)]) -> Vec<StylePreprocess> {
+    let not_run = || vec![StylePreprocess::NotRun; components.len()];
+    if components.is_empty() {
+        return Vec::new();
+    }
+    let Ok(node) = which_in_path("node") else {
+        return not_run();
+    };
+    let Ok((_script_dir, script)) = write_script_to_temp("preprocess", PREPROCESS_JS) else {
+        return not_run();
+    };
+    let Ok(config) = std::path::absolute(config) else {
+        return not_run();
+    };
+    let Some(dir) = config.parent() else {
+        return not_run();
+    };
+    let request: Vec<serde_json::Value> = components
+        .iter()
+        .map(|(file, source)| {
+            serde_json::json!({ "filename": file.to_string_lossy(), "source": source })
+        })
+        .collect();
+    let Ok(mut child) = Command::new(node)
+        .arg(&script)
+        .arg(&config)
+        .current_dir(dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return not_run();
+    };
+    let Some(mut stdin) = child.stdin.take() else {
+        return not_run();
+    };
+    let body = serde_json::Value::Array(request).to_string();
+    // Written from its own thread: the child answers only once it has
+    // read everything, but a full pipe must not stall this one.
+    let writer = thread::spawn(move || {
+        let _ = stdin.write_all(body.as_bytes());
+    });
+    let Ok(output) = child.wait_with_output() else {
+        return not_run();
+    };
+    let _ = writer.join();
+    let answers: Option<Vec<Option<StyleAnswer>>> = match serde_json::from_slice(&output.stdout) {
+        Ok(answers) => answers,
+        Err(_) => return not_run(),
+    };
+    match answers {
+        Some(answers) if answers.len() == components.len() => answers
+            .into_iter()
+            .map(|a| match a {
+                None => StylePreprocess::Unchanged,
+                Some(StyleAnswer::Changed { code, mappings }) => {
+                    StylePreprocess::Changed { code, mappings }
+                }
+                Some(StyleAnswer::Threw { error }) => StylePreprocess::Threw(error),
+            })
+            .collect(),
+        _ => not_run(),
     }
 }

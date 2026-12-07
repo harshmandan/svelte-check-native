@@ -216,6 +216,10 @@ pub struct SvelteConfigSummary {
     /// svelte-check drops parse errors it blames on missing
     /// preprocessing (see `svn_lint::LintOptions::preprocess_configured`).
     pub preprocess_configured: bool,
+    /// The `svelte.config.{js,mjs,cjs}` whose `preprocess` it is, when
+    /// Node can import it to run the preprocessors; `None` for inline
+    /// Vite plugin options.
+    pub preprocess_module: Option<PathBuf>,
     /// What the compiler's validation of `compilerOptions` reports, when
     /// the options can be read statically and it reports anything.
     pub compile_options: Option<std::sync::Arc<svn_lint::CompileOptionsCheck>>,
@@ -241,6 +245,8 @@ pub struct ResolvedConfig {
     pub ts_scripts_transpiled: bool,
     /// See [`SvelteConfigSummary::preprocess_configured`].
     pub preprocess_configured: bool,
+    /// See [`SvelteConfigSummary::preprocess_module`].
+    pub preprocess_module: Option<PathBuf>,
     /// See [`SvelteConfigSummary::compile_options`].
     pub compile_options: Option<std::sync::Arc<svn_lint::CompileOptionsCheck>>,
 }
@@ -362,6 +368,7 @@ impl ConfigResolver {
                     experimental_async: summary.experimental_async,
                     ts_scripts_transpiled: summary.ts_scripts_transpiled,
                     preprocess_configured: summary.preprocess_configured,
+                    preprocess_module: summary.preprocess_module,
                     compile_options: summary.compile_options,
                 });
                 self.nested.push((cfg_path, rc.clone()));
@@ -501,6 +508,12 @@ pub fn analyse(config_path: &Path) -> SvelteConfigSummary {
         .is_some_and(|obj| preprocess_transpiles_ts(obj, &parsed.program));
     summary.preprocess_configured =
         default_export_config_object(&parsed.program).is_some_and(sets_preprocess);
+    let importable = config_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| matches!(ext, "js" | "mjs" | "cjs"));
+    summary.preprocess_module =
+        (summary.preprocess_configured && importable).then(|| config_path.to_path_buf());
     summary.compile_options =
         default_export_config_object(&parsed.program).and_then(compile_options_check);
     summary.bridge = bridge_for_svelte_config(
@@ -692,6 +705,7 @@ fn merge_svelte_config_under_plugin(
     if lookup_object_entry(plugin_obj, "preprocess").is_none() {
         summary.ts_scripts_transpiled = under.ts_scripts_transpiled;
         summary.preprocess_configured = under.preprocess_configured;
+        summary.preprocess_module = under.preprocess_module.clone();
     }
 
     let under_options = compile_option_value_of_file(base);

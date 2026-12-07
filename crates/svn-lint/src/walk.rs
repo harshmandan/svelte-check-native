@@ -166,8 +166,12 @@ pub(crate) fn report_tag_errors(
         .min_by_key(|(at, _)| *at);
     if let Some((tag_at, tag_finding)) = tag_error {
         let mut first = crate::parse_errors::first_template_parse_error_at(fragment, source);
-        if let Some((style, Err(error))) = crate::css::read(doc, source, ctx.preprocess_configured)
-        {
+        if let Some((style, Err(error))) = crate::css::read(
+            doc,
+            source,
+            ctx.preprocess_configured,
+            ctx.styles_preprocessed,
+        ) {
             let css_error =
                 crate::css::parse_error(doc, fragment, style, error, ctx.preprocess_configured);
             if first.as_ref().is_none_or(|(at, _)| css_error.0 < *at) {
@@ -363,7 +367,12 @@ pub fn walk_parsed(
         crate::parse_errors::first_template_parse_error_at(fragment, source)
     };
     // The `<style>` is read where it stands too.
-    let css = crate::css::read(doc, source, ctx.preprocess_configured);
+    let css = crate::css::read(
+        doc,
+        source,
+        ctx.preprocess_configured,
+        ctx.styles_preprocessed,
+    );
     if let Some((style, Err(error))) = &css {
         let css_error = crate::css::parse_error(
             doc,

@@ -1382,6 +1382,7 @@ fn svelte_diagnostics(
         compat,
         compile_option_warnings,
         false,
+        false,
         bidi_last_index,
         true,
     );

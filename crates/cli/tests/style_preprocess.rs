@@ -1,0 +1,159 @@
+//! Components whose styles the Svelte config preprocesses: the compiler
+//! reads the preprocessors' CSS, and svelte-check maps what it reports
+//! back. The preprocessors run on Node (see `style_preprocess.rs`).
+//!
+//! The workspace uses the repository's Svelte (the one
+//! `scripts/upstream-emit` installs) and a config whose preprocessors are
+//! written out here: one renames a class, one throws like Sass does.
+//! What it checks is what svelte-check 4.7.8 reports for the same
+//! workspace.
+
+#![cfg(unix)]
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .unwrap()
+        .to_path_buf()
+}
+
+const CONFIG: &str = r#"
+export default {
+    preprocess: [{
+        name: 'test',
+        style({ content, attributes }) {
+            if (attributes.lang === 'broken') {
+                const e = new Error('Undefined variable.');
+                e.formatted = 'Error: Undefined variable.\n  ╷\n2 │   color: $missing;';
+                e.line = 2;
+                e.column = 9;
+                throw e;
+            }
+            if (attributes.lang !== 'renamed') return;
+            return { code: content.replaceAll('.was-a', '.a') };
+        },
+    }],
+};
+"#;
+
+/// A workspace with the repository's Svelte, the config and `files`;
+/// `None` when that Svelte is not installed.
+fn workspace(files: &[(&str, &str)]) -> Option<tempfile::TempDir> {
+    let svelte = repo_root().join("scripts/upstream-emit/node_modules/svelte");
+    if !svelte.join("package.json").is_file() {
+        eprintln!("SKIP: run `npm install` in scripts/upstream-emit for its Svelte");
+        return None;
+    }
+    let dir = tempfile::tempdir().expect("temp workspace");
+    let root = dir.path();
+    fs::create_dir_all(root.join("node_modules")).unwrap();
+    std::os::unix::fs::symlink(&svelte, root.join("node_modules/svelte")).unwrap();
+    fs::write(root.join("package.json"), r#"{ "type": "module" }"#).unwrap();
+    fs::write(root.join("svelte.config.js"), CONFIG).unwrap();
+    fs::write(
+        root.join("tsconfig.json"),
+        r#"{ "compilerOptions": { "strict": true, "module": "esnext",
+             "moduleResolution": "bundler", "target": "esnext", "noEmit": true, "types": [] },
+             "include": ["src/**/*.ts", "src/**/*.svelte"] }"#,
+    )
+    .unwrap();
+    for (name, text) in files {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    Some(dir)
+}
+
+/// Each diagnostic as (file, source, start line, start character,
+/// first message line).
+fn check(root: &Path) -> Vec<(String, String, u64, u64, String)> {
+    let tsgo = svn_typecheck::discover(&repo_root())
+        .expect("could not locate native TypeScript; install dependencies or set TSGO_BIN");
+    let output = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+        .args(["--workspace", root.to_str().unwrap()])
+        .args(["--output", "machine-verbose"])
+        .env("TSGO_BIN", tsgo.path)
+        .output()
+        .expect("run svelte-check-native");
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let rest = line.split_once(' ')?.1;
+            let d: serde_json::Value = serde_json::from_str(rest).ok()?;
+            Some((
+                d["filename"].as_str()?.to_string(),
+                d["source"].as_str()?.to_string(),
+                d["start"]["line"].as_u64()?,
+                d["start"]["character"].as_u64()?,
+                d["message"].as_str()?.lines().next()?.to_string(),
+            ))
+        })
+        .collect()
+}
+
+#[test]
+fn preprocessed_styles_are_checked_as_the_compiler_reads_them() {
+    let Some(dir) = workspace(&[
+        // Renamed to `.a`, which the `<p>` has: used.
+        (
+            "src/Renamed.svelte",
+            "<p class=\"a\">x</p>\n<style lang=\"renamed\">\n\t.was-a { color: red; }\n\t.b { color: blue; }\n</style>\n",
+        ),
+        (
+            "src/Broken.svelte",
+            "<img src=\"a\">\n<style lang=\"broken\">\n\t.a { color: $missing; }\n</style>\n",
+        ),
+        // Left alone: checked as written.
+        (
+            "src/Plain.svelte",
+            "<p class=\"a\">x</p>\n<style>\n\t.gone { color: red; }\n</style>\n",
+        ),
+    ]) else {
+        return;
+    };
+    let expected = vec![
+        // Only the preprocessor's error: the component is never compiled,
+        // so its `<img>` warning is not reported either.
+        (
+            "src/Broken.svelte".to_string(),
+            "svelte(style)".to_string(),
+            2,
+            9,
+            "Error: Undefined variable.".to_string(),
+        ),
+        (
+            "src/Plain.svelte".to_string(),
+            "svelte".to_string(),
+            2,
+            1,
+            "Unused CSS selector \".gone\"".to_string(),
+        ),
+        // The preprocessor gave no source map, so the selector maps
+        // nowhere, and svelte-check shows it at the style's content.
+        (
+            "src/Renamed.svelte".to_string(),
+            "svelte".to_string(),
+            1,
+            22,
+            "Unused CSS selector \".b\"".to_string(),
+        ),
+    ];
+    let mut first = check(dir.path());
+    first.sort();
+    assert_eq!(first, expected);
+    // The answers come from the cache the second time.
+    let cache = dir
+        .path()
+        .join("node_modules/.cache/svelte-check-native/styles");
+    assert_eq!(fs::read_dir(&cache).unwrap().count(), 3);
+    let mut second = check(dir.path());
+    second.sort();
+    assert_eq!(second, expected);
+}

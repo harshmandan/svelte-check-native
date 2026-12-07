@@ -286,6 +286,9 @@ pub enum DiagnosticSource {
     Js,
     Ts,
     Svelte,
+    /// An error the project's style preprocessors threw: svelte-check
+    /// reports it in place of the component's compile.
+    SvelteStyle,
     Css,
 }
 
@@ -295,6 +298,7 @@ impl DiagnosticSource {
             Self::Js => "js",
             Self::Ts => "ts",
             Self::Svelte => "svelte",
+            Self::SvelteStyle => "svelte(style)",
             Self::Css => "css",
         }
     }

@@ -147,6 +147,8 @@ pub struct LintContext<'src> {
     pub(crate) ts_scripts_transpiled: bool,
     /// See [`crate::LintOptions::preprocess_configured`].
     pub(crate) preprocess_configured: bool,
+    /// See [`crate::LintOptions::styles_preprocessed`].
+    pub(crate) styles_preprocessed: bool,
     /// The component's diagnostics depend on the real output of the
     /// language server's fallback TypeScript transpile (see
     /// `crate::transpile_sensitive`).
@@ -202,6 +204,7 @@ impl<'src> LintContext<'src> {
             uses_render_tags: false,
             ts_scripts_transpiled: false,
             preprocess_configured: false,
+            styles_preprocessed: false,
             needs_real_transpile: false,
             real_transpile_unavailable: false,
             bidi_last_index: 0,

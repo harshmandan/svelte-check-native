@@ -16,11 +16,19 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   `css_empty_declaration`), and `css_unused_selector` for every
   selector that matches no element of the component. A
   `svelte-ignore css_unused_selector` comment before `<style>` and
-  `--compiler-warnings` work as for other warnings. A `<style lang>`
-  that the project's preprocessor turns into CSS (`scss`, `postcss`,
-  ...) is not checked, since only the preprocessor's output shows what
-  Svelte sees. CSS language-service diagnostics (`--diagnostic-sources
-  css`) remain unsupported.
+  `--compiler-warnings` work as for other warnings. CSS
+  language-service diagnostics (`--diagnostic-sources css`) remain
+  unsupported.
+- **Preprocessed styles are checked as Svelte sees them.** When the
+  Svelte config has a `preprocess` (`vitePreprocess`,
+  `svelte-preprocess`, PostCSS, Sass, ...), its style preprocessors now
+  run on Node, beside the type check, as svelte-check runs them. The
+  CSS checks read their output and positions map back through its
+  source map; a preprocessor's error is reported as svelte-check
+  reports it (`svelte(style)`). Answers are cached per component, so
+  only changed components are preprocessed again. Needs `node` and a
+  `svelte.config.{js,mjs,cjs}`; preprocessors set inline in
+  `vite.config.*`, and markup and script preprocessors, are not run.
 
 ## [1.15.0]
 

@@ -48,12 +48,13 @@ impl<'s> Sheet<'s> {
 
 /// The top-level `<style>` the compiler reads, and what reading it
 /// gives. `None` without one, or when the project's preprocessors turn
-/// it into CSS first (a `lang` other than CSS): the compiler then reads
-/// their output, which only running them could tell.
+/// it into CSS first (a `lang` other than CSS) and the text is not
+/// their output: only running them tells what the compiler reads.
 pub(crate) fn read<'d>(
     doc: &'d svn_parser::Document<'_>,
     source: &str,
     preprocess_configured: bool,
+    styles_preprocessed: bool,
 ) -> Option<(
     &'d svn_parser::StyleSection<'d>,
     Result<StyleSheet, parse::ParseError>,
@@ -72,7 +73,10 @@ pub(crate) fn read<'d>(
     }
     let lang = svn_parser::document::language_attribute(&style.attrs)
         .map(|l| l.strip_prefix("text/").unwrap_or(l));
-    if preprocess_configured && lang.is_some_and(|l| !l.is_empty() && l != "css") {
+    if preprocess_configured
+        && !styles_preprocessed
+        && lang.is_some_and(|l| !l.is_empty() && l != "css")
+    {
         return None;
     }
     Some((style, parse::read_style(source, style.content_range.start)))

@@ -89,6 +89,9 @@ pub struct LintOptions {
     /// The project's Svelte config supplies its own `preprocess` (the
     /// language server's fallback preprocessor does not count).
     pub preprocess_configured: bool,
+    /// The text linted is what the project's style preprocessors made
+    /// of the component: its `<style lang>` is CSS now, and is read.
+    pub styles_preprocessed: bool,
     /// What the compiler's validation of the config's
     /// `compilerOptions` reports (see [`check_compile_options`]).
     pub compile_options: Option<std::sync::Arc<CompileOptionsCheck>>,
@@ -178,6 +181,7 @@ pub fn lint_file_or_exception(
         .map_or(CustomRendererOption::Off, |check| check.custom_renderer);
     ctx.ts_scripts_transpiled = options.ts_scripts_transpiled;
     ctx.preprocess_configured = options.preprocess_configured;
+    ctx.styles_preprocessed = options.styles_preprocessed;
     report_compile_options(&options, &mut ctx);
     // `walk` resolves runes mode from the document it parses (reusing
     // that parse) — pass the caller's hint through rather than running
@@ -216,6 +220,7 @@ pub fn lint_parsed<'src>(
         .map_or(CustomRendererOption::Off, |check| check.custom_renderer);
     ctx.ts_scripts_transpiled = options.ts_scripts_transpiled;
     ctx.preprocess_configured = options.preprocess_configured;
+    ctx.styles_preprocessed = options.styles_preprocessed;
     ctx.bidi_last_index = options.bidi_last_index;
     ctx.template_parse_accepted = options.template_parse_accepted;
     report_compile_options(&options, &mut ctx);

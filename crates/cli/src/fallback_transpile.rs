@@ -623,6 +623,9 @@ pub(crate) struct Preprocessed {
     pub text: String,
     /// Per generated line, segments sorted by generated column.
     lines: Vec<Vec<Segment>>,
+    /// Only the styles changed: the project's style preprocessors made
+    /// it (see `style_preprocess`), and the scripts are as written.
+    pub styles_only: bool,
 }
 
 /// Splice the printed scripts (one per transpiled tag, in order) into
@@ -675,6 +678,27 @@ pub(crate) fn preprocess(
     Preprocessed {
         text: out.string,
         lines,
+        styles_only: false,
+    }
+}
+
+impl Preprocessed {
+    /// A whole component as `svelte.preprocess` returned it, with the
+    /// `mappings` of its source map. `None` when they don't decode.
+    pub(crate) fn from_styles(text: String, mappings: &str) -> Option<Self> {
+        let mut lines = decode_mappings(mappings)?;
+        let line_count = text.split('\n').count();
+        while lines.len() < line_count {
+            lines.push(Vec::new());
+        }
+        for line in &mut lines {
+            line.sort_by_key(|&(col, _)| col);
+        }
+        Some(Self {
+            text,
+            lines,
+            styles_only: true,
+        })
     }
 }
 

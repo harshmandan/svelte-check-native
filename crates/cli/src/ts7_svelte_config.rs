@@ -174,6 +174,7 @@ fn loaded(file: &Path, result: &serde_json::Value) -> ResolvedConfig {
         experimental_async,
         ts_scripts_transpiled: preprocess && summary.ts_scripts_transpiled,
         preprocess_configured: preprocess,
+        preprocess_module: None,
         compile_options: (!check.is_empty()).then(|| Arc::new(check)),
     }
 }

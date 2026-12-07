@@ -875,7 +875,7 @@ impl CheckSession {
         // diagnostics replay through the live mapping pipeline below
         // (see `replay` module docs; `SVN_DISABLE_REPLAY` opts out).
         let tsgo = discover(&layout.workspace)?;
-        let replay_ctx = replay::ReplayContext::compute(
+        let mut replay_ctx = replay::ReplayContext::compute(
             layout,
             &overlay_text,
             user_tsconfig,
@@ -883,7 +883,7 @@ impl CheckSession {
             include_suggestions,
             extended_diagnostics,
         );
-        let run = match replay_ctx.as_ref().and_then(|ctx| ctx.try_load()) {
+        let run = match replay_ctx.as_mut().and_then(|ctx| ctx.try_load()) {
             Some((diagnostics, program_files)) => runner::RunOutput {
                 diagnostics,
                 extended_diagnostics: None,
@@ -893,6 +893,9 @@ impl CheckSession {
                 program_files,
             },
             None => {
+                if let Some(ctx) = replay_ctx.as_mut() {
+                    ctx.hash_before_run();
+                }
                 let run = run_tsgo(
                     &tsgo,
                     &layout.overlay_tsconfig,

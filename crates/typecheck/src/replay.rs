@@ -33,7 +33,13 @@
 //!   identical content, and a `sync && check` script would otherwise
 //!   never replay. The hash is recorded only when the file still has
 //!   the stat it was fingerprinted with, so it always describes the
-//!   content tsgo saw.
+//!   content tsgo saw. A file rewritten WHILE the compiler runs (a
+//!   side process loading the project's Vite config makes SvelteKit
+//!   write `.svelte-kit/` again) keeps its place too when its bytes
+//!   are the ones hashed before the compiler started: the stored stat
+//!   then moves to the new one. Files under `node_modules` get no
+//!   hash: nothing rewrites them but an install, which the manifests
+//!   below already catch, and they are most of the bytes in a program.
 //! - **Include-root directory walks** — the buildinfo only lists
 //!   files that EXISTED last run. A newly created file matched by an
 //!   include glob joins the program without any listed file
@@ -157,24 +163,58 @@ impl Fingerprint {
             && stats_match(&self.walked, &current.walked)
     }
 
-    fn record_content_hashes(&mut self) {
-        for stats in [
-            &mut self.chain,
-            &mut self.manifests,
-            &mut self.program,
-            &mut self.walked,
-        ] {
+    /// Fill in the content hashes before the fingerprint is stored.
+    ///
+    /// `before` holds the hashes taken before the compiler started, by
+    /// path, of the files statted then (everything but `program`). One
+    /// of those whose stat moved during the run is stored under its new
+    /// stat when its bytes are still the ones hashed before, and with
+    /// no hash otherwise, so the next run checks again.
+    fn record_content_hashes(&mut self, before: &std::collections::HashMap<String, u64>) {
+        for stats in [&mut self.chain, &mut self.manifests, &mut self.walked] {
             stats.par_iter_mut().for_each(|s| {
+                if !is_hashed(Path::new(&s.path)) {
+                    return;
+                }
+                let Some(&hash) = before.get(&s.path) else {
+                    s.content_hash = hash_if_unchanged(s);
+                    return;
+                };
                 let path = Path::new(&s.path);
-                let hash = content_hash(path);
-                // Hash first, re-stat second: if the stat still matches,
-                // the bytes hashed are the bytes the stat describes.
-                let unchanged = stat_file(path)
-                    .is_some_and(|now| now.mtime_ms == s.mtime_ms && now.size == s.size);
-                s.content_hash = hash.filter(|_| unchanged);
+                let Some(now) = stat_file(path) else { return };
+                if now.mtime_ms == s.mtime_ms && now.size == s.size {
+                    s.content_hash = Some(hash);
+                } else if content_hash(path) == Some(hash) && stat_file(path).as_ref() == Some(&now)
+                {
+                    *s = FileStat {
+                        content_hash: Some(hash),
+                        ..now
+                    };
+                }
             });
         }
+        self.program
+            .par_iter_mut()
+            .filter(|s| is_hashed(Path::new(&s.path)))
+            .for_each(|s| s.content_hash = hash_if_unchanged(s));
     }
+}
+
+/// Whether a file's bytes are hashed: not under `node_modules` (see the
+/// module docs).
+fn is_hashed(path: &Path) -> bool {
+    !path.components().any(|c| c.as_os_str() == "node_modules")
+}
+
+/// The hash of the file's bytes, when it still has the stat `s` records
+/// once they are read: hash first, stat second, so the bytes hashed are
+/// the bytes the stat describes.
+fn hash_if_unchanged(s: &FileStat) -> Option<u64> {
+    let path = Path::new(&s.path);
+    let hash = content_hash(path)?;
+    stat_file(path)
+        .is_some_and(|now| now.mtime_ms == s.mtime_ms && now.size == s.size)
+        .then_some(hash)
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -188,6 +228,11 @@ struct ReplayCache {
 pub(crate) struct ReplayContext {
     cache_path: PathBuf,
     fingerprint: Fingerprint,
+    /// The previous run's cache, read once.
+    previous: Option<ReplayCache>,
+    /// Hashes of the fingerprinted files, being taken while the
+    /// compiler runs (see [`Self::hash_before_run`]).
+    before: Option<std::thread::JoinHandle<std::collections::HashMap<String, u64>>>,
 }
 
 impl ReplayContext {
@@ -210,7 +255,10 @@ impl ReplayContext {
             return None;
         }
         let cache_path = layout.root.join("replay.json");
-        let program = previous_program(&cache_path);
+        let previous = std::fs::read_to_string(&cache_path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<ReplayCache>(&text).ok());
+        let program = previous_program(previous.as_ref());
         let overlay: serde_json::Value = serde_json::from_str(overlay_text).ok()?;
         let walked = walk_include_roots(&overlay, layout);
         let mut hasher = std::hash::DefaultHasher::new();
@@ -233,19 +281,56 @@ impl ReplayContext {
         Some(ReplayContext {
             cache_path,
             fingerprint,
+            previous,
+            before: None,
         })
+    }
+
+    /// Start hashing the files statted for the fingerprint. Call when
+    /// the compiler is about to run: a hash kept only while the file
+    /// still has that stat describes the bytes the compiler is given,
+    /// whenever the reading happens.
+    pub(crate) fn hash_before_run(&mut self) {
+        let stats: Vec<FileStat> = [
+            &self.fingerprint.chain,
+            &self.fingerprint.manifests,
+            &self.fingerprint.walked,
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|s| is_hashed(Path::new(&s.path)))
+        .map(|s| FileStat {
+            path: s.path.clone(),
+            mtime_ms: s.mtime_ms,
+            size: s.size,
+            content_hash: None,
+        })
+        .collect();
+        self.before = std::thread::Builder::new()
+            .name("svn-replay-hash".into())
+            .spawn(move || {
+                stats
+                    .par_iter()
+                    .filter_map(|s| Some((s.path.clone(), hash_if_unchanged(s)?)))
+                    .collect()
+            })
+            .ok();
     }
 
     /// Load the persisted cache and return its diagnostics iff the
     /// stored fingerprint matches the freshly computed one.
     /// The saved run's diagnostics and program files, when nothing it
     /// read has changed since.
-    pub(crate) fn try_load(&self) -> Option<(Vec<RawDiagnostic>, Vec<PathBuf>)> {
-        let text = std::fs::read_to_string(&self.cache_path).ok()?;
-        let cache: ReplayCache = serde_json::from_str(&text).ok()?;
-        if !cache.fingerprint.matches(&self.fingerprint) {
+    pub(crate) fn try_load(&mut self) -> Option<(Vec<RawDiagnostic>, Vec<PathBuf>)> {
+        if !self
+            .previous
+            .as_ref()?
+            .fingerprint
+            .matches(&self.fingerprint)
+        {
             return None;
         }
+        let cache = self.previous.take()?;
         let program = cache
             .fingerprint
             .program
@@ -263,7 +348,12 @@ impl ReplayContext {
             return;
         }
         self.fingerprint.program = stat_all(program_files.iter().map(PathBuf::as_path));
-        self.fingerprint.record_content_hashes();
+        let before = self
+            .before
+            .take()
+            .and_then(|hashing| hashing.join().ok())
+            .unwrap_or_default();
+        self.fingerprint.record_content_hashes(&before);
         let cache = ReplayCache {
             fingerprint: self.fingerprint,
             diagnostics: diagnostics.to_vec(),
@@ -303,11 +393,8 @@ fn content_hash(path: &Path) -> Option<u64> {
 /// Re-stat the program files recorded by the previous run. A listed
 /// file that no longer exists drops out of the list, which changes the
 /// fingerprint (deletion detected).
-fn previous_program(cache_path: &Path) -> Vec<FileStat> {
-    let Some(previous) = std::fs::read_to_string(cache_path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<ReplayCache>(&text).ok())
-    else {
+fn previous_program(previous: Option<&ReplayCache>) -> Vec<FileStat> {
+    let Some(previous) = previous else {
         return Vec::new();
     };
     stat_all(
@@ -549,7 +636,7 @@ mod tests {
 
     fn recorded(path: &Path) -> FileStat {
         let mut fp = fingerprint_of(path);
-        fp.record_content_hashes();
+        fp.record_content_hashes(&Default::default());
         fp.program.remove(0)
     }
 
@@ -591,8 +678,61 @@ mod tests {
         // bytes the stored mtime never saw.
         std::fs::write(&f, "export const a = 2;").unwrap();
         set_mtime(&f, 2_000);
-        fp.record_content_hashes();
+        fp.record_content_hashes(&Default::default());
         assert_eq!(fp.program[0].content_hash, None);
+    }
+
+    /// A fingerprint whose only file is one statted before the run.
+    fn walked_fingerprint(path: &Path) -> Fingerprint {
+        let mut fp = fingerprint_of(path);
+        fp.walked = std::mem::take(&mut fp.program);
+        fp
+    }
+
+    fn hashes_before(fp: &Fingerprint) -> std::collections::HashMap<String, u64> {
+        fp.walked
+            .iter()
+            .filter_map(|s| Some((s.path.clone(), hash_if_unchanged(s)?)))
+            .collect()
+    }
+
+    #[test]
+    fn file_rewritten_with_the_same_bytes_during_the_run_still_matches() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f = tmp.path().join("ambient.d.ts");
+        std::fs::write(&f, "declare const a: 1;").unwrap();
+        set_mtime(&f, 1_000);
+        let mut fp = walked_fingerprint(&f);
+        let before = hashes_before(&fp);
+        std::fs::write(&f, "declare const a: 1;").unwrap();
+        set_mtime(&f, 2_000);
+        fp.record_content_hashes(&before);
+        assert_eq!(fp.walked[0].mtime_ms, 2_000);
+        assert!(fp.walked[0].matches(&stat_file(&f).unwrap()));
+    }
+
+    #[test]
+    fn file_changed_during_the_run_does_not_match() {
+        let tmp = tempfile::tempdir().unwrap();
+        let f = tmp.path().join("ambient.d.ts");
+        std::fs::write(&f, "declare const a: 1;").unwrap();
+        set_mtime(&f, 1_000);
+        let mut fp = walked_fingerprint(&f);
+        let before = hashes_before(&fp);
+        std::fs::write(&f, "declare const a: 2;").unwrap();
+        set_mtime(&f, 2_000);
+        fp.record_content_hashes(&before);
+        assert!(!fp.walked[0].matches(&stat_file(&f).unwrap()));
+    }
+
+    #[test]
+    fn files_under_node_modules_get_no_hash() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("node_modules/pkg");
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("index.d.ts");
+        std::fs::write(&f, "export {};").unwrap();
+        assert_eq!(recorded(&f).content_hash, None);
     }
 
     #[test]

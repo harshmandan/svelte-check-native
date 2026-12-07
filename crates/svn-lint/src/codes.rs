@@ -1320,3 +1320,10 @@ pub const COMPILER_ERROR_CODES: &[&str] = &[
     "unexpected_reserved_word",
     "unterminated_string_constant",
 ];
+
+/// Whether `code` is one of the compiler's warning codes, as opposed to an
+/// error it throws: what a config's `warningFilter` and
+/// `--compiler-warnings` get to see.
+pub fn is_warning_code(code: &str) -> bool {
+    Code::try_from_str(code).is_some() && !COMPILER_ERROR_CODES.contains(&code)
+}

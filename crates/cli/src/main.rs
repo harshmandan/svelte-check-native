@@ -1195,7 +1195,13 @@ fn native_diagnostics_for_parsed(
         template_parse_accepted: !already_transpiled && !compiler_parse_errors,
         section_errors: compiler_parse_errors.then(|| section_errors.to_vec()),
     };
-    let report = svn_lint::lint_parsed(doc, fragment, scripts, source, pm, path, options, compat);
+    let mut report =
+        svn_lint::lint_parsed(doc, fragment, scripts, source, pm, path, options, compat);
+    // `isNoFalsePositive` drops an `export_let_unused` the text explains
+    // as an `export enum` / `export namespace`, for every component.
+    report.warnings.retain(|w| {
+        !fallback_transpile::is_transpile_false_positive(w.code.as_str(), &w.message, source)
+    });
     // A compiler crash reaches svelte-check as an exception with no
     // position and no code; `createParserErrorDiagnostic` places it at
     // the start of the file and copies the message alone.
@@ -1813,6 +1819,11 @@ fn apply_compiler_override(
     base: svn_svelte_compiler::Severity,
     overrides: &std::collections::HashMap<String, CompilerWarningOverride>,
 ) -> Option<svn_typecheck::Severity> {
+    // The language server applies the setting to the compile's warnings
+    // only; an error the compile throws is reported as it is.
+    if base == svn_svelte_compiler::Severity::Error {
+        return Some(svn_typecheck::Severity::Error);
+    }
     overrides
         .get(code)
         .copied()
@@ -3199,6 +3210,8 @@ fn check_project(
                 })
                 .map(|(_, (p, s))| (p.clone(), String::from(&**s)))
                 .collect();
+            let rejected_sources: std::collections::HashMap<PathBuf, String> =
+                rejected.iter().cloned().collect();
             let rejections = svn_enhance::parse_rejections(workspace, &rejected, |p| {
                 config_resolver_ref.for_path(p).preprocess_configured
             });
@@ -3231,6 +3244,16 @@ fn check_project(
                         .filter(|d| {
                             compiled
                                 || matches!(d.kind, svn_enhance::RejectionKind::Conversion { .. })
+                        })
+                        .filter(|d| match &d.kind {
+                            svn_enhance::RejectionKind::CompilerWarning(code) => {
+                                !rejected_sources.get(&rejection.file).is_some_and(|source| {
+                                    fallback_transpile::is_transpile_false_positive(
+                                        code, &d.message, source,
+                                    )
+                                })
+                            }
+                            _ => true,
                         })
                         .filter_map(|d| {
                             rejection_diagnostic(&rejection.file, d, compiler_overrides)
@@ -3394,11 +3417,15 @@ fn check_project(
     // uses — see notes/lint-progress.md Tier-1 section). Only
     // affects Svelte diagnostics; TS/JS diagnostics fall through
     // because tsgo's `include`/`exclude` already own that boundary.
+    // A compile's warnings only: the compiler's `warningFilter` never sees
+    // an error it throws.
+    let is_compiler_warning = |d: &svn_typecheck::CheckDiagnostic| {
+        matches!(d.source, svn_typecheck::DiagnosticSource::Svelte)
+            && matches!(&d.code, svn_typecheck::DiagnosticCode::Slug(code) if svn_lint::is_warning_code(code))
+    };
     if ignore_node_modules_warnings {
-        diagnostics.retain(|d| {
-            !matches!(d.source, svn_typecheck::DiagnosticSource::Svelte)
-                || !path_is_under_node_modules(&d.source_path)
-        });
+        diagnostics
+            .retain(|d| !is_compiler_warning(d) || !path_is_under_node_modules(&d.source_path));
     }
 
     // Tier 2: apply the drop rules we statically translated from each
@@ -3407,7 +3434,7 @@ fn check_project(
     // the Svelte diagnostic source — TS/JS diagnostics are tsgo's
     // domain.
     diagnostics.retain(|d| {
-        if !matches!(d.source, svn_typecheck::DiagnosticSource::Svelte) {
+        if !is_compiler_warning(d) {
             return true;
         }
         let plan = &config_resolver.for_path(&d.source_path).warning_filter_plan;

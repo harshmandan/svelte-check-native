@@ -175,15 +175,17 @@ pub struct Template {
     pub text_runs: Vec<Range>,
 }
 
-/// The last non-empty `lang` attribute of a tag, else its last non-empty
-/// `type`, as the language server's attribute map keeps them.
+/// A tag's `lang`, else its `type`, as the language server reads them
+/// (`attrs.lang || attrs.type`): its attribute map keeps the last of
+/// each name, and an attribute without a value maps to its own name
+/// (`parseAttributes`), so a bare `lang` names the language `lang`.
 pub fn language_attribute(attrs: &[ScriptAttr]) -> Option<&str> {
     let value = |name: &str| {
         attrs
             .iter()
             .rev()
             .find(|a| a.name == name)
-            .and_then(|a| a.value.as_deref())
+            .map(|a| a.value.as_deref().unwrap_or(a.name.as_str()))
             .filter(|v| !v.is_empty())
     };
     value("lang").or_else(|| value("type"))

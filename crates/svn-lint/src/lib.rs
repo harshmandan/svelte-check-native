@@ -64,7 +64,7 @@ mod walk;
 
 use std::path::Path;
 
-pub use codes::{CODES, Code};
+pub use codes::{CODES, Code, is_warning_code};
 pub use compat::{CompatFeatures, SvelteVersion, detect_for_workspace};
 pub use compile_options::{
     CompileOptionsCheck, CustomRendererOption, LateOption, OptionValue, check_compile_options,

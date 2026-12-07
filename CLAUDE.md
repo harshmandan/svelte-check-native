@@ -167,7 +167,7 @@ sweep removes what is already there and the stale libraries beside it:
 ```sh
 scripts/ct sweep --dry-run   # report, delete nothing
 scripts/ct sweep             # unreferenced codegen objects (no build needed)
-scripts/ct sweep --deep      # also artifacts cargo no longer claims (~5GB here)
+scripts/ct sweep --deep      # also artifacts cargo no longer claims (41GB here)
 ```
 
 Reachability, never age: a binary's debug map names the exact objects it
@@ -175,7 +175,9 @@ needs, so an object belonging to a crate untouched for months is kept
 while this morning's dead generation goes. The default pass never
 deletes an object any present binary references; `--deep` runs a probe
 build so cargo itself names the current artifacts, and anything it did
-not cover rebuilds next time. Both passes abort rather than delete if
+not cover rebuilds next time. That pass is the one that frees disk: every
+relink leaves the previous executable and its `.dSYM` bundle behind,
+about 45GB of them here after a month. Both passes abort rather than delete if
 their evidence comes back empty — a product that names no objects is a
 failed read, not an empty result.
 

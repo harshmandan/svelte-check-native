@@ -35,8 +35,9 @@
 #
 # `--deep` additionally asks cargo which artifacts belong to the
 # current workspace (`--message-format=json`) and removes the rest:
-# rlibs and binaries left behind by dependency versions and feature
-# sets you no longer build. That reclaims the gigabytes rather than the
+# rlibs left behind by dependency versions and feature sets you no
+# longer build, and the executables and debug-symbol bundles of every
+# earlier build of a test or the binary. That reclaims the gigabytes rather than the
 # file count, at the cost of rebuilding anything the probe build did
 # not cover.
 #
@@ -193,6 +194,18 @@ if [ "$deep" = "1" ]; then
         while read -r stem; do
             grep "^${stem}\." "${work}/libs.txt"
         done < "${work}/stale-stems.txt" >> "${work}/garbage.txt"
+
+        # Executables and their debug-symbol bundles follow the same
+        # rule. Every relink of a test or the binary leaves the previous
+        # hash's executable behind, and with packed debug info a `.dSYM`
+        # bundle beside it: a few hundred megabytes a pair, and by far
+        # most of what the directory holds after a month of work. Cargo
+        # names the current ones; a hash-named one it did not name is a
+        # previous build's.
+        grep -E -- '-[0-9a-f]{16}(\.dSYM|\.exe|\.pdb)?$' "${work}/all.txt" |
+            awk 'NR == FNR { claimed[$0] = 1; next }
+                 { n = $0; sub(/\.(dSYM|exe|pdb)$/, "", n); if (!(n in claimed)) print }' \
+                "${work}/claimed-stems.txt" - >> "${work}/garbage.txt"
         sort -u -o "${work}/garbage.txt" "${work}/garbage.txt"
 
         # The whole deep pass rests on one claim: nothing cargo just
@@ -215,7 +228,8 @@ if [ "$garbage_count" -eq 0 ]; then
     exit 0
 fi
 
-bytes="$( ( cd "$deps_dir" && tr '\n' '\0' < "${work}/garbage.txt" | xargs -0 stat -f %z 2>/dev/null ) | awk '{ s += $1 } END { printf "%d", s / 1048576 }')"
+# `du`, not `stat`: a debug-symbol bundle is a directory.
+bytes="$( ( cd "$deps_dir" && tr '\n' '\0' < "${work}/garbage.txt" | xargs -0 du -sk 2>/dev/null ) | awk '{ s += $1 } END { printf "%d", s / 1024 }')"
 say "${garbage_count} unreachable artifacts (~${bytes}MB); ${kept} objects stay because something references them"
 
 if [ "$dry_run" = "1" ]; then
@@ -224,6 +238,6 @@ if [ "$dry_run" = "1" ]; then
     exit 0
 fi
 
-( cd "$deps_dir" && tr '\n' '\0' < "${work}/garbage.txt" | xargs -0 rm -f )
+( cd "$deps_dir" && tr '\n' '\0' < "${work}/garbage.txt" | xargs -0 rm -rf )
 say "deleted ${garbage_count} artifacts; ${profile}/deps now holds $( ( cd "$deps_dir" && ls -f ) | wc -l | tr -d ' ') entries"
 say "directory inode is now $(stat -f %z "$deps_dir" 2>/dev/null || echo '?') bytes — the number that governs how long a freshly linked binary takes to start"

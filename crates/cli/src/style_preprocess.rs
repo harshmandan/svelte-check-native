@@ -33,7 +33,7 @@ use crate::fallback_transpile::Preprocessed;
 use svn_svelte_compiler::{ConfigFacts, StylePreprocess};
 
 /// Bumped when what is cached changes shape or meaning.
-const CACHE_VERSION: &str = "styles-4";
+const CACHE_VERSION: &str = "styles-5";
 
 /// One component: its config's facts are wanted, and, when `styles` is
 /// set, what the style preprocessors make of it.
@@ -76,13 +76,18 @@ struct Cached<T> {
 struct FileHashes(std::sync::Mutex<HashMap<PathBuf, Option<String>>>);
 
 impl FileHashes {
+    /// The file's hash, or `absent` when it does not exist: a file a
+    /// config looked for and did not find (`.env.local`, say) changes
+    /// the answer once it is created. `None` only when it can't be read.
     fn of(&self, path: &Path) -> Option<String> {
         if let Some(found) = self.0.lock().ok()?.get(path) {
             return found.clone();
         }
-        let hash = std::fs::read(path)
-            .ok()
-            .map(|b| blake3::hash(&b).to_hex().to_string());
+        let hash = match std::fs::read(path) {
+            Ok(bytes) => Some(blake3::hash(&bytes).to_hex().to_string()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some("absent".to_string()),
+            Err(_) => None,
+        };
         self.0.lock().ok()?.insert(path.to_path_buf(), hash.clone());
         hash
     }
@@ -146,9 +151,9 @@ pub(crate) fn answers(
     let hashes = FileHashes::default();
     let mut environments: HashMap<PathBuf, Option<blake3::Hash>> = HashMap::new();
     let mut environment = |dir: &Path| {
-        *environments
-            .entry(dir.to_path_buf())
-            .or_insert_with(|| node_needed(dir, explicit).then(|| environment_hash(dir, explicit)))
+        *environments.entry(dir.to_path_buf()).or_insert_with(|| {
+            node_needed(dir, explicit).then(|| environment_hash(dir, explicit, &hashes))
+        })
     };
     let key = |parts: &[&[u8]]| {
         let mut key = blake3::Hasher::new();
@@ -293,7 +298,11 @@ const CONFIGS: &[&str] = &[
 /// search goes on above a `vite.config` without the Svelte plugin), the
 /// files beside them that configure the tools they run, and the
 /// lockfile nearest to them (the tools' versions).
-fn environment_hash(directory: &Path, explicit: Option<(&Path, &Path)>) -> blake3::Hash {
+fn environment_hash(
+    directory: &Path,
+    explicit: Option<(&Path, &Path)>,
+    hashes: &FileHashes,
+) -> blake3::Hash {
     const BESIDE: &[&str] = &[
         "package.json",
         "postcss.config.js",
@@ -322,11 +331,12 @@ fn environment_hash(directory: &Path, explicit: Option<(&Path, &Path)>) -> blake
         "bun.lockb",
     ];
     let mut hasher = blake3::Hasher::new();
+    // Each file read once per run, however many directories reach it.
     let mut add = |path: &Path| {
         hasher.update(path.to_string_lossy().as_bytes());
         hasher.update(&[0]);
-        if let Ok(bytes) = std::fs::read(path) {
-            hasher.update(&bytes);
+        if let Some(hash) = hashes.of(path) {
+            hasher.update(hash.as_bytes());
         }
         hasher.update(&[0]);
     };

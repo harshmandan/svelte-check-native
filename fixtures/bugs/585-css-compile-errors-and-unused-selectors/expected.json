@@ -1,0 +1,24 @@
+{
+    "errors": [
+        {
+            "file": "src/EmptyDeclaration.svelte",
+            "line": 4,
+            "column": 2,
+            "code": "css_empty_declaration"
+        },
+        {
+            "file": "src/GlobalList.svelte",
+            "line": 3,
+            "column": 1,
+            "code": "css_global_invalid_selector"
+        }
+    ],
+    "warnings": [
+        {
+            "file": "src/Unused.svelte",
+            "line": 6,
+            "column": 1,
+            "code": "css_unused_selector"
+        }
+    ]
+}

@@ -4,6 +4,24 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **The `<style>` block is checked natively.** The Svelte compile
+  errors and warnings from a component's stylesheet used to come only
+  from `--svelte-warnings bridge`. The native pass now reads and
+  analyzes the stylesheet as Svelte 5.60 does. It reports the `css_*`
+  compile errors (such as `css_global_invalid_selector` and
+  `css_empty_declaration`), and `css_unused_selector` for every
+  selector that matches no element of the component. A
+  `svelte-ignore css_unused_selector` comment before `<style>` and
+  `--compiler-warnings` work as for other warnings. A `<style lang>`
+  that the project's preprocessor turns into CSS (`scss`, `postcss`,
+  ...) is not checked, since only the preprocessor's output shows what
+  Svelte sees. CSS language-service diagnostics (`--diagnostic-sources
+  css`) remain unsupported.
+
 ## [1.15.0]
 
 Svelte compile warnings and errors now follow Svelte 5.60, including

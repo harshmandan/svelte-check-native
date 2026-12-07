@@ -1,0 +1,21 @@
+{
+  "private": true,
+  "name": "css-validate-bundle",
+  "description": "Builds crates/svelte-compiler/src/css_validate.mjs: svelte-check's CSS diagnostics (vscode-css-languageservice, as svelte-language-server runs it), bundled from the language-tools submodule's own sources. Versions are the ones upstream's lockfile resolves; bump them with the submodule and run `npm run build`.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@jridgewell/trace-mapping": "0.3.25",
+    "@vscode/l10n": "0.0.18",
+    "vscode-css-languageservice": "6.3.10",
+    "vscode-html-languageservice": "5.4.0",
+    "vscode-languageserver": "9.0.1",
+    "vscode-languageserver-textdocument": "1.0.12",
+    "vscode-uri": "3.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

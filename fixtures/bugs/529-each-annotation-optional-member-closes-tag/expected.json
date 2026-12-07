@@ -1,4 +1,4 @@
 {
     "errors": [],
-    "_note": "Since svelte 5.60 the compiler reads an {#each} pattern's annotation with `?:` blanked to a space, so the length stays and the tag ends at its real `}`: `i` is the index and the component is clean. Upstream svelte2tsx (language-tools pin) still emits `let i = 1;, }` for an object-type annotation followed by an index, a syntax error, so `svelte-check --tsgo` reports TS1128 at 5:35 and skips semantic checking. We emit valid code instead."
+    "_note": "Since svelte 5.60 the compiler reads an {#each} pattern's annotation with `?:` blanked to a space, so the length stays and the tag ends at its real `}`: `i` is the index and the component is clean. Upstream svelte2tsx (language-tools pin) still emits `let i = 1;, }` for an object-type annotation followed by an index, a syntax error, so `svelte-check --tsgo` reports TS1128 at 5:35 and skips semantic checking. We emit valid code instead. Upstream bug: sveltejs/language-tools#3255."
 }

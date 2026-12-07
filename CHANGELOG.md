@@ -4,6 +4,25 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **A nested `{#await}` no longer changes what the outer `{:then}` is
+  typed from.** With an `{#await}` inside another's pending branch, an
+  outer `{:then value}` forwarded as a slot prop was typed from the
+  inner promise, and a consumer reading it got a false TS2339.
+- **Self-closed MathML 3 elements warn.** `<menclose />`, `<mfenced />`
+  and the other elements MathML Core dropped were treated as MathML and
+  got no `element_invalid_self_closing_tag`; the compiler lists only the
+  Core elements.
+- **Module-script-only mistakes are reported.** A `generics` attribute,
+  a `$$Generic` alias, or a `$$Props` / `$$Events` / `$$Slots`
+  declaration in `<script module>` makes svelte2tsx refuse the
+  component. `svelte-check --tsgo` then drops it silently; we now report
+  the error the default `svelte-check` reports ("... can only be
+  declared in the instance script"), unless `--disable-enhance` is set.
+
 ## [1.16.0]
 
 The `<style>` block is now checked as svelte-check checks it: the

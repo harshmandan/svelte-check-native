@@ -4,7 +4,14 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.16.0]
+
+The `<style>` block is now checked as svelte-check checks it: the
+Svelte compiler's stylesheet errors and `css_unused_selector` run
+natively, and the `css`, `scss` and `less` diagnostics come from the
+same vscode-css-languageservice code svelte-check uses, after the
+project's style preprocessors. Runs are faster, and a run with nothing
+changed is answered from the previous one.
 
 ### Added
 

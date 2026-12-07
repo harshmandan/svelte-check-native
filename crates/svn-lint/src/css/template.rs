@@ -65,6 +65,8 @@ pub(crate) enum Attr {
     Style,
     Plain {
         name: String,
+        /// `name` lowercased, as the matching compares it.
+        name_lower: String,
         value: AttrValue,
     },
     /// An attribute matching never looks at.
@@ -77,9 +79,11 @@ pub(crate) enum AttrValue {
     True,
     /// A single text chunk, decoded.
     Text(String),
-    /// Text and expression chunks: each chunk's possible values, or
-    /// `None` when they can't be known.
-    Chunks(Vec<Option<Vec<String>>>),
+    /// Text and expression chunks: the values they may combine into,
+    /// or `None` when they can't be known.
+    Values(Option<Vec<String>>),
+    /// Not read: no selector of the sheet names this attribute.
+    Unread,
 }
 
 #[derive(Debug)]
@@ -93,6 +97,8 @@ pub(crate) struct TNode {
     pub fragments: Vec<Option<Id>>,
     /// An element's tag name.
     pub name: String,
+    /// `name` lowercased.
+    pub name_lower: String,
     pub attributes: Vec<Attr>,
     /// The snippets a `{@render}` or component may render.
     pub snippets: Vec<Id>,
@@ -159,9 +165,17 @@ enum Prop {
     Unknown,
 }
 
-pub(crate) fn build(fragment: &Fragment, source: &str, scopes: Option<&ScopeTree>) -> Template {
+/// `queried`: the attribute names (lowercased) a selector of the sheet
+/// can read; only these attributes' values are worked out.
+pub(crate) fn build(
+    fragment: &Fragment,
+    source: &str,
+    scopes: Option<&ScopeTree>,
+    queried: &std::collections::HashSet<String>,
+) -> Template {
     let mut b = Builder {
         source,
+        queried,
         nodes: Vec::new(),
         elements: Vec::new(),
         snippets: Vec::new(),
@@ -179,6 +193,7 @@ pub(crate) fn build(fragment: &Fragment, source: &str, scopes: Option<&ScopeTree
 
 struct Builder<'s> {
     source: &'s str,
+    queried: &'s std::collections::HashSet<String>,
     nodes: Vec<TNode>,
     elements: Vec<Id>,
     /// Every snippet, with its name's range.
@@ -203,6 +218,7 @@ impl Builder<'_> {
             nodes: Vec::new(),
             fragments: Vec::new(),
             name: String::new(),
+            name_lower: String::new(),
             attributes: Vec::new(),
             snippets: Vec::new(),
             sites: Vec::new(),
@@ -265,6 +281,7 @@ impl Builder<'_> {
                 };
                 let id = self.push(kind, Some(parent));
                 self.nodes[id].name = el.name.to_string();
+                self.nodes[id].name_lower = el.name.to_lowercase();
                 if kind == Kind::RegularElement {
                     self.elements.push(id);
                     self.nodes[id].attributes = self.attributes(&el.attributes);
@@ -305,6 +322,7 @@ impl Builder<'_> {
                         let mut inner = stack;
                         if kind == Kind::SvelteElement {
                             self.nodes[id].name = "svelte:element".to_string();
+                            self.nodes[id].name_lower = "svelte:element".to_string();
                             self.elements.push(id);
                             // The parser takes `this` out of the attributes.
                             let attributes: Vec<Attribute> = se
@@ -529,65 +547,65 @@ impl Builder<'_> {
     }
 
     fn attribute(&self, attribute: &Attribute) -> Attr {
-        let possible = |name: &str, range: Range| {
-            with_expression(self.source, range, |e| {
-                possible_values(e, name.eq_ignore_ascii_case("class"))
-            })
-            .flatten()
-        };
-        match attribute {
-            Attribute::Spread(_) => Attr::Spread,
-            Attribute::Directive(d) => match d.kind {
-                DirectiveKind::Bind => Attr::Bind(d.name.to_string()),
-                DirectiveKind::Class => Attr::Class(d.name.to_string()),
-                DirectiveKind::Style => Attr::Style,
-                _ => Attr::Other,
-            },
-            Attribute::Shorthand(s) => Attr::Plain {
-                name: s.name.to_string(),
-                value: AttrValue::Chunks(vec![None]),
-            },
-            Attribute::Expression(e) => Attr::Plain {
-                name: e.name.to_string(),
-                value: AttrValue::Chunks(vec![possible(&e.name, e.expression_range)]),
-            },
-            Attribute::Plain(p) => {
-                let value = match &p.value {
-                    None => AttrValue::True,
-                    Some(v) => match v.parts.as_slice() {
-                        [] => AttrValue::Text(String::new()),
-                        [AttrValuePart::Text { range }] => AttrValue::Text(
-                            crate::html_decode::decode_character_references(
-                                range.slice(self.source),
-                                true,
-                            )
-                            .into_owned(),
-                        ),
-                        parts => AttrValue::Chunks(
-                            parts
-                                .iter()
-                                .map(|part| match part {
-                                    AttrValuePart::Text { range } => Some(vec![
-                                        crate::html_decode::decode_character_references(
-                                            range.slice(self.source),
-                                            true,
-                                        )
-                                        .into_owned(),
-                                    ]),
-                                    AttrValuePart::Expression {
-                                        expression_range, ..
-                                    } => possible(&p.name, *expression_range),
-                                })
-                                .collect(),
-                        ),
-                    },
+        let (name, range_value) = match attribute {
+            Attribute::Spread(_) => return Attr::Spread,
+            Attribute::Directive(d) => {
+                return match d.kind {
+                    DirectiveKind::Bind => Attr::Bind(d.name.to_string()),
+                    DirectiveKind::Class => Attr::Class(d.name.to_string()),
+                    DirectiveKind::Style => Attr::Style,
+                    _ => Attr::Other,
                 };
-                Attr::Plain {
-                    name: p.name.to_string(),
-                    value,
-                }
             }
-            Attribute::Attach(_) | Attribute::Comment(_) => Attr::Other,
+            Attribute::Attach(_) | Attribute::Comment(_) => return Attr::Other,
+            Attribute::Shorthand(s) => (&s.name, None),
+            Attribute::Expression(e) => (&e.name, None),
+            Attribute::Plain(p) => (&p.name, Some(&p.value)),
+        };
+        let name_lower = name.to_lowercase();
+        if !self.queried.contains(&name_lower) {
+            return Attr::Plain {
+                name: name.to_string(),
+                name_lower,
+                value: AttrValue::Unread,
+            };
+        }
+        let is_class = name_lower == "class";
+        let possible = |range: Range| {
+            with_expression(self.source, range, |e| possible_values(e, is_class)).flatten()
+        };
+        let decoded = |range: &Range| {
+            crate::html_decode::decode_character_references(range.slice(self.source), true)
+                .into_owned()
+        };
+        let value = match (attribute, range_value) {
+            // `{name}` is the identifier `name`: its values are unknown.
+            (Attribute::Shorthand(_), _) => AttrValue::Values(None),
+            (Attribute::Expression(e), _) => {
+                AttrValue::Values(combinations(&[possible(e.expression_range)]))
+            }
+            (_, Some(None)) | (_, None) => AttrValue::True,
+            (_, Some(Some(v))) => match v.parts.as_slice() {
+                [] => AttrValue::Text(String::new()),
+                [AttrValuePart::Text { range }] => AttrValue::Text(decoded(range)),
+                parts => {
+                    let chunks: Vec<Option<Vec<String>>> = parts
+                        .iter()
+                        .map(|part| match part {
+                            AttrValuePart::Text { range } => Some(vec![decoded(range)]),
+                            AttrValuePart::Expression {
+                                expression_range, ..
+                            } => possible(*expression_range),
+                        })
+                        .collect();
+                    AttrValue::Values(combinations(&chunks))
+                }
+            },
+        };
+        Attr::Plain {
+            name: name.to_string(),
+            name_lower,
+            value,
         }
     }
 }
@@ -798,4 +816,79 @@ fn js_number(n: f64) -> String {
         };
     }
     s
+}
+
+fn starts_with_whitespace(s: &str) -> bool {
+    s.chars()
+        .next()
+        .is_some_and(svn_parser::is_svelte_whitespace)
+}
+
+fn ends_with_whitespace(s: &str) -> bool {
+    s.chars()
+        .next_back()
+        .is_some_and(svn_parser::is_svelte_whitespace)
+}
+
+/// The values an attribute made of `chunks` may have, as the compiler
+/// combines them (`None` when it gives up).
+pub(crate) fn combinations(chunks: &[Option<Vec<String>>]) -> Option<Vec<String>> {
+    let mut possible: Vec<String> = Vec::new();
+    let add = |possible: &mut Vec<String>, v: String| {
+        if !possible.contains(&v) {
+            possible.push(v);
+        }
+    };
+    let mut prev: Vec<String> = Vec::new();
+    for chunk in chunks {
+        let current = chunk.as_ref()?;
+        if !prev.is_empty() {
+            let (start_with_space, remaining): (Vec<&String>, Vec<&String>) =
+                current.iter().partition(|v| starts_with_whitespace(v));
+            if !remaining.is_empty() {
+                if !start_with_space.is_empty() {
+                    for p in &prev {
+                        add(&mut possible, p.clone());
+                    }
+                }
+                let mut combined = Vec::new();
+                for p in &prev {
+                    for v in &remaining {
+                        combined.push(format!("{p}{v}"));
+                    }
+                }
+                prev = combined;
+                for v in start_with_space {
+                    if ends_with_whitespace(v) {
+                        add(&mut possible, v.clone());
+                    } else {
+                        prev.push(v.clone());
+                    }
+                }
+                continue;
+            }
+            for p in &prev {
+                add(&mut possible, p.clone());
+            }
+            prev.clear();
+        }
+        for v in current {
+            if ends_with_whitespace(v) {
+                add(&mut possible, v.clone());
+            } else {
+                prev.push(v.clone());
+            }
+        }
+        if prev.len() < current.len() {
+            prev.push(" ".to_string());
+        }
+        if prev.len() > 20 {
+            // May grow exponentially.
+            return None;
+        }
+    }
+    for p in prev {
+        add(&mut possible, p);
+    }
+    Some(possible)
 }

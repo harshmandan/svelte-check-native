@@ -4,8 +4,12 @@
 //! `css_unused_selector` warning reads is kept: the scoping marks code
 //! generation reads are left out.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
+
+use rustc_hash::FxHashMap as HashMap;
+use std::rc::Rc;
 
 use super::Sheet;
 use super::analyze::is_unscoped_pseudo_class;
@@ -47,6 +51,36 @@ impl<'s> Rel<'s> {
     }
 }
 
+/// A list of relative selectors the matching walks, built once from
+/// the complex selector it comes from. `id` keys the memo of
+/// [`Pruner::apply_selector`].
+struct RelList<'s> {
+    id: usize,
+    rels: Vec<Rel<'s>>,
+}
+
+/// Which list a complex selector gives.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Variant {
+    /// [`Pruner::relative_selectors`].
+    Relative,
+    /// [`truncate`].
+    Truncated,
+    /// A `:has(...)` argument matched from the element itself.
+    HasIncludingSelf,
+    /// A `:has(...)` argument matched from a descendant.
+    HasExcludingSelf,
+    /// The relative selectors as written (a lone `:global(...)`).
+    Raw,
+}
+
+/// `apply_selector`'s arguments: list id, range, rule id, element and
+/// whether it goes forward.
+type MemoKey = (usize, u32, u32, usize, Id, bool);
+
+/// Nodes found from a node, shared.
+type NodeCache<K> = HashMap<K, Rc<Vec<Id>>>;
+
 /// The message of the exception the compiler crashes with on a nesting
 /// selector outside any nesting rule.
 const NO_PARENT_RULE: &str = "Cannot read properties of null (reading 'prelude')";
@@ -62,6 +96,21 @@ pub(crate) struct Pruner<'s, 't> {
     crash: RefCell<Option<&'static str>>,
     /// Each `<select>`'s first `<selectedcontent>`, once looked up.
     selectedcontent: RefCell<BTreeMap<Id, Option<Id>>>,
+    /// The elements outside `<svelte:head>`, whose elements are not
+    /// scoped.
+    candidates: Vec<Id>,
+    /// The lists built so far, by complex selector and variant.
+    lists: RefCell<HashMap<(*const ComplexSelector, Variant), Rc<RelList<'s>>>>,
+    /// What `apply_selector` gave, by list, range, rule, element and
+    /// direction. Matching only ever marks selectors used, and never
+    /// reads those marks, so a repeated call has nothing left to do.
+    memo: RefCell<HashMap<MemoKey, bool>>,
+    /// The ancestors, descendants and siblings of a node, by node,
+    /// direction (siblings only) and whether only adjacent ones count.
+    ancestors_cache: RefCell<NodeCache<(Id, bool)>>,
+    descendants_cache: RefCell<NodeCache<(Id, bool)>>,
+    siblings_cache: RefCell<NodeCache<(Id, bool, bool)>>,
+    includes_self: RefCell<HashMap<usize, bool>>,
 }
 
 /// The synthetic selectors a [`Pruner`] refers to.
@@ -96,6 +145,16 @@ pub(crate) fn prune<'s>(
     template: &Template,
     synthetic: &'s Synthetic,
 ) -> Result<(), &'static str> {
+    let candidates = template
+        .elements
+        .iter()
+        .copied()
+        .filter(|&e| {
+            !template
+                .ancestors(e)
+                .any(|a| template.node(a).kind == Kind::SvelteHead)
+        })
+        .collect();
     let pruner = Pruner {
         sheet,
         template,
@@ -103,6 +162,13 @@ pub(crate) fn prune<'s>(
         any: &synthetic.any,
         crash: RefCell::new(None),
         selectedcontent: RefCell::new(BTreeMap::new()),
+        candidates,
+        lists: RefCell::new(HashMap::default()),
+        memo: RefCell::new(HashMap::default()),
+        ancestors_cache: RefCell::new(HashMap::default()),
+        descendants_cache: RefCell::new(HashMap::default()),
+        siblings_cache: RefCell::new(HashMap::default()),
+        includes_self: RefCell::new(HashMap::default()),
     };
     for node in &sheet.sheet.children {
         pruner.node(node);
@@ -152,31 +218,75 @@ impl<'s> Pruner<'s, '_> {
     }
 
     fn complex(&self, node: &'s ComplexSelector) {
-        let selectors = self.relative_selectors(node);
+        let list = self.list(node, Variant::Relative);
         // Invariant: the analysis sets every complex selector's rule.
         let Some(rule_id) = node.rule.get() else {
             return;
         };
         let rule = self.sheet.rule(rule_id);
+        let len = list.rels.len();
         // Global rules depend on no element of this component.
-        if self.every_is_global(&selectors, 0, selectors.len(), rule) {
+        if self.every_is_global(&list.rels, 0, len, rule) {
             node.used.set(true);
         }
-        for &element in &self.template.elements {
+        for &element in &self.candidates {
             if self.crashed() {
                 return;
             }
-            // `<svelte:head>` elements are not scoped.
-            let in_head = self
-                .template
-                .ancestors(element)
-                .any(|a| self.template.node(a).kind == Kind::SvelteHead);
-            if !in_head
-                && self.apply_selector(&selectors, rule, element, Backward, 0, selectors.len())
-            {
+            // Asked once per element: no use remembering.
+            if self.apply_selector_uncached(&list, rule, element, Backward, 0, len) {
                 node.used.set(true);
             }
         }
+    }
+
+    /// The `variant` list of `node`, built on first use.
+    fn list(&self, node: &'s ComplexSelector, variant: Variant) -> Rc<RelList<'s>> {
+        let key = (node as *const ComplexSelector, variant);
+        if let Some(list) = self.lists.borrow().get(&key) {
+            return Rc::clone(list);
+        }
+        let rels = match variant {
+            Variant::Relative => self.relative_selectors(node),
+            Variant::Truncated => truncate(node),
+            Variant::Raw => node.children.iter().map(Rel::of).collect(),
+            Variant::HasIncludingSelf | Variant::HasExcludingSelf => {
+                let truncated = truncate(node);
+                match truncated.split_first() {
+                    None => Vec::new(),
+                    Some((first, rest)) => {
+                        let mut rels = if variant == Variant::HasIncludingSelf {
+                            vec![Rel {
+                                combinator: None,
+                                ..first.clone()
+                            }]
+                        } else {
+                            vec![
+                                Rel {
+                                    combinator: None,
+                                    selectors: vec![self.any],
+                                    is_global: false,
+                                    is_global_like: false,
+                                },
+                                Rel {
+                                    combinator: first.combinator.or(Some(" ")),
+                                    ..first.clone()
+                                },
+                            ]
+                        };
+                        rels.extend(rest.iter().cloned());
+                        rels
+                    }
+                }
+            }
+        };
+        let mut lists = self.lists.borrow_mut();
+        let list = Rc::new(RelList {
+            id: lists.len(),
+            rels,
+        });
+        lists.insert(key, Rc::clone(&list));
+        list
     }
 
     /// The relative selectors without the trailing globals, with a `&`
@@ -212,7 +322,38 @@ impl<'s> Pruner<'s, '_> {
 
     fn apply_selector(
         &self,
-        rels: &[Rel<'s>],
+        list: &RelList<'s>,
+        rule: &'s Rule,
+        element: Id,
+        direction: Direction,
+        from: usize,
+        to: usize,
+    ) -> bool {
+        if from >= to || self.crashed() {
+            return false;
+        }
+        let key = (
+            list.id,
+            from as u32,
+            to as u32,
+            rule.id,
+            element,
+            direction == Forward,
+        );
+        if let Some(&matched) = self.memo.borrow().get(&key) {
+            return matched;
+        }
+        let matched = self.apply_selector_uncached(list, rule, element, direction, from, to);
+        // After a crash the run's result is the exception alone.
+        if !self.crashed() {
+            self.memo.borrow_mut().insert(key, matched);
+        }
+        matched
+    }
+
+    fn apply_selector_uncached(
+        &self,
+        list: &RelList<'s>,
         rule: &'s Rule,
         element: Id,
         direction: Direction,
@@ -226,22 +367,23 @@ impl<'s> Pruner<'s, '_> {
             Forward => (from, from + 1, to),
             Backward => (to - 1, from, to - 1),
         };
-        let rel = &rels[index];
+        let rel = &list.rels[index];
         self.might_apply(rel, rule, element, direction)
-            && self.apply_combinator(rel, rels, rest_from, rest_to, rule, element, direction)
+            && self.apply_combinator(rel, list, rest_from, rest_to, rule, element, direction)
     }
 
     #[allow(clippy::too_many_arguments)]
     fn apply_combinator(
         &self,
         rel: &Rel<'s>,
-        rels: &[Rel<'s>],
+        list: &RelList<'s>,
         from: usize,
         to: usize,
         rule: &'s Rule,
         node: Id,
         direction: Direction,
     ) -> bool {
+        let rels = &list.rels;
         let combinator = match direction {
             Forward => {
                 if from < to {
@@ -259,12 +401,12 @@ impl<'s> Pruner<'s, '_> {
             " " | ">" => {
                 let adjacent = combinator == ">";
                 let parents = match direction {
-                    Forward => self.descendants(node, adjacent),
-                    Backward => self.ancestors(node, adjacent, &mut HashSet::new()),
+                    Forward => self.cached_descendants(node, adjacent),
+                    Backward => self.cached_ancestors(node, adjacent),
                 };
                 let mut matched = false;
-                for &parent in &parents {
-                    if self.apply_selector(rels, rule, parent, direction, from, to) {
+                for &parent in parents.iter() {
+                    if self.apply_selector(list, rule, parent, direction, from, to) {
                         matched = true;
                     }
                 }
@@ -274,17 +416,16 @@ impl<'s> Pruner<'s, '_> {
                         && self.every_is_global(rels, from, to, rule))
             }
             "+" | "~" => {
-                let siblings =
-                    self.siblings(node, direction, combinator == "+", &mut HashSet::new());
+                let siblings = self.cached_siblings(node, direction, combinator == "+");
                 let mut matched = false;
-                for &sibling in siblings.keys() {
+                for &sibling in siblings.iter() {
                     let kind = self.template.node(sibling).kind;
                     if matches!(kind, Kind::RenderTag | Kind::SlotElement | Kind::Component) {
                         // `{@render foo()}<p>foo</p>` with `:global(.x) + p`
                         if to - from == 1 && rels[from].is_global {
                             matched = true;
                         }
-                    } else if self.apply_selector(rels, rule, sibling, direction, from, to) {
+                    } else if self.apply_selector(list, rule, sibling, direction, from, to) {
                         matched = true;
                     }
                 }
@@ -304,11 +445,38 @@ impl<'s> Pruner<'s, '_> {
     /// `:global(...)`, an unscopeable selector, or `:is(...)` /
     /// `:where(...)` holding a global selector.
     fn is_global(&self, selector: &Rel<'s>, rule: &'s Rule) -> bool {
-        if selector.is_global || selector.is_global_like {
+        self.is_global_parts(
+            selector.selectors.iter().copied(),
+            selector.is_global,
+            selector.is_global_like,
+            rule,
+        )
+    }
+
+    /// [`Self::is_global`] of a relative selector as written.
+    fn is_global_relative(&self, selector: &'s RelativeSelector, rule: &'s Rule) -> bool {
+        self.is_global_parts(
+            selector.selectors.iter(),
+            selector.is_global.get(),
+            selector.is_global_like.get(),
+            rule,
+        )
+    }
+
+    fn is_global_parts(
+        &self,
+        selectors: impl Iterator<Item = &'s SimpleSelector>,
+        is_global: bool,
+        is_global_like: bool,
+        rule: &'s Rule,
+    ) -> bool {
+        if is_global || is_global_like {
             return true;
         }
         let mut explicitly_global = false;
-        for s in &selector.selectors {
+        let mut empty = true;
+        for s in selectors {
+            empty = false;
             let mut list = None;
             let mut can_be_global = false;
             let mut owner = rule;
@@ -334,7 +502,7 @@ impl<'s> Pruner<'s, '_> {
                     complex
                         .children
                         .iter()
-                        .all(|r| self.is_global(&Rel::of(r), owner))
+                        .all(|r| self.is_global_relative(r, owner))
                 })
             });
             explicitly_global |= has_global_selectors;
@@ -342,7 +510,7 @@ impl<'s> Pruner<'s, '_> {
                 return false;
             }
         }
-        explicitly_global || selector.selectors.is_empty()
+        explicitly_global || empty
     }
 
     /// Whether `element` may satisfy every simple selector of `rel`.
@@ -362,57 +530,39 @@ impl<'s> Pruner<'s, '_> {
                 && name == "has"
             {
                 let include_self =
-                    *include_self.get_or_insert_with(|| self.has_includes_self(rule));
+                    *include_self.get_or_insert_with(|| self.cached_includes_self(rule));
                 // `.x:has(.y)` is matched like `.x .y`: the selectors
                 // inside first, then the rest as for an ancestor.
                 let mut matched = false;
                 for complex in &args.children {
-                    let truncated = truncate(complex);
-                    let Some(first) = truncated.first() else {
+                    let including = self.list(complex, Variant::HasIncludingSelf);
+                    if including.rels.is_empty() {
                         // Just a `:global(...)`.
                         complex.used.set(true);
                         matched = true;
                         continue;
-                    };
-                    let rest = &truncated[1..];
-                    if include_self {
-                        let mut including_self = vec![Rel {
-                            combinator: None,
-                            ..first.clone()
-                        }];
-                        including_self.extend(rest.iter().cloned());
-                        if self.apply_selector(
-                            &including_self,
+                    }
+                    if include_self
+                        && self.apply_selector(
+                            &including,
                             rule,
                             element,
                             Forward,
                             0,
-                            including_self.len(),
-                        ) {
-                            complex.used.set(true);
-                            matched = true;
-                        }
+                            including.rels.len(),
+                        )
+                    {
+                        complex.used.set(true);
+                        matched = true;
                     }
-                    let mut excluding_self = vec![
-                        Rel {
-                            combinator: None,
-                            selectors: vec![self.any],
-                            is_global: false,
-                            is_global_like: false,
-                        },
-                        Rel {
-                            combinator: first.combinator.or(Some(" ")),
-                            ..first.clone()
-                        },
-                    ];
-                    excluding_self.extend(rest.iter().cloned());
+                    let excluding = self.list(complex, Variant::HasExcludingSelf);
                     if self.apply_selector(
-                        &excluding_self,
+                        &excluding,
                         rule,
                         element,
                         Forward,
                         0,
-                        excluding_self.len(),
+                        excluding.rels.len(),
                     ) {
                         complex.used.set(true);
                         matched = true;
@@ -434,15 +584,14 @@ impl<'s> Pruner<'s, '_> {
                     if name == "global" {
                         match args {
                             Some(args) if rel.selectors.len() == 1 => {
-                                let rels: Vec<Rel<'s>> =
-                                    args.children[0].children.iter().map(Rel::of).collect();
+                                let list = self.list(&args.children[0], Variant::Raw);
                                 return self.apply_selector(
-                                    &rels,
+                                    &list,
                                     rule,
                                     element,
                                     Backward,
                                     0,
-                                    rels.len(),
+                                    list.rels.len(),
                                 );
                             }
                             // Everything after a `:global` is global, and
@@ -465,15 +614,15 @@ impl<'s> Pruner<'s, '_> {
                     {
                         let mut matched = false;
                         for complex in &args.children {
-                            let truncated = truncate(complex);
-                            if truncated.is_empty()
+                            let truncated = self.list(complex, Variant::Truncated);
+                            if truncated.rels.is_empty()
                                 || self.apply_selector(
                                     &truncated,
                                     rule,
                                     element,
                                     Backward,
                                     0,
-                                    truncated.len(),
+                                    truncated.rels.len(),
                                 )
                                 // `foo :is(bar baz)` can also mean that
                                 // `bar` is an ancestor of `foo` and `baz`
@@ -495,14 +644,13 @@ impl<'s> Pruner<'s, '_> {
                     value,
                     flags,
                 } => {
-                    let element_name = self.template.node(element).name.to_lowercase();
-                    let lower = name.to_lowercase();
+                    let element_name = self.template.node(element).name_lower.as_str();
+                    let lower = lowercase(name);
                     let whitelisted =
-                        matches!(element_name.as_str(), "details" | "dialog") && lower == "open";
+                        matches!(element_name, "details" | "dialog") && lower == "open";
                     let flags = flags.as_deref().unwrap_or("");
                     let case_insensitive = flags.contains('i')
-                        || (!flags.contains('s')
-                            && CASE_INSENSITIVE_ATTRIBUTES.contains(&lower.as_str()));
+                        || (!flags.contains('s') && CASE_INSENSITIVE_ATTRIBUTES.contains(&&*lower));
                     let value = value.as_deref().map(unquote);
                     if !whitelisted
                         && !self.attribute_matches(
@@ -531,7 +679,7 @@ impl<'s> Pruner<'s, '_> {
                 SimpleKind::Type { name } => {
                     let name = unescape(name);
                     let node = self.template.node(element);
-                    if node.name.to_lowercase() != name.to_lowercase()
+                    if node.name_lower != lowercase(&name)
                         && name != "*"
                         && node.kind != Kind::SvelteElement
                     {
@@ -544,12 +692,18 @@ impl<'s> Pruner<'s, '_> {
                     };
                     let mut matched = false;
                     for complex in &parent.prelude.children {
-                        let rels = self.relative_selectors(complex);
-                        if self.apply_selector(&rels, parent, element, direction, 0, rels.len())
-                            || complex
-                                .children
-                                .iter()
-                                .all(|s| self.is_global(&Rel::of(s), parent))
+                        let list = self.list(complex, Variant::Relative);
+                        if self.apply_selector(
+                            &list,
+                            parent,
+                            element,
+                            direction,
+                            0,
+                            list.rels.len(),
+                        ) || complex
+                            .children
+                            .iter()
+                            .all(|s| self.is_global_relative(s, parent))
                         {
                             complex.used.set(true);
                             matched = true;
@@ -568,6 +722,15 @@ impl<'s> Pruner<'s, '_> {
     /// For a `:has(...)` in a global selector the element itself counts
     /// too: the global selector may be for an element outside the
     /// component (`:root:has(.scoped)`, `:global(.foo):has(.scoped)`).
+    fn cached_includes_self(&self, rule: &'s Rule) -> bool {
+        if let Some(&v) = self.includes_self.borrow().get(&rule.id) {
+            return v;
+        }
+        let v = self.has_includes_self(rule);
+        self.includes_self.borrow_mut().insert(rule.id, v);
+        v
+    }
+
     fn has_includes_self(&self, rule: &'s Rule) -> bool {
         let mut rules = vec![rule];
         while let Some(id) = rules[rules.len() - 1].parent_rule.get() {
@@ -577,7 +740,7 @@ impl<'s> Pruner<'s, '_> {
             r.prelude
                 .children
                 .iter()
-                .any(|c| c.children.iter().any(|s| self.is_global(&Rel::of(s), r)))
+                .any(|c| c.children.iter().any(|s| self.is_global_relative(s, r)))
         });
         global
             || rules[rules.len() - 1].prelude.children.iter().any(|c| {
@@ -600,7 +763,7 @@ impl<'s> Pruner<'s, '_> {
         operator: Option<&str>,
         case_insensitive: bool,
     ) -> bool {
-        let name_lower = name.to_lowercase();
+        let name_lower = lowercase(name);
         for attribute in &self.template.node(element).attributes {
             match attribute {
                 Attr::Spread => return true,
@@ -612,43 +775,75 @@ impl<'s> Pruner<'s, '_> {
                         return true;
                     }
                 }
-                Attr::Plain { name: n, value } if n.to_lowercase() == name_lower => {
-                    let AttrValue::Chunks(chunks) = value else {
-                        if let AttrValue::Text(text) = value {
-                            let Some(expected) = expected else {
-                                return true;
-                            };
-                            let matches =
-                                test_attribute(operator, expected, case_insensitive, text);
-                            // A class or style directive may still match.
-                            if !matches && (name_lower == "class" || name_lower == "style") {
-                                continue;
-                            }
-                            return matches;
+                Attr::Plain {
+                    name_lower: n,
+                    value,
+                    ..
+                } if *n == *name_lower => match value {
+                    // No value.
+                    AttrValue::True => return operator.is_none(),
+                    _ if expected.is_none() => return true,
+                    AttrValue::Text(text) => {
+                        let expected = expected.unwrap_or_default();
+                        let matches = test_attribute(operator, expected, case_insensitive, text);
+                        // A class or style directive may still match.
+                        if !matches && (name_lower == "class" || name_lower == "style") {
+                            continue;
                         }
-                        // No value.
-                        return operator.is_none();
-                    };
-                    let Some(expected) = expected else {
-                        return true;
-                    };
-                    match combinations(chunks) {
-                        // Every combination can't be told.
-                        None => return true,
-                        Some(values) => {
-                            if values
-                                .iter()
-                                .any(|v| test_attribute(operator, expected, case_insensitive, v))
-                            {
-                                return true;
-                            }
+                        return matches;
+                    }
+                    // Every combination can't be told.
+                    AttrValue::Values(None) => return true,
+                    AttrValue::Values(Some(values)) => {
+                        let expected = expected.unwrap_or_default();
+                        if values
+                            .iter()
+                            .any(|v| test_attribute(operator, expected, case_insensitive, v))
+                        {
+                            return true;
                         }
                     }
-                }
+                    // Invariant: every name a selector reads has its value
+                    // worked out (see `queried_attributes`).
+                    AttrValue::Unread => {}
+                },
                 _ => {}
             }
         }
         false
+    }
+
+    fn cached_ancestors(&self, node: Id, adjacent_only: bool) -> Rc<Vec<Id>> {
+        if let Some(v) = self.ancestors_cache.borrow().get(&(node, adjacent_only)) {
+            return Rc::clone(v);
+        }
+        let v = Rc::new(self.ancestors(node, adjacent_only, &mut HashSet::new()));
+        self.ancestors_cache
+            .borrow_mut()
+            .insert((node, adjacent_only), Rc::clone(&v));
+        v
+    }
+
+    fn cached_descendants(&self, node: Id, adjacent_only: bool) -> Rc<Vec<Id>> {
+        if let Some(v) = self.descendants_cache.borrow().get(&(node, adjacent_only)) {
+            return Rc::clone(v);
+        }
+        let v = Rc::new(self.descendants(node, adjacent_only));
+        self.descendants_cache
+            .borrow_mut()
+            .insert((node, adjacent_only), Rc::clone(&v));
+        v
+    }
+
+    fn cached_siblings(&self, node: Id, direction: Direction, adjacent_only: bool) -> Rc<Vec<Id>> {
+        let key = (node, direction == Forward, adjacent_only);
+        if let Some(v) = self.siblings_cache.borrow().get(&key) {
+            return Rc::clone(v);
+        }
+        let siblings = self.siblings(node, direction, adjacent_only, &mut HashSet::new());
+        let v = Rc::new(siblings.into_keys().collect::<Vec<_>>());
+        self.siblings_cache.borrow_mut().insert(key, Rc::clone(&v));
+        v
     }
 
     /// The ancestor elements of `node`, nearest first.
@@ -1004,13 +1199,13 @@ impl<'s> Pruner<'s, '_> {
 }
 
 /// A node's children as the compiler's walk reaches them.
-fn children(t: &Template, node: Id) -> Vec<Id> {
+fn children(t: &Template, node: Id) -> impl Iterator<Item = Id> + '_ {
+    // A fragment has nodes and no fragments; any other node the reverse.
     let n = t.node(node);
-    if n.kind == Kind::Fragment {
-        n.nodes.clone()
-    } else {
-        n.fragments.iter().flatten().copied().collect()
-    }
+    n.nodes
+        .iter()
+        .copied()
+        .chain(n.fragments.iter().flatten().copied())
 }
 
 fn has_definite(map: &Siblings) -> bool {
@@ -1125,9 +1320,9 @@ const CASE_INSENSITIVE_ATTRIBUTES: &[&str] = &[
 
 /// `name` with each `\x` escape replaced by `x` (`/\\(.)/g`, where `.`
 /// matches no line terminator).
-fn unescape(name: &str) -> String {
+fn unescape(name: &str) -> Cow<'_, str> {
     if !name.contains('\\') {
-        return name.to_string();
+        return Cow::Borrowed(name);
     }
     let mut out = String::with_capacity(name.len());
     let mut chars = name.chars().peekable();
@@ -1142,7 +1337,7 @@ fn unescape(name: &str) -> String {
             out.push(c);
         }
     }
-    out
+    Cow::Owned(out)
 }
 
 /// The compiler's `unquote`.
@@ -1167,96 +1362,71 @@ fn test_attribute(
     value: &str,
 ) -> bool {
     let (expected, value) = if case_insensitive {
-        (expected.to_lowercase(), value.to_lowercase())
+        (lowercase(expected), lowercase(value))
     } else {
-        (expected.to_string(), value.to_string())
+        (Cow::Borrowed(expected), Cow::Borrowed(value))
     };
+    let (expected, value) = (&*expected, &*value);
     match operator {
         Some("=") => value == expected,
         Some("~=") => value
             .split(svn_parser::is_svelte_whitespace)
             .any(|word| word == expected),
         Some("|=") => format!("{value}-").starts_with(&format!("{expected}-")),
-        Some("^=") => value.starts_with(&expected),
-        Some("$=") => value.ends_with(&expected),
-        Some("*=") => value.contains(&expected),
+        Some("^=") => value.starts_with(expected),
+        Some("$=") => value.ends_with(expected),
+        Some("*=") => value.contains(expected),
         // The compiler throws "this shouldn't happen": a value always
         // comes with an operator.
         _ => false,
     }
 }
 
-fn starts_with_whitespace(s: &str) -> bool {
-    s.chars()
-        .next()
-        .is_some_and(svn_parser::is_svelte_whitespace)
+/// `s.toLowerCase()`, without copying text that has nothing to lower.
+fn lowercase(s: &str) -> Cow<'_, str> {
+    if s.bytes().all(|b| b.is_ascii() && !b.is_ascii_uppercase()) {
+        Cow::Borrowed(s)
+    } else {
+        Cow::Owned(s.to_lowercase())
+    }
 }
 
-fn ends_with_whitespace(s: &str) -> bool {
-    s.chars()
-        .next_back()
-        .is_some_and(svn_parser::is_svelte_whitespace)
-}
-
-/// The values an attribute made of `chunks` may have, as the compiler
-/// combines them (`None` when it gives up).
-fn combinations(chunks: &[Option<Vec<String>>]) -> Option<Vec<String>> {
-    let mut possible: Vec<String> = Vec::new();
-    let add = |possible: &mut Vec<String>, v: String| {
-        if !possible.contains(&v) {
-            possible.push(v);
-        }
-    };
-    let mut prev: Vec<String> = Vec::new();
-    for chunk in chunks {
-        let current = chunk.as_ref()?;
-        if !prev.is_empty() {
-            let (start_with_space, remaining): (Vec<&String>, Vec<&String>) =
-                current.iter().partition(|v| starts_with_whitespace(v));
-            if !remaining.is_empty() {
-                if !start_with_space.is_empty() {
-                    for p in &prev {
-                        add(&mut possible, p.clone());
+/// The attribute names (lowercased) a selector of the sheet can read:
+/// `class`, `id`, and every attribute selector's, at any depth.
+pub(crate) fn queried_attributes(sheet: &StyleSheet) -> HashSet<String> {
+    fn list(l: &SelectorList, out: &mut HashSet<String>) {
+        for c in &l.children {
+            for r in &c.children {
+                for s in &r.selectors {
+                    if let SimpleKind::Attribute { name, .. } = &s.kind {
+                        out.insert(name.to_lowercase());
+                    }
+                    if let Some(args) = s.args() {
+                        list(args, out);
                     }
                 }
-                let mut combined = Vec::new();
-                for p in &prev {
-                    for v in &remaining {
-                        combined.push(format!("{p}{v}"));
-                    }
-                }
-                prev = combined;
-                for v in start_with_space {
-                    if ends_with_whitespace(v) {
-                        add(&mut possible, v.clone());
-                    } else {
-                        prev.push(v.clone());
-                    }
-                }
-                continue;
             }
-            for p in &prev {
-                add(&mut possible, p.clone());
-            }
-            prev.clear();
-        }
-        for v in current {
-            if ends_with_whitespace(v) {
-                add(&mut possible, v.clone());
-            } else {
-                prev.push(v.clone());
-            }
-        }
-        if prev.len() < current.len() {
-            prev.push(" ".to_string());
-        }
-        if prev.len() > 20 {
-            // May grow exponentially.
-            return None;
         }
     }
-    for p in prev {
-        add(&mut possible, p);
+    fn nodes(ns: &[Node], out: &mut HashSet<String>) {
+        for n in ns {
+            match n {
+                Node::Rule(r) => {
+                    list(&r.prelude, out);
+                    nodes(&r.block.children, out);
+                }
+                Node::Atrule(a) => {
+                    if let Some(b) = &a.block {
+                        nodes(&b.children, out);
+                    }
+                }
+                Node::Declaration(_) => {}
+            }
+        }
     }
-    Some(possible)
+    let mut out: HashSet<String> = ["class".to_string(), "id".to_string()]
+        .into_iter()
+        .collect();
+    nodes(&sheet.children, &mut out);
+    out
 }

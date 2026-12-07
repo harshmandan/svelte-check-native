@@ -26,6 +26,7 @@ oxc_syntax.workspace = true
 rayon.workspace = true
 memchr.workspace = true
 phf.workspace = true
+rustc-hash = "2.1"
 
 [dev-dependencies]
 serde.workspace = true

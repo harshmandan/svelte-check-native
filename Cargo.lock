@@ -1435,6 +1435,7 @@ dependencies = [
  "oxc_syntax",
  "phf",
  "rayon",
+ "rustc-hash",
  "serde",
  "serde_json",
  "smol_str",

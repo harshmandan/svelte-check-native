@@ -71,11 +71,19 @@ pub struct ExternalComponents {
 /// canonical, as the run's is. `allow_js` is the program's `allowJs`:
 /// without it the compiler leaves JavaScript modules out, and their
 /// imports with them.
+///
+/// `listed` are components outside the workspace that the tsconfig's
+/// `files` names. The default engine checks them like any file of the
+/// project; `--tsgo` points the entry at a generated file it never
+/// writes and fails. They are taken whether or not anything imports
+/// them, and walked like the rest. The caller lists their declarations
+/// in the overlay's `files`, so they are checked and reported.
 pub fn external_components(
     workspace: &Path,
     tsconfig: &Path,
     entries: Vec<(PathBuf, Vec<String>)>,
     known: &[PathBuf],
+    listed: &[PathBuf],
     allow_js: bool,
 ) -> ExternalComponents {
     let resolver = Resolver::new(compiler_resolve_options(tsconfig));
@@ -91,6 +99,16 @@ pub fn external_components(
     // Resolutions already made, by what decides them (see `ResolveKey`).
     let mut resolved: HashMap<ResolveKey, Option<PathBuf>> = HashMap::new();
     let mut scopes = Scopes::default();
+    for component in listed {
+        // A JavaScript component's overlay is JavaScript, which the
+        // program admits only under `allowJs`.
+        let taken =
+            !has_own_declaration(component) && (allow_js || is_typescript_component(component));
+        takes.insert(component.clone(), taken);
+        if taken && components.insert(component.clone()) && visited.insert(component.clone()) {
+            frontier.push(component.clone());
+        }
+    }
     while !frontier.is_empty() || !ready.is_empty() {
         let mut specifiers: Vec<(PathBuf, Vec<String>)> = std::mem::take(&mut ready);
         specifiers.par_extend(

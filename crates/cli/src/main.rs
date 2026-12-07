@@ -2636,11 +2636,31 @@ fn check_project(
                 let source = std::fs::read_to_string(file).ok()?;
                 Some((file.clone(), svn_enhance::module_specifiers(file, &source)))
             }));
+            // Components outside the workspace the tsconfig's `files`
+            // names: checked like the project's own, as the default
+            // engine checks them.
+            let listed: Vec<PathBuf> = project_scope
+                .as_ref()
+                .map(|(_, _, files)| {
+                    let mut listed: Vec<PathBuf> = files
+                        .iter()
+                        .filter(|f| {
+                            f.extension().is_some_and(|e| e == "svelte")
+                                && !f.starts_with(workspace)
+                                && f.is_file()
+                        })
+                        .cloned()
+                        .collect();
+                    listed.sort();
+                    listed
+                })
+                .unwrap_or_default();
             svn_enhance::external_components(
                 workspace,
                 tsconfig,
                 entries,
                 &svelte_files_all,
+                &listed,
                 allow_js,
             )
         };

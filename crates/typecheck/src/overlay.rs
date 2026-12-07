@@ -549,18 +549,22 @@ pub fn build(
     for entry in winning_patterns_absolute(&chain, |f| f.files.as_deref()) {
         let mapped = match entry.strip_suffix(".svelte") {
             Some(_) => {
-                let mapped = project_to_virtual_svelte_dts(layout, &entry);
+                // TSGO-ENHANCEMENT: a component outside the workspace has
+                // a declaration in the cache's external mirror when the
+                // enhancement layer took it (see
+                // `svn_enhance::external_components`); listing that
+                // checks the component as the default engine does.
+                // svelte-check `--tsgo` fails on such an entry instead.
+                let mapped = project_to_virtual_svelte_dts(layout, &entry).or_else(|| {
+                    let declaration = layout.ambient_path(&normalize(Path::new(&entry)));
+                    declaration
+                        .is_file()
+                        .then(|| declaration.to_string_lossy().into_owned())
+                });
                 if mapped.is_none() {
-                    // Upstream checks a files-listed component wherever
-                    // it lives — verified against default-engine
-                    // svelte-check on an app whose `files` names
-                    // `../shared/Comp.svelte` (the component's own
-                    // errors are reported, relative filename and all).
-                    // Our sidecar mirror only spans the workspace
-                    // subtree, so an out-of-tree component has no
-                    // overlay slot yet; surface the skip instead of
-                    // silently checking a smaller program. Tracked in
-                    // notes/OPEN.md.
+                    // Without the enhancement (or for a component it
+                    // doesn't take) there is nothing to list; say so
+                    // rather than silently checking a smaller program.
                     eprintln!(
                         "svelte-check-native: warning: `files` entry {entry} lies outside the \
                          workspace and was not type-checked"

@@ -315,3 +315,40 @@ fn imports_inside_another_package_resolve_from_that_package() {
         .collect();
     assert_eq!(entries, vec![std::ffi::OsString::from("dep")]);
 }
+
+#[test]
+fn a_component_the_tsconfig_lists_from_another_package_is_checked() {
+    // Nothing imports `LinkList.svelte`; the app's tsconfig names it in
+    // `files`. The default engine checks it like the project's own files
+    // and reports its error; `--tsgo` fails on the entry instead.
+    let dir = monorepo(&[
+        (
+            "apps/web/tsconfig.json",
+            r#"{ "compilerOptions": { "strict": true, "module": "ESNext",
+                 "moduleResolution": "bundler", "target": "ES2022",
+                 "verbatimModuleSyntax": true, "skipLibCheck": true, "noEmit": true },
+                 "include": ["src/**/*.ts", "src/**/*.svelte"],
+                 "files": ["../../packages/ui/src/LinkList.svelte"] }"#,
+        ),
+        (
+            "apps/web/src/routes/Page.svelte",
+            "<script lang=\"ts\">\n\tconst ok: string = 'ok';\n</script>\n\n<p>{ok}</p>\n",
+        ),
+    ]);
+    let (diagnostics, completed) = check(dir.path(), &[]);
+    assert_eq!(
+        diagnostics,
+        vec![(
+            "../../packages/ui/src/LinkList.svelte".to_string(),
+            4,
+            7,
+            "2322".to_string()
+        )]
+    );
+    assert_eq!(
+        completed,
+        "COMPLETED 2 FILES 1 ERRORS 0 WARNINGS 1 FILES_WITH_PROBLEMS"
+    );
+    let (diagnostics, _) = check(dir.path(), &["--disable-enhance"]);
+    assert_eq!(diagnostics, vec![]);
+}

@@ -309,6 +309,11 @@ impl Worker {
             if parsed.id == id {
                 return Ok(Rejection {
                     compile_error: parsed.compile_error.map(Into::into),
+                    compile_warnings: parsed
+                        .compile_warnings
+                        .into_iter()
+                        .map(Into::into)
+                        .collect(),
                     parse_error: parsed.parse_error.map(Into::into),
                 });
             }
@@ -324,6 +329,8 @@ pub struct Rejection {
     /// The compiler's error, compiled with the Svelte config's
     /// `compilerOptions` exactly as given (its Svelte pass).
     pub compile_error: Option<CompilerDiagnostic>,
+    /// The compiler's warnings, when that compile doesn't throw.
+    pub compile_warnings: Vec<CompilerDiagnostic>,
     /// svelte2tsx's error: the compiler's `parse()` on the source with
     /// script and style contents blanked out (its TypeScript pass).
     pub parse_error: Option<CompilerDiagnostic>,
@@ -334,6 +341,8 @@ pub struct Rejection {
 struct RejectionResponse {
     id: u64,
     compile_error: Option<RawWarning>,
+    #[serde(default)]
+    compile_warnings: Vec<RawWarning>,
     parse_error: Option<RawWarning>,
 }
 

@@ -206,3 +206,72 @@ fn self_closing_slash(open_tag: svn_core::Range, source: &str) -> Option<u32> {
     let text = source.get(open_tag.start as usize..open_tag.end as usize)?;
     text.ends_with("/>").then(|| open_tag.end - 2)
 }
+
+/// The component text to split into sections the way the compiler
+/// does, when that differs from where our section parser ends the
+/// top-level `<style>`: the compiler reads the stylesheet on past a
+/// `</style` inside a comment or string, so each such `</style` gets
+/// its `<` blanked (offsets stay the same). `None` when nothing
+/// differs.
+pub(crate) fn compiler_split(source: &str) -> Option<String> {
+    let (doc, _) = svn_parser::parse_sections(source);
+    let style = doc.style.as_ref()?;
+    let body_end = parse::read_style(source, style.content_range.start)
+        .ok()?
+        .body_end as usize;
+    let first_close = style.content_range.end as usize;
+    if body_end <= first_close {
+        return None;
+    }
+    let mut text = source.to_string();
+    let mut at = first_close;
+    while let Some(i) = source.get(at..body_end).and_then(|r| r.find("</style")) {
+        // Invariant: `<` is one byte, so the slice boundary holds.
+        text.replace_range(at + i..at + i + 1, " ");
+        at += i + 1;
+    }
+    Some(text)
+}
+
+/// What the compiler throws on an unclosed top-level `<style>`: it reads
+/// the stylesheet to the end of the component, so a CSS error, or else
+/// `expected_token` for the missing `</style`. Keyed like
+/// [`parse_error`].
+pub(crate) fn unclosed_style_error(
+    doc: &svn_parser::Document<'_>,
+    fragment: &svn_parser::ast::Fragment,
+    source: &str,
+    errors: &[svn_parser::ParseError],
+    preprocess_configured: bool,
+) -> Option<(u32, crate::parse_errors::ParseFinding)> {
+    let tag = errors.iter().find_map(|e| match e {
+        svn_parser::ParseError::UnterminatedTag {
+            tag_name: "style",
+            range,
+        } => Some(*range),
+        _ => None,
+    })?;
+    let error = match self_closing_slash(tag, source) {
+        Some(slash) => parse::ParseError::Error {
+            code: crate::codes::Code::expected_token,
+            message: crate::messages::expected_token(">"),
+            range: svn_core::Range::new(slash, slash),
+        },
+        None => parse::read_style(source, tag.end).err()?,
+    };
+    let end = source.len() as u32;
+    let style = svn_parser::StyleSection {
+        open_tag_range: tag,
+        content_range: svn_core::Range::new(tag.end, end),
+        close_tag_range: svn_core::Range::new(end, end),
+        content: "",
+        attrs: Vec::new(),
+    };
+    Some(parse_error(
+        doc,
+        fragment,
+        &style,
+        error,
+        preprocess_configured,
+    ))
+}

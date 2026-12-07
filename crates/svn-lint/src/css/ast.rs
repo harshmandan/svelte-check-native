@@ -12,6 +12,8 @@ use std::cell::Cell;
 #[derive(Debug)]
 pub(crate) struct StyleSheet {
     pub children: Vec<Node>,
+    /// Where the `</style` that ends it starts.
+    pub body_end: u32,
 }
 
 /// A rule, at-rule or declaration, wherever the grammar allows each.

@@ -1495,9 +1495,24 @@ fn carry_bidi_regex(
 fn rejection_diagnostic(
     file: &Path,
     d: svn_enhance::RejectionDiagnostic,
-) -> svn_typecheck::CheckDiagnostic {
-    let severity = svn_typecheck::Severity::Error;
+    compiler_overrides: &std::collections::HashMap<String, CompilerWarningOverride>,
+) -> Option<svn_typecheck::CheckDiagnostic> {
+    // A warning of the Svelte pass is reclassified by
+    // `--compiler-warnings`, as the native pass's are.
+    let severity = match &d.kind {
+        svn_enhance::RejectionKind::CompilerWarning(code) => apply_compiler_override(
+            code,
+            svn_svelte_compiler::Severity::Warning,
+            compiler_overrides,
+        )?,
+        _ => svn_typecheck::Severity::Error,
+    };
     let (code, code_description_url, source) = match d.kind {
+        svn_enhance::RejectionKind::CompilerWarning(code) => (
+            svn_typecheck::DiagnosticCode::Slug(code.clone()),
+            compiler_code_docs_url(&code, severity),
+            svn_typecheck::DiagnosticSource::Svelte,
+        ),
         svn_enhance::RejectionKind::Compiler(code) => (
             svn_typecheck::DiagnosticCode::Slug(code.clone()),
             compiler_code_docs_url(&code, severity),
@@ -1518,7 +1533,7 @@ fn rejection_diagnostic(
             },
         ),
     };
-    svn_typecheck::CheckDiagnostic {
+    Some(svn_typecheck::CheckDiagnostic {
         source_path: file.to_path_buf(),
         line: d.line,
         column: d.column,
@@ -1530,7 +1545,7 @@ fn rejection_diagnostic(
         source,
         code_description_url,
         position_unknown: false,
-    }
+    })
 }
 
 // TSGO-ENHANCEMENT: adapter over [`svn_enhance::missing_svelte_import_diagnostics`]
@@ -3010,10 +3025,9 @@ fn check_project(
             for rejection in rejections {
                 dropped_files.remove(&rejection.file);
                 diagnostics.extend(
-                    rejection
-                        .diagnostics
-                        .into_iter()
-                        .map(|d| rejection_diagnostic(&rejection.file, d)),
+                    rejection.diagnostics.into_iter().filter_map(|d| {
+                        rejection_diagnostic(&rejection.file, d, compiler_overrides)
+                    }),
                 );
                 rejections_reported.insert(rejection.file);
             }

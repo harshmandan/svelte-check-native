@@ -189,8 +189,10 @@ function rejection(req) {
     }
   }
   let compileError = null
+  let compileWarnings = []
   try {
-    compile(req.source, { ...userCompilerOptions, filename: req.filename })
+    const result = compile(req.source, { ...userCompilerOptions, filename: req.filename })
+    compileWarnings = (result.warnings || []).map(serializeWarning)
   } catch (e) {
     compileError = asError(e)
   }
@@ -203,7 +205,7 @@ function rejection(req) {
   } catch (e) {
     parseError = asError(e)
   }
-  return { compileError, parseError }
+  return { compileError, compileWarnings, parseError }
 }
 
 // svelte2tsx's `htmlxparser.ts`, kept as it is there.

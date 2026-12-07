@@ -198,3 +198,32 @@ fn other_script_languages_show_only_accessibility_warnings() {
         ["a11y_missing_attribute", "css_unused_selector"]
     );
 }
+
+#[test]
+fn the_style_ends_where_the_compiler_reads_it_to() {
+    // Unclosed: read to the end of the component.
+    let found = lint(
+        "<div></div>\n<style>\ndiv { color: red }\n",
+        LintOptions::default(),
+    );
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (found[0].0.as_str(), found[0].2),
+        ("expected_token", (3, 18))
+    );
+    assert_eq!(
+        codes("<div></div>\n<style>\n.1a {}\n", LintOptions::default()),
+        ["css_expected_identifier"]
+    );
+    // A `</style>` in a comment or a string doesn't end it.
+    for css in ["/* </style> */", ".a::after { content: \"</style>\" }"] {
+        let found = lint(
+            &format!(
+                "<p class=\"a\">x</p>\n<style>\n{css}\n.a {{ color: red }}\n.b {{ color: blue }}\n</style>\n"
+            ),
+            LintOptions::default(),
+        );
+        let found: Vec<_> = found.iter().map(|w| (w.0.as_str(), w.2)).collect();
+        assert_eq!(found, [("css_unused_selector", (5, 0))], "{css}");
+    }
+}

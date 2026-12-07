@@ -115,8 +115,12 @@ const IMPOSSIBLE_SITUATION: &str = "An impossible situation occurred";
 /// Template parsing happens inline via `svn-parser`. Script parsing
 /// happens later (Phase A's JS-side rules need the oxc AST).
 pub fn walk(source: &str, path: &Path, runes: Option<bool>, ctx: &mut LintContext<'_>) {
-    let (doc, errors) = parse_sections(source);
-    let (fragment, _parse_errors) = parse_all_template_runs(source, &doc.template.text_runs);
+    // The compiler ends the `<style>` where its stylesheet reading ends,
+    // which may be past a `</style>` in a comment or string.
+    let split = crate::css::compiler_split(source);
+    let text = split.as_deref().unwrap_or(source);
+    let (doc, errors) = parse_sections(text);
+    let (fragment, _parse_errors) = parse_all_template_runs(text, &doc.template.text_runs);
     if report_tag_errors(&doc, &fragment, source, &errors, ctx) {
         return;
     }
@@ -154,7 +158,9 @@ pub(crate) fn report_tag_errors(
         });
     let duplicate_style =
         crate::css::duplicate_style_error(doc, fragment, source, errors, ctx.preprocess_configured);
-    let tag_error = [attribute_error, duplicate_style]
+    let unclosed_style =
+        crate::css::unclosed_style_error(doc, fragment, source, errors, ctx.preprocess_configured);
+    let tag_error = [attribute_error, duplicate_style, unclosed_style]
         .into_iter()
         .flatten()
         .min_by_key(|(at, _)| *at);

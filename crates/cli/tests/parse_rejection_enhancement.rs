@@ -8,7 +8,9 @@
 //! suppressed and counted — independent of any Svelte release. The mock
 //! throws Svelte-shaped errors: `compile()` and `parse()` each throw at
 //! the first `<div>` that is never closed, or at a stray `{/if}`, unless
-//! the source opts out with a marker comment.
+//! the source opts out with a marker comment. With `MOCK_WARN` a compile
+//! that doesn't throw warns about an unused `.b` and an `<img>` without
+//! `alt`.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -36,13 +38,28 @@ function reject(source) {
         fail('element_unclosed', '`<div>` was left open', source, '<div>');
     }
 }
+function at(source, needle, length) {
+    const i = source.indexOf(needle);
+    const before = source.slice(0, i).split('\n');
+    const start = { line: before.length, column: before[before.length - 1].length };
+    return { start, end: { line: start.line, column: start.column + length } };
+}
+function warnings(source) {
+    if (!source.includes('MOCK_WARN')) return [];
+    return [
+        { code: 'a11y_missing_attribute', ...at(source, '<img', 4),
+          message: '`<img>` element should have an alt attribute\nhttps://svelte.dev/e/a11y_missing_attribute' },
+        { code: 'css_unused_selector', ...at(source, '.b {', 2),
+          message: 'Unused CSS selector ".b"\nhttps://svelte.dev/e/css_unused_selector' },
+    ];
+}
 exports.VERSION = '5.55.0';
 exports.compile = (source, options) => {
     if (options.dev !== undefined && typeof options.dev !== 'boolean') {
         fail('options_invalid_value', 'Invalid compiler option: dev should be true or false, if specified');
     }
     if (!source.includes('MOCK_COMPILE_OK')) reject(source);
-    return { warnings: [] };
+    return { warnings: warnings(source) };
 };
 exports.parse = (source) => {
     if (!source.includes('MOCK_PARSE_OK')) reject(source);
@@ -785,5 +802,73 @@ fn export_star_reads_the_modules_types() {
     assert_eq!(
         found,
         ["Module '\"./Bad.svelte\"' has no exported member 'missing'."]
+    );
+}
+
+/// A component svelte2tsx refuses but the compiler compiles: the
+/// default engine shows the compile's warnings, as the language server
+/// filters and places them. An unused selector past the first
+/// `</style>` (the compiler reads on past one in a comment) is shown at
+/// the style tag's content; a script in a language other than
+/// TypeScript leaves only the accessibility warnings.
+#[test]
+fn a_compiled_rejected_component_shows_the_compiles_warnings() {
+    let body = "<img src=\"a\">\n<style>\n/* </style> {/if} */\n.b { color: blue }\n</style>\n\
+                <!-- MOCK_COMPILE_OK MOCK_WARN -->\n";
+    let dir = workspace(&[
+        (
+            "src/Ts.svelte",
+            &format!("<script lang=\"ts\"></script>\n{body}"),
+        ),
+        (
+            "src/Js.svelte",
+            &format!("<script lang=\"js\"></script>\n{body}"),
+        ),
+    ]);
+    let (diagnostics, _) = check(dir.path(), &[]);
+    let shown: Vec<(String, String, serde_json::Value)> = diagnostics
+        .iter()
+        .map(|d| {
+            (
+                d["filename"].as_str().unwrap().to_string(),
+                d["code"].to_string(),
+                d["start"].clone(),
+            )
+        })
+        .collect();
+    let at =
+        |line: u32, character: u32| serde_json::json!({ "line": line, "character": character });
+    assert_eq!(
+        shown,
+        vec![
+            (
+                "src/Js.svelte".into(),
+                "\"a11y_missing_attribute\"".into(),
+                at(1, 0)
+            ),
+            ("src/Js.svelte".into(), "-1".into(), at(3, 12)),
+            (
+                "src/Ts.svelte".into(),
+                "\"a11y_missing_attribute\"".into(),
+                at(1, 0)
+            ),
+            (
+                "src/Ts.svelte".into(),
+                "\"css_unused_selector\"".into(),
+                at(2, 7)
+            ),
+            ("src/Ts.svelte".into(), "-1".into(), at(3, 12)),
+        ]
+    );
+    // `--compiler-warnings` applies to them too.
+    let (diagnostics, _) = check(
+        dir.path(),
+        &["--compiler-warnings", "a11y_missing_attribute:ignore"],
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .all(|d| d["code"] != "a11y_missing_attribute"),
+        "{diagnostics:?}"
     );
 }

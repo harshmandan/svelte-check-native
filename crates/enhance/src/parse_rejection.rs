@@ -16,6 +16,9 @@
 //!   `lang`/`type` attribute (it is taken to be syntax a preprocessor
 //!   would have handled), and otherwise gets a preprocessing hint when
 //!   it lies inside the script or style tag;
+//!   When the compile doesn't throw, the pass reports its warnings
+//!   instead, filtered and placed as the language server does
+//!   (`isNoFalsePositive`, `adjustMappings`);
 //! - its TypeScript pass reports svelte2tsx's own error unchanged
 //!   (source `ts` or `js` by the script's language, code `-1`).
 
@@ -46,6 +49,8 @@ pub struct RejectionDiagnostic {
 pub enum RejectionKind {
     /// The compiler's error from the Svelte pass, with its code.
     Compiler(String),
+    /// A warning of the Svelte pass, with its code.
+    CompilerWarning(String),
     /// A JavaScript exception the compiler broke with in the Svelte
     /// pass. It has no code.
     Exception,
@@ -109,13 +114,23 @@ pub fn parse_rejections(
                 return None;
             };
             let source = files.iter().find(|(f, _)| *f == file).map(|(_, s)| s)?;
-            let (doc, _) = svn_parser::parse_sections(source);
+            let (doc, section_errors) = svn_parser::parse_sections(source);
+            let style = style_content(source, &doc, &section_errors);
             let mut diagnostics = Vec::with_capacity(2);
             if let Some(error) = answer.compile_error {
                 diagnostics.extend(svelte_pass_diagnostic(
                     source,
                     &doc,
+                    style,
                     error,
+                    preprocess_configured(&file),
+                ));
+            } else {
+                diagnostics.extend(svelte_pass_warnings(
+                    source,
+                    &doc,
+                    style,
+                    answer.compile_warnings,
                     preprocess_configured(&file),
                 ));
             }
@@ -132,9 +147,102 @@ pub fn parse_rejections(
     Some(ParseRejections { rejected, accepted })
 }
 
+/// The style tag's content as the language server finds it: up to the
+/// first `</style>`, or to the end of the component when there is none.
+fn style_content(
+    source: &str,
+    doc: &Document<'_>,
+    section_errors: &[svn_parser::ParseError],
+) -> Option<svn_core::Range> {
+    if let Some(style) = &doc.style {
+        return Some(style.content_range);
+    }
+    section_errors.iter().find_map(|e| match e {
+        svn_parser::ParseError::UnterminatedTag {
+            tag_name: "style",
+            range,
+        } => Some(svn_core::Range::new(range.end, source.len() as u32)),
+        _ => None,
+    })
+}
+
+/// The Svelte pass's warnings, as the language server shows them.
+fn svelte_pass_warnings(
+    source: &str,
+    doc: &Document<'_>,
+    style: Option<svn_core::Range>,
+    warnings: Vec<CompilerDiagnostic>,
+    preprocess_configured: bool,
+) -> Vec<RejectionDiagnostic> {
+    let lang = |l: Option<&str>| {
+        l.map(|l| l.strip_prefix("text/").unwrap_or(l).to_string())
+            .filter(|l| !l.is_empty())
+    };
+    let (fragment, _) = svn_parser::parse_all_template_runs(source, &doc.template.text_runs);
+    // Without a preprocessor, a language the compiler can't read leaves
+    // only what can be trusted.
+    let (ignore_markup, ignore_style) = if preprocess_configured {
+        (false, false)
+    } else {
+        let template = lang(svn_parser::document::template_language(&fragment, source).as_deref());
+        let script = lang(
+            doc.main_script()
+                .and_then(|s| svn_parser::document::language_attribute(&s.attrs)),
+        );
+        let style_lang = lang(
+            doc.style
+                .as_ref()
+                .and_then(|s| svn_parser::document::language_attribute(&s.attrs)),
+        );
+        (
+            template.is_some() || script.is_some_and(|l| l != "ts"),
+            style_lang.is_some(),
+        )
+    };
+    let map = PositionMap::new(source);
+    let style_start = style.map(|r| map.position_of(r.start));
+    let in_style = |p: svn_svelte_compiler::Position| {
+        style.is_some_and(|r| {
+            let (from, to) = map.range_positions(r);
+            let at = (p.line.saturating_sub(1), p.column);
+            (from.line, from.character) <= at && at <= (to.line, to.character)
+        })
+    };
+    warnings
+        .into_iter()
+        .filter(|w| !(ignore_markup && !w.code.starts_with("a11y")))
+        .filter(|w| !(ignore_style && w.code == "css_unused_selector"))
+        .map(|w| {
+            let (mut start, mut end) = (w.start, w.end);
+            if (start.line, start.column) > (end.line, end.column) {
+                start = end;
+            }
+            // An unused selector outside the style tag the language
+            // server found is shown at the tag's content start.
+            if w.code == "css_unused_selector"
+                && !in_style(start)
+                && let Some(at) = style_start
+            {
+                start = svn_svelte_compiler::Position {
+                    line: at.line + 1,
+                    column: at.character,
+                };
+                end = start;
+            }
+            diagnostic(
+                start,
+                end,
+                RejectionKind::CompilerWarning(w.code),
+                w.message,
+            )
+        })
+        .collect()
+}
+
 fn svelte_pass_diagnostic(
     source: &str,
     doc: &Document<'_>,
+    style: Option<svn_core::Range>,
     error: CompilerDiagnostic,
     preprocess_configured: bool,
 ) -> Option<RejectionDiagnostic> {
@@ -156,7 +264,7 @@ fn svelte_pass_diagnostic(
                 && (at.line, at.character) <= (to.line, to.character)
         };
         let in_script = doc.main_script().is_some_and(|s| within(s.content_range));
-        let in_style = doc.style.as_ref().is_some_and(|s| within(s.content_range));
+        let in_style = style.is_some_and(within);
         if in_style || in_script {
             message.push_str(if in_script {
                 svn_core::diagnostic::SCRIPT_PREPROCESS_HINT
@@ -228,8 +336,9 @@ mod tests {
         e: CompilerDiagnostic,
         configured: bool,
     ) -> Option<RejectionDiagnostic> {
-        let (doc, _) = svn_parser::parse_sections(source);
-        svelte_pass_diagnostic(source, &doc, e, configured)
+        let (doc, errors) = svn_parser::parse_sections(source);
+        let style = style_content(source, &doc, &errors);
+        svelte_pass_diagnostic(source, &doc, style, e, configured)
     }
 
     #[test]

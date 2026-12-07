@@ -48,8 +48,9 @@ pub(crate) fn read_style(source: &str, content_start: u32) -> Result<StyleSheet>
         rule_count: 0,
     };
     let children = p.read_body()?;
+    let body_end = p.pos();
     p.eat_required("</style")?;
-    Ok(StyleSheet { children })
+    Ok(StyleSheet { children, body_end })
 }
 
 struct Parser<'s> {

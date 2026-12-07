@@ -1,4 +1,5 @@
 {
-    "emit_contains": ["__svn_action_attrs"],
-    "_note": "bug #8: __action_attrs_N were declared for typing custom events from actions but never referenced → TS6133. Our emit must register each __svn_action_attrs_N in VoidRefRegistry."
+    "emit_contains": ["__svn_ensure_action(myAction("],
+    "emit_not_contains": ["__svn_action_attrs"],
+    "_note": "A `use:` directive is type-checked by the `__svn_ensure_action(ACTION(...))` call written at its element, as upstream's `__sveltets_2_ensureAction`. An earlier emit also declared a placeholder `__svn_action_attrs_N` per directive, which had to be voided or it drew TS6133 under noUnusedLocals; nothing read it and upstream has no such variable, so it is no longer written at all."
 }

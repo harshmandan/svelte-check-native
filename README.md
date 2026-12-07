@@ -53,7 +53,7 @@ npm install -D @typescript/native@npm:typescript@rc
 
 TypeScript 7 can also come from [tsrs](#faster-type-checking-with-tsrs), used when none is installed as `@typescript/native`.
 
-With TypeScript 7.1 or higher as `typescript` (the release candidate included), the checker switches to svelte-check's experimental TypeScript 7 mode (also selected with `--experimental-ts7`), which is still being ported. TypeScript 7.0 as `typescript` runs in neither mode and fails, as svelte-check does.
+With TypeScript 7.1 or higher as `typescript`, the checker runs svelte-check's [experimental TypeScript 7 mode](#experimental-typescript-7-mode) instead. TypeScript 7.0 as `typescript` runs in neither mode and fails, as svelte-check does.
 
 Replace `svelte-check` in your `package.json` check script, keeping your supported flags. For example:
 
@@ -77,6 +77,29 @@ SVN_ENGINE=tsrs npx svelte-check-native --workspace .
 ```
 
 It uses its own pinned TypeScript version, so results can differ from your installed version. Supported platforms: macOS arm64 and Linux x64/arm64 (glibc and musl). Without `SVN_ENGINE`, tsrs is used when no TypeScript 7 is installed as `@typescript/native`; with `SVN_ENGINE=tsrs` it is the only engine tried, and a missing tsrs fails without falling back. `TSGO_BIN` takes precedence.
+
+### Experimental TypeScript 7 mode
+
+svelte-check's TypeScript 7 mode lets TypeScript 7.1 read Svelte files itself, through a content mapper, instead of type-checking generated files. Our Rust emitter is the content mapper. Like svelte-check's, the mode is experimental and still being ported.
+
+It turns on by itself when TypeScript 7.1 or higher (the release candidate included) is installed as `typescript`:
+
+```sh
+npm install -D svelte-check-native typescript@rc
+```
+
+With TypeScript 5 or 6 as `typescript` and TypeScript 7.1 as `@typescript/native`, select it with `--experimental-ts7`.
+
+The tsconfig that includes your Svelte files needs a `contentMappers` entry, at the top level next to `compilerOptions`:
+
+```json
+{
+  "compilerOptions": {},
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "extensions": [".svelte"] }]
+}
+```
+
+The checker uses its own mapper in place of that package, so you don't need to install it. The mode supports Svelte 5 only.
 
 ## Compatibility
 

@@ -28,38 +28,17 @@ Recorded on a SvelteKit + TypeScript monorepo app with **1,206 `.svelte` files**
 | svelte-check | 25.7 s | 27.7 s | 27.0 s | 7 / 53 / 25 |
 | svelte-check --tsgo | 12.0 s | 11.7 s | 11.7 s | 7 / 53 / 25 |
 
-Benched on M1 Pro with 8 CPU. svelte-check-native (built from `main` after `1.15.0`; median of nine runs) type-checks with TypeScript `7.1.1-rc`, and tsrs `7.1.0-rc.1` is pinned to the same TypeScript. svelte-check `4.7.8` (mean of two runs) uses the project's TypeScript `6.0.2`, and with `--tsgo` the project's `@typescript/native-preview` `7.0.0-dev.20260618.1`. The project is on svelte `5.55.4`. Every tool reports all three diagnostic sources: TypeScript, Svelte and CSS.
-
-A run with nothing changed since the last one prints that run's stored results instead of checking again.
-
-```sh
-svelte-check-native --tsconfig tsconfig.svn-parity.json
-```
-
-The monorepo's `tsconfig.json` sets `composite: true`. With `incremental` off, which is how svelte-check type-checks, TypeScript then stops at error TS6379 and checks nothing. So every tool is benchmarked against `tsconfig.svn-parity.json`, which extends it with `composite`, `incremental` and declaration output turned off ([the recipe](./scripts/parity-rigs.json)).
-
-See the [benchmark script](./scripts/bench.mjs) for the cold, nothing-changed (`warm`), and single-file-edit scenarios.
+M1 Pro, 8 cores, TypeScript `7.1.1-rc`, tsrs `7.1.0-rc.1`, svelte-check `4.7.8`. A run with nothing changed prints the previous run's stored results. Versions, method and the exact command are in [docs/benchmarks.md](./docs/benchmarks.md).
 
 ## Quick start
 
-Install the checker and TypeScript in your existing Svelte project. Like `svelte-check --tsgo`, it needs TypeScript 5 or 6 as `typescript` and runs TypeScript 7 installed next to it:
+Install the checker with TypeScript 5 or 6 as `typescript` and TypeScript 7 next to it, as `svelte-check --tsgo` needs:
 
 ```sh
 npm install -D svelte-check-native typescript@~6 @typescript/native@npm:typescript@7
-npx svelte-check-native --workspace .
 ```
 
-Supported TypeScript 7 versions are the 7.x releases (`typescript@7`, currently 7.0) and the 7.1 release candidate (`typescript@rc`):
-
-```sh
-npm install -D @typescript/native@npm:typescript@rc
-```
-
-TypeScript 7 can also come from [tsrs](#faster-type-checking-with-tsrs), used when none is installed as `@typescript/native`.
-
-With TypeScript 7.1 or higher as `typescript`, the checker runs svelte-check's [experimental TypeScript 7 mode](#experimental-typescript-7-mode) instead. TypeScript 7.0 as `typescript` runs in neither mode and fails, as svelte-check does.
-
-Replace `svelte-check` in your `package.json` check script, keeping your supported flags. For example:
+Replace `svelte-check` in your `package.json` check script, keeping your flags:
 
 ```json
 {
@@ -69,41 +48,24 @@ Replace `svelte-check` in your `package.json` check script, keeping your support
 }
 ```
 
-Then run `npm run check` locally or in CI. A `tsconfig.json` or `jsconfig.json` is required.
+Run `npm run check` locally or in CI. A `tsconfig.json` or `jsconfig.json` is required.
+
+Which TypeScript 7: any 7.x release (`typescript@7`) or the 7.1 release candidate (`typescript@rc`) as `@typescript/native`, or [tsrs](#faster-type-checking-with-tsrs). TypeScript 7.1+ installed as `typescript` itself selects the [experimental TypeScript 7 mode](#experimental-typescript-7-mode); TypeScript 7.0 as `typescript` fails, as it does for svelte-check.
 
 ### Faster type checking with tsrs
 
-[tsrs](https://github.com/oxc-project/tsrs) is a Rust port of the TypeScript 7 checker. In benchmarks on two SvelteKit apps (1,124 and 1,357 checked files) with tsrs `7.1.0-rc.1`, its type-check step ran **2× faster** with **2.3–2.5× less peak memory** than the TypeScript `7.1.1-rc` build it is pinned to, with identical diagnostics.
+[tsrs](https://github.com/oxc-project/tsrs) is a Rust port of the TypeScript 7 checker. On two SvelteKit apps its type-check step ran **2× faster** with **2.3–2.5× less peak memory** than the TypeScript 7 build it is pinned to, with identical diagnostics ([details](./docs/benchmarks.md#tsrs-against-typescript-7)).
 
 ```sh
 npm install -D tsrs
 SVN_ENGINE=tsrs npx svelte-check-native --workspace .
 ```
 
-It uses its own pinned TypeScript version, so results can differ from your installed version. Supported platforms: macOS arm64 and Linux x64/arm64 (glibc and musl). Without `SVN_ENGINE`, tsrs is used when no TypeScript 7 is installed as `@typescript/native`; with `SVN_ENGINE=tsrs` it is the only engine tried, and a missing tsrs fails without falling back. `TSGO_BIN` takes precedence.
+It uses its own pinned TypeScript version, so results can differ from your installed version. Without `SVN_ENGINE`, tsrs is used only when no TypeScript 7 is installed as `@typescript/native`.
 
 ### Experimental TypeScript 7 mode
 
-svelte-check's TypeScript 7 mode lets TypeScript 7.1 read Svelte files itself, through a content mapper, instead of type-checking generated files. Our Rust emitter is the content mapper. Like svelte-check's, the mode is experimental and still being ported.
-
-It turns on by itself when TypeScript 7.1 or higher (the release candidate included) is installed as `typescript`:
-
-```sh
-npm install -D svelte-check-native typescript@rc
-```
-
-With TypeScript 5 or 6 as `typescript` and TypeScript 7.1 as `@typescript/native`, select it with `--experimental-ts7`.
-
-The tsconfig that includes your Svelte files needs a `contentMappers` entry, at the top level next to `compilerOptions`:
-
-```json
-{
-  "compilerOptions": {},
-  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "extensions": [".svelte"] }]
-}
-```
-
-The checker uses its own mapper in place of that package, so you don't need to install it (svelte-check itself needs it installed). The mode supports Svelte 5 only.
+svelte-check's TypeScript 7 mode lets TypeScript 7.1 read Svelte files itself through a content mapper; our Rust emitter is that mapper. It turns on when TypeScript 7.1+ is installed as `typescript`, or with `--experimental-ts7`, and needs a `contentMappers` entry in your tsconfig. Svelte 5 only, and still being ported. See [docs/typescript-7-mode.md](./docs/typescript-7-mode.md).
 
 ## Compatibility
 
@@ -121,13 +83,7 @@ The project targets parity with [`svelte-check`](https://www.npmjs.com/package/s
 
 Run `npx svelte-check-native --help` for the full CLI reference.
 
-### Exit codes
-
-| Code | Meaning |
-| --- | --- |
-| `0` | No errors, and no warnings when `--fail-on-warnings` is set. |
-| `1` | Errors found, warnings with `--fail-on-warnings`, or the TypeScript compiler was missing or did not complete. |
-| `2` | Invocation error, such as an invalid flag or missing tsconfig. |
+Exit codes match svelte-check: `0` for a clean run, `1` for errors (or warnings with `--fail-on-warnings`, or a compiler that was missing or did not complete), `2` for an invocation error such as an invalid flag or missing tsconfig.
 
 ## Configuration
 
@@ -137,10 +93,6 @@ Run `npx svelte-check-native --help` for the full CLI reference.
 | --- | --- |
 | `--svelte-warnings <native\|bridge>` | Select the native warning pass (default) or the JavaScript compiler bridge. |
 | `--timings` | Show wall-clock timings for each phase. |
-| `--debug-paths` | Print resolved compiler and runtime paths, then exit. |
-| `--tsgo-version` | Print the resolved compiler path and version, then exit. |
-| `--tsgo-diagnostics` | Print compiler performance and memory statistics. |
-| `--emit-ts` | Print the generated TypeScript for each file, then exit. |
 | `--include-suggestions` | Include unused-code and deprecation hints, hidden by default. |
 | `--disable-enhance` | Disable additional checks that intentionally differ from upstream tsgo mode, such as missing `.svelte` imports. |
 
@@ -151,23 +103,10 @@ Run `npx svelte-check-native --help` for the full CLI reference.
 | `TSGO_BIN` | Override compiler discovery with an absolute path to a native `tsc`/`tsgo` binary or JavaScript wrapper. Takes precedence over `SVN_ENGINE`. |
 | `SVN_ENGINE=tsrs` | Opt into the [tsrs engine](#faster-type-checking-with-tsrs). |
 | `SVN_DISABLE_REPLAY` | Always run the full check. By default a run with nothing changed since the last one prints that run's stored results. |
-| `SVN_BRIDGE_WORKERS` | Set the `svelte/compiler` worker count. Defaults to half the cores, capped at 8; uses performance-core count on Apple Silicon. |
 | `SVN_DISABLE_ENHANCE` | Disable the additional checks described under `--disable-enhance`. |
-| `CLAUDECODE=1` | Default to `machine` output when running from Claude Code, matching upstream. |
 | `NO_COLOR` / `FORCE_COLOR` | Disable or force colored output. |
 
-### Android (Termux)
-
-`svelte-check-native`'s `linux-arm64` binary is static, so it installs
-and runs on Android too. TypeScript 7 doesn't publish an Android
-build, so npm skips its native compiler there. Its `linux-arm64` build
-runs fine on Android; install it explicitly:
-
-```sh
-npm i -D --force @typescript/typescript-linux-arm64@<your typescript version>
-```
-
-Or point `TSGO_BIN` at any Linux arm64 `tsc`/`tsgo` binary.
+Debugging flags (`--debug-paths`, `--tsgo-version`, `--tsgo-diagnostics`, `--emit-ts`) are described by `--help`. For Android (Termux), see [docs/android.md](./docs/android.md).
 
 ## Troubleshooting
 
@@ -193,10 +132,6 @@ npm run check
 
 The compiler's `tsbuildinfo` can retain stale results. Runs without `--incremental` (the default) do not read it.
 
-### TS2321: “Excessive stack depth”
-
-If this comes from your own types, check for a `UnionToRecord<T>` that round-trips through `UnionToTuple<T>[number]`. Iterating `T` directly in the mapped-type key can avoid the issue.
-
 ## How it works
 
 The Rust CLI parses and analyzes Svelte files, generates a TypeScript overlay, invokes the selected native compiler, and maps diagnostics back to the original source. Svelte errors and warnings come from the native lint pass or an optional JavaScript compiler bridge, and CSS diagnostics from a bundled copy of the language service svelte-check uses.
@@ -221,14 +156,9 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for setup, tests, and parity requiremen
 
 ## Acknowledgments
 
-- [`svelte2tsx`](https://github.com/sveltejs/language-tools/tree/master/packages/svelte2tsx)
-  / [`svelte-check`](https://github.com/sveltejs/language-tools/tree/master/packages/svelte-check)
-  — transpiler + CLI whose output shape and flags we
-  match. The `.v5` fixture corpus from `svelte2tsx` is our parity gate.
-- [TypeScript 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/)
-  — the native compiler that does the actual type-checking.
-- [tsrs](https://github.com/oxc-project/tsrs) — Rust port of the
-  TypeScript 7 checker, supported as an opt-in engine.
+- [`svelte2tsx`](https://github.com/sveltejs/language-tools/tree/master/packages/svelte2tsx) and [`svelte-check`](https://github.com/sveltejs/language-tools/tree/master/packages/svelte-check), whose output and flags we match.
+- [TypeScript 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/), the native compiler that does the type checking.
+- [tsrs](https://github.com/oxc-project/tsrs), the Rust port of the TypeScript 7 checker.
 
 ## License
 

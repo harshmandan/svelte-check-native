@@ -1,0 +1,12 @@
+{
+    "compilerOptions": {
+        "strict": true,
+        "checkJs": true,
+        "noEmit": true,
+        "allowArbitraryExtensions": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "types": []
+    },
+    "include": ["before/**/*"]
+}

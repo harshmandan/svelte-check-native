@@ -1325,6 +1325,7 @@ name = "svelte-check-native"
 version = "1.15.0"
 dependencies = [
  "anyhow",
+ "blake3",
  "camino",
  "clap",
  "dunce",

@@ -19,13 +19,14 @@
 //!    table. The HTMLElement-layout subset (clientWidth etc.) is
 //!    deferred — see the `type_for` body for the reason.
 //!
-//! For BOTH families, emit produces `__svn_any_as<TYPE>(expr)` — a
-//! phantom contract call that type-checks `expr`'s inferred type
-//! against `TYPE` without disturbing narrowing.
+//! For BOTH families, emit writes an assignment of a `TYPE`-typed
+//! value to the bound expression (`EXPR = null as any as TYPE`, or
+//! `EXPR = /** @type {TYPE} */ (null)` in a JavaScript overlay), which
+//! checks the target's declared type against what the binding writes.
 //!
 //! Bidirectional bindings (`bind:value`, `bind:checked`, etc.) are
-//! intentionally NOT here — those need read-AND-write flow and are
-//! tracked in NEXT.md as deferred scope.
+//! NOT here — those need read-AND-write flow and are emitted with the
+//! element's attributes.
 
 /// Upstream's `oneWayBindingAttributes` set (Binding.ts:18-29) — the
 /// element-native one-way bindings whose property lives directly on the
@@ -83,8 +84,8 @@ pub fn type_for(binding_name: &str) -> Option<&'static str> {
         "ended" => Some("HTMLMediaElement['ended']"),
         "readyState" => Some("HTMLMediaElement['readyState']"),
         // Layout measurements — on every HTMLElement. v0.3 Item 6
-        // re-added these after moving the `__svn_any_as<...>(EXPR);`
-        // emit INLINE at the bind-site inside the template walker
+        // re-added these after moving the type-check assignment
+        // INLINE at the bind-site inside the template walker
         // (see `emit_dom_binding_checks_inline` in
         // `emit_template_node`'s Node::Element arm). The top-of-
         // tpl_check batch placement surfaced `Cannot find name 'i'`
@@ -134,7 +135,7 @@ mod tests {
     #[test]
     fn layout_measurements_use_html_element() {
         // v0.3 Item 6: re-added after moving the emit of the
-        // `__svn_any_as<...>(EXPR);` contract call inline at the
+        // type-check assignment inline at the
         // bind-site, so block-scoped iterator names resolve.
         assert_eq!(type_for("clientWidth"), Some("HTMLElement['clientWidth']"));
         assert_eq!(

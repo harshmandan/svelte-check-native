@@ -1,11 +1,11 @@
 //! `$:` reactive-statement rewrite.
 //!
-//! Svelte 4's three shapes, each rewritten to a Svelte-5-shaped form
-//! the existing emit pipeline handles:
+//! Svelte 4's three shapes, each rewritten to a form the existing emit
+//! pipeline handles:
 //!
 //! | Shape | Example | Rewrite |
 //! |---|---|---|
-//! | Declaration | `$: b = count * 2` (b not yet declared) | `let b = $derived(count * 2)` |
+//! | Declaration | `$: b = count * 2` (b not yet declared) | `let b = __svn_invalidate(() => (count * 2));` |
 //! | Re-assignment | `$: count = total * 2` (count declared earlier) | `count = __svn_invalidate(() => (total * 2));` (drop label, thunk-wrap RHS) |
 //! | Statement / block | `$: { … }`, `$: console.log(a)`, `$: count += 1` | `{ $: … };` (plain block wrapper) |
 //!
@@ -14,11 +14,11 @@
 //! `isAssignmentBinaryExpr`), so they are wrapped rather than
 //! thunk-rewritten.
 //!
-//! Why `$derived` and not `__sveltets_2_invalidate` (upstream's helper)?
-//! Our shim is a Svelte-5 world. `$derived<T>(expr: T): T` is already
-//! an ambient rune declaration. Mapping to it keeps the emit closer to
-//! what users would write in Svelte 5 and avoids pulling in an
-//! upstream-only helper. Type-level semantics are identical.
+//! `__svn_invalidate` is our name for upstream's
+//! `__sveltets_2_invalidate`: it takes a thunk and returns its result
+//! type. The thunk keeps TypeScript's flow analysis lazy, so a name the
+//! expression uses that is declared later in the script is not read
+//! before its declaration.
 //!
 //! Why the arrow wrapper `;() => { $: … };` (and the leading `;`)?
 //!

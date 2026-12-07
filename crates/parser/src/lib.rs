@@ -1,14 +1,14 @@
 //! Svelte 5 parser.
 //!
-//! ### Current scope
+//! ### Scope
 //!
-//! Structural-only: identifies top-level `<script>`, `<script context="module">`,
-//! and `<style>` sections, plus byte ranges of template content between them.
-//! Embedded JS/TS is handed off verbatim to the `analyze` crate (which will
-//! invoke `oxc_parser` on it).
-//!
-//! Template AST — elements, attributes, directives, control-flow blocks —
-//! is not yet implemented. [`Template`] carries only byte ranges for now.
+//! Two layers. `sections` splits a component into its top-level
+//! `<script>`, `<script module>` and `<style>` sections plus the byte
+//! runs of template between them. `template` parses those runs into the
+//! `Fragment` / `Node` tree in `ast`: elements, attributes, directives,
+//! control-flow blocks and tags. Embedded JS/TS is parsed with
+//! `oxc_parser` (and, where the compiler's own errors matter, the acorn
+//! port).
 //!
 //! ### Design mandate
 //!

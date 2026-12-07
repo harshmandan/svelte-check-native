@@ -124,24 +124,20 @@ pub fn is_svg_element(tag: &str) -> bool {
     )
 }
 
-/// MathML element names.
+/// MathML element names, as the compiler lists them (`MATHML_ELEMENTS`
+/// in its `utils.js`): the MathML Core set. The elements MathML 3 had
+/// beyond it (`menclose`, `mfenced`, `mstack`, ...) are not in the list,
+/// so the compiler treats them as plain HTML elements.
 pub fn is_mathml_element(tag: &str) -> bool {
     matches!(
         tag,
         "annotation"
             | "annotation-xml"
             | "maction"
-            | "maligngroup"
-            | "malignmark"
             | "math"
-            | "menclose"
             | "merror"
-            | "mfenced"
             | "mfrac"
-            | "mglyph"
             | "mi"
-            | "mlabeledtr"
-            | "mlongdiv"
             | "mmultiscripts"
             | "mn"
             | "mo"
@@ -152,14 +148,8 @@ pub fn is_mathml_element(tag: &str) -> bool {
             | "mroot"
             | "mrow"
             | "ms"
-            | "mscarries"
-            | "mscarry"
-            | "msgroup"
-            | "msline"
             | "mspace"
             | "msqrt"
-            | "msrow"
-            | "mstack"
             | "mstyle"
             | "msub"
             | "msubsup"
@@ -170,8 +160,6 @@ pub fn is_mathml_element(tag: &str) -> bool {
             | "mtr"
             | "munder"
             | "munderover"
-            | "none"
             | "semantics"
-            | "square"
     )
 }

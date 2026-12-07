@@ -1855,3 +1855,29 @@ fn bind_names_are_checked_against_the_binding_table() {
 ";
     assert_eq!(codes(&lint_auto(src)), vec!["bind_invalid_target"]);
 }
+
+// ----------------------------------------------------------------
+// element_invalid_self_closing_tag: which names count as MathML
+// ----------------------------------------------------------------
+
+/// The compiler exempts only the MathML Core elements from the
+/// self-closing warning. An element MathML 3 had and Core dropped
+/// (`menclose`, `mfenced`, `mstack`) is a plain HTML element to it, so a
+/// self-closed one is ambiguous like any other.
+#[test]
+fn self_closed_mathml_3_only_element_warns() {
+    for tag in ["menclose", "mfenced", "mstack", "mglyph", "none"] {
+        let src = format!("<math><{tag} /></math>");
+        let warnings = lint(&src, CompatFeatures::MODERN);
+        assert_eq!(
+            codes(&warnings),
+            ["element_invalid_self_closing_tag"],
+            "<{tag} />"
+        );
+    }
+    for tag in ["mspace", "mi", "mprescripts"] {
+        let src = format!("<math><{tag} /></math>");
+        let warnings = lint(&src, CompatFeatures::MODERN);
+        assert!(codes(&warnings).is_empty(), "<{tag} />: {warnings:?}");
+    }
+}

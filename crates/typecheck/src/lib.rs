@@ -358,6 +358,9 @@ pub struct CheckSession {
     /// Whether the project accepts JavaScript; see
     /// [`Self::set_allow_js`].
     allow_js: bool,
+    /// The cache held no overlays when the session began, so each one
+    /// is written without first reading what is there.
+    fresh: bool,
 }
 
 /// TSGO-ENHANCEMENT: a declaration standing in for a module that does
@@ -393,6 +396,7 @@ impl CheckSession {
             std::thread::spawn(move || kit_types_mirror::sync_mirror(&layout))
         };
 
+        let fresh = !layout.svelte_dir.exists();
         std::fs::create_dir_all(&layout.svelte_dir)?;
 
         // Ship the svelte type shims into the cache. Core (runes + helper
@@ -419,7 +423,19 @@ impl CheckSession {
             external_import_rewrites: std::sync::OnceLock::new(),
             external_package_files: std::sync::OnceLock::new(),
             allow_js: false,
+            fresh,
         })
+    }
+
+    /// Write one of an input's cache files: unconditionally into a cache
+    /// that began empty, and only when its text differs otherwise, so an
+    /// unchanged file keeps its modification time.
+    fn write(&self, path: &Path, text: &str) -> std::io::Result<()> {
+        if self.fresh {
+            cache::write_new(path, text)
+        } else {
+            write_if_changed(path, text).map(|_| ())
+        }
     }
 
     /// Extra `paths` entries — pattern and absolute target, `*` kept —
@@ -599,7 +615,7 @@ impl CheckSession {
         // imported, so a stale `.svn.ts` wins and tsgo reads outdated
         // emit. Remove the other-extension sibling on every write —
         // cheap `fs::remove_file` ignored-not-found.
-        if matches!(input.kind, InputKind::Svelte | InputKind::SvelteAuxiliary) {
+        if !self.fresh && matches!(input.kind, InputKind::Svelte | InputKind::SvelteAuxiliary) {
             let sibling = layout.generated_path_with_lang(&input.source_path, !input.is_ts_overlay);
             let _ = std::fs::remove_file(&sibling);
         }
@@ -634,7 +650,7 @@ impl CheckSession {
             }
             input.overlay_line_starts = svn_emit::compute_line_starts(&input.generated_ts);
         }
-        write_if_changed(
+        self.write(
             &gen_path,
             disk_text.as_deref().unwrap_or(&input.generated_ts),
         )?;
@@ -696,7 +712,7 @@ impl CheckSession {
                      export {{ default }} from './{overlay_file_name}';\n\
                      export * from './{overlay_file_name}';\n"
                 );
-                write_if_changed(&ambient_path, &ambient_text)?;
+                self.write(&ambient_path, &ambient_text)?;
                 Some(ambient_path)
             }
             InputKind::KitFile => {
@@ -853,7 +869,10 @@ impl CheckSession {
         // under `svelte_dir` is orphaned. Best-effort delete — a held
         // file (Windows process lock, antivirus scan) leaves the orphan
         // for next run and doesn't break this one.
-        gc_orphaned_overlays(&layout.svelte_dir, &written_paths);
+        // A cache that began empty holds only what this run wrote.
+        if !self.fresh {
+            gc_orphaned_overlays(&layout.svelte_dir, &written_paths);
+        }
 
         // Step 1b: collect the synthetic `.svelte-kit/types/` mirror the
         // background thread has been writing since the session was

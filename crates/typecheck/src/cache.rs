@@ -354,11 +354,31 @@ pub fn write_if_changed(path: &Path, contents: &str) -> std::io::Result<bool> {
             return Ok(false);
         }
     }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(path, contents)?;
+    write_creating_dirs(path, contents)?;
     Ok(true)
+}
+
+/// Write `contents` to `path` without looking at what is there: for a
+/// cache known to be empty, where the read [`write_if_changed`] starts
+/// with can only fail.
+pub fn write_new(path: &Path, contents: &str) -> std::io::Result<()> {
+    write_creating_dirs(path, contents)
+}
+
+/// Write the file, creating its directory only when the write finds it
+/// missing: most files land in a directory an earlier one created, and
+/// asking for it to be created first costs a walk up its ancestors for
+/// every file.
+fn write_creating_dirs(path: &Path, contents: &str) -> std::io::Result<()> {
+    match std::fs::write(path, contents) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(path, contents)
+        }
+        other => other,
+    }
 }
 
 #[cfg(test)]

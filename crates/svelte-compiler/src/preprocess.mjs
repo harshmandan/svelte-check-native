@@ -62,7 +62,14 @@ const readFiles = new Set();
     fsc.promises.readFile = recorded(fsc.promises.readFile);
     (await import('node:module')).syncBuiltinESMExports();
 }
-function filesSoFar(extra) {
+const outsideNodeModules = (f) =>
+    !/[\\/]node_modules[\\/]/.test(f) &&
+    // Vite loads a bundled config from a temporary file it then deletes.
+    !/\.timestamp-\d+(-[0-9a-f]+)?\.m?js$/.test(f);
+// Every file loaded or read so far, outside node_modules; null when the
+// loads can't be recorded. Thousands of modules are loaded by the time
+// this is asked, so it is worked out once for all the answers.
+function filesSoFar() {
     if (!canRecord) return null;
     const out = new Set(readFiles);
     for (const url of loadedFiles) {
@@ -71,9 +78,16 @@ function filesSoFar(extra) {
             out.add(process.platform === 'win32' ? decodeURIComponent(file.slice(1)) : decodeURIComponent(file));
         } catch {}
     }
-    for (const file of extra) out.add(path.resolve(file));
-    // Vite loads a bundled config from a temporary file it then deletes.
-    return [...out].filter((f) => !/[\\/]node_modules[\\/]/.test(f) && !/\.timestamp-\d+(-[0-9a-f]+)?\.m?js$/.test(f));
+    return [...out].filter(outsideNodeModules);
+}
+// `loaded` with an answer's own dependencies added.
+function withDependencies(loaded, dependencies) {
+    const out = new Set(loaded);
+    for (const file of dependencies) {
+        const resolved = path.resolve(file);
+        if (outsideNodeModules(resolved)) out.add(resolved);
+    }
+    return [...out];
 }
 
 const svelteByPackage = new Map();
@@ -214,9 +228,9 @@ for (const { filename, source, directory } of request.components) {
 }
 // Every file loaded by the end, for each answer: an import may come in
 // through any of them.
-const all = filesSoFar([]);
-for (const d of directories) d.files = all && filesSoFar(d.dependencies);
-for (const c of components) c.files = all && filesSoFar(c.dependencies);
+const all = filesSoFar();
+for (const d of directories) d.files = all && withDependencies(all, d.dependencies);
+for (const c of components) c.files = all && withDependencies(all, c.dependencies);
 for (const d of directories) delete d.dependencies;
 for (const c of components) delete c.dependencies;
 

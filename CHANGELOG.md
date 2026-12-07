@@ -37,7 +37,30 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   only changed components are preprocessed again. The config is found
   as svelte-check finds it: the Svelte plugin's options in
   `vite.config.*`, else `svelte.config.*`, in TypeScript 7 mode too.
+  Without a usable config, svelte-preprocess is the fallback when the
+  project has it, as in svelte-check. A cached answer is reused only
+  while every file the config and preprocessors read is unchanged.
   Needs `node`; markup and script preprocessors are not run.
+- **The Svelte config is loaded as svelte-check loads it.** A
+  `preprocess` the config imports or spreads in from another file now
+  counts, and a config that fails to load gives each component
+  svelte-check's `Error in svelte.config.js` instead of compiler
+  warnings, in the default mode too.
+
+### Fixed
+
+- `--compiler-warnings`, a config's `warningFilter` and
+  `--ignore-node-modules-warnings` no longer hide compile errors; they
+  apply to warnings only, as in svelte-check.
+- A bare `<style lang>` or `<script lang>` names a language, as the
+  language server reads it, so the warnings svelte-check hides for
+  such components are hidden.
+- The `export enum` / `export namespace` explanation of
+  `export_let_unused` applies to every component.
+- Components inside `node_modules` (outside `src/node_modules`) get no
+  Svelte or CSS diagnostics, as svelte-check skips them.
+- A `<style>` ended by `</styles>` is read as the compiler reads it,
+  and its text stays in the template as svelte2tsx leaves it.
 
 ## [1.15.0]
 

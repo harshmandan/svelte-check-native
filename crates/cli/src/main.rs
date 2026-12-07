@@ -1680,6 +1680,17 @@ fn missing_svelte_import_diagnostics(
     )
 }
 
+// TSGO-ENHANCEMENT: what one read and parse of a TS/JS module of the
+// program gives the passes that ask about it.
+struct ScriptPass {
+    /// Every module specifier it imports.
+    specifiers: Vec<String>,
+    /// Its missing `.svelte` imports; `None` when they are not checked.
+    missing: Option<MissingImportsFound>,
+    /// Its text, kept for a Kit file.
+    kit_source: Option<String>,
+}
+
 // TSGO-ENHANCEMENT: a TypeScript error from the `svn-enhance` crate as
 // the CLI's diagnostic. `script_is_ts` is the language of the file's
 // script when it is a component.
@@ -2266,6 +2277,14 @@ fn check_project(
 ) -> Result<ProjectRun, ExitCode> {
     let phase_start = std::time::Instant::now();
 
+    // TSGO-ENHANCEMENT: the shared `.svelte`-import resolver. Building
+    // it walks the workspace for a user-authored `*.svelte` wildcard,
+    // so it starts here, beside discovery and the reads.
+    let import_resolver_task = (!disable_enhance).then(|| {
+        let (workspace, tsconfig) = (workspace.to_path_buf(), tsconfig.to_path_buf());
+        std::thread::spawn(move || svn_enhance::SvelteImportResolver::new(&workspace, &tsconfig))
+    });
+
     let mark = std::time::Instant::now();
     // TS project scope: honor the tsconfig's `include`/`exclude`
     // patterns so files outside the user's declared project don't get
@@ -2576,6 +2595,36 @@ fn check_project(
             .collect();
         css_validate::start(workspace, items)
     });
+    if run_native {
+        // What Node makes of each component's Svelte config, and the
+        // project's style preprocessors, beside everything below: it
+        // reads only the components' text, and loading a project's
+        // config takes Node longer than the type check takes the
+        // compiler. A component the compiler would reject is preprocessed first
+        // all the same: a preprocessor's error replaces the compile's.
+        // Components svelte2tsx rejects included (TSGO-ENHANCEMENT):
+        // the default engine reports a preprocessor's error for them.
+        let items: Vec<style_preprocess::Item> = (0..svelte_sources_in_scope_end)
+            .map(|idx| {
+                let (path, source) = &svelte_sources[idx];
+                style_preprocess::Item {
+                    idx,
+                    path: path.clone(),
+                    source: source.clone(),
+                    config_directory: path
+                        .parent()
+                        .map_or_else(|| workspace.to_path_buf(), Path::to_path_buf),
+                }
+            })
+            .collect();
+        let explicit = explicit_config.map(|config| {
+            (
+                config.to_path_buf(),
+                tsconfig.parent().unwrap_or(workspace).to_path_buf(),
+            )
+        });
+        style_preprocessing = style_preprocess::start(workspace, explicit, items);
+    }
     // Components whose template the compiler's `parse()` rejects — left
     // out of the program, the diagnostics and the entry count.
     let mut dropped_files: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
@@ -2598,10 +2647,13 @@ fn check_project(
     // Reports no missing import when `--disable-enhance` /
     // `SVN_DISABLE_ENHANCE` is set, or when the workspace declares its
     // own `*.svelte` wildcard.
-    let svelte_import_resolver = if disable_enhance {
-        svn_enhance::SvelteImportResolver::disabled()
-    } else {
-        svn_enhance::SvelteImportResolver::new(workspace, tsconfig)
+    let svelte_import_resolver = match import_resolver_task {
+        None => svn_enhance::SvelteImportResolver::disabled(),
+        Some(task) => match task.join() {
+            Ok(resolver) => resolver,
+            // Re-raised here, as if the resolver had been built inline.
+            Err(panic) => std::panic::resume_unwind(panic),
+        },
     };
     let svelte_import_resolver_ref = &svelte_import_resolver;
     {
@@ -2772,47 +2824,76 @@ fn check_project(
         // ones: kept out of the overlay's `files`, so checked (and
         // reported) only as files the program reaches. The walk starts
         // from what the workspace's components and modules import.
-        let mut external_components = if disable_enhance {
-            svn_enhance::ExternalComponents::default()
+        // TSGO-ENHANCEMENT: each TS/JS module of the program, read and
+        // parsed once for everything below that asks about it: what it
+        // imports, its missing `.svelte` imports (checked against the
+        // source as written, before any `$types` injection), and, for a
+        // Kit file, the text the inject pass starts from.
+        let kit_file_set: std::collections::HashSet<&Path> =
+            kit_files.iter().map(PathBuf::as_path).collect();
+        let script_passes: Vec<Option<ScriptPass>> = if disable_enhance {
+            Vec::new()
         } else {
-            let mut entries: Vec<(PathBuf, Vec<String>)> = svelte_sources
-                [..svelte_sources_in_scope_end]
-                .iter()
-                .zip(natives.iter())
-                .map(|((file, _), (_, _, _, specifiers))| (file.clone(), specifiers.clone()))
-                .collect();
-            entries.par_extend(script_files.par_iter().filter_map(|file| {
-                let source = std::fs::read_to_string(file).ok()?;
-                Some((file.clone(), svn_enhance::module_specifiers(file, &source)))
-            }));
-            // Components outside the workspace the tsconfig's `files`
-            // names: checked like the project's own, as the default
-            // engine checks them.
-            let listed: Vec<PathBuf> = project_scope
-                .as_ref()
-                .map(|(_, _, files)| {
-                    let mut listed: Vec<PathBuf> = files
-                        .iter()
-                        .filter(|f| {
-                            f.extension().is_some_and(|e| e == "svelte")
-                                && !f.starts_with(workspace)
-                                && f.is_file()
-                        })
-                        .cloned()
-                        .collect();
-                    listed.sort();
-                    listed
+            script_files
+                .par_iter()
+                .map(|file| {
+                    let source = std::fs::read_to_string(file).ok()?;
+                    Some(ScriptPass {
+                        specifiers: svn_enhance::module_specifiers(file, &source),
+                        missing: svelte_import_resolver_ref.is_enabled().then(|| {
+                            missing_svelte_import_diagnostics(
+                                file,
+                                &source,
+                                None,
+                                svelte_import_resolver_ref,
+                            )
+                        }),
+                        kit_source: kit_file_set.contains(file.as_path()).then_some(source),
+                    })
                 })
-                .unwrap_or_default();
-            svn_enhance::external_components(
-                workspace,
-                tsconfig,
-                entries,
-                &svelte_files_all,
-                &listed,
-                allow_js,
-            )
+                .collect()
         };
+        let mut external_components =
+            if disable_enhance {
+                svn_enhance::ExternalComponents::default()
+            } else {
+                let mut entries: Vec<(PathBuf, Vec<String>)> = svelte_sources
+                    [..svelte_sources_in_scope_end]
+                    .iter()
+                    .zip(natives.iter())
+                    .map(|((file, _), (_, _, _, specifiers))| (file.clone(), specifiers.clone()))
+                    .collect();
+                entries.extend(script_files.iter().zip(&script_passes).filter_map(
+                    |(file, pass)| Some((file.clone(), pass.as_ref()?.specifiers.clone())),
+                ));
+                // Components outside the workspace the tsconfig's `files`
+                // names: checked like the project's own, as the default
+                // engine checks them.
+                let listed: Vec<PathBuf> = project_scope
+                    .as_ref()
+                    .map(|(_, _, files)| {
+                        let mut listed: Vec<PathBuf> = files
+                            .iter()
+                            .filter(|f| {
+                                f.extension().is_some_and(|e| e == "svelte")
+                                    && !f.starts_with(workspace)
+                                    && f.is_file()
+                            })
+                            .cloned()
+                            .collect();
+                        listed.sort();
+                        listed
+                    })
+                    .unwrap_or_default();
+                svn_enhance::external_components(
+                    workspace,
+                    tsconfig,
+                    entries,
+                    &svelte_files_all,
+                    &listed,
+                    allow_js,
+                )
+            };
         // TSGO-ENHANCEMENT: the external components' imports resolve
         // from their own packages; set up before their overlays are
         // written.
@@ -2853,55 +2934,22 @@ fn check_project(
             }
         }
         // TSGO-ENHANCEMENT: missing `.svelte` imports in the program's
-        // TS/JS modules (kit files included, checked against the source
-        // as written, before any `$types` injection).
-        if svelte_import_resolver.is_enabled() {
-            let found: Vec<_> = script_files
-                .par_iter()
-                .filter_map(|file| {
-                    let source = std::fs::read_to_string(file).ok()?;
-                    Some(missing_svelte_import_diagnostics(
-                        file,
-                        &source,
-                        None,
-                        svelte_import_resolver_ref,
-                    ))
-                })
-                .collect();
-            for (missing, modules, expectations) in found {
+        // TS/JS modules, after the components'.
+        let mut kit_sources: std::collections::HashMap<&Path, String> =
+            std::collections::HashMap::new();
+        for (file, pass) in script_files.iter().zip(script_passes) {
+            let Some(pass) = pass else { continue };
+            if let Some((missing, modules, expectations)) = pass.missing {
                 missing_import_diags.extend(missing);
                 missing_modules.extend(modules);
                 missing_import_expectations.extend(expectations);
             }
+            if let Some(source) = pass.kit_source {
+                kit_sources.insert(file.as_path(), source);
+            }
         }
         if native_compat.is_some() {
             real_transpile = start_real_transpile(workspace, &svelte_sources, &native_results);
-            // What Node makes of each component's Svelte config, and the
-            // project's style preprocessors, beside the type check too. A
-            // component the compiler would reject is preprocessed first
-            // all the same: a preprocessor's error replaces the compile's.
-            // Components svelte2tsx rejects included (TSGO-ENHANCEMENT):
-            // the default engine reports a preprocessor's error for them.
-            let items: Vec<style_preprocess::Item> = (0..svelte_sources_in_scope_end)
-                .map(|idx| {
-                    let (path, source) = &svelte_sources[idx];
-                    style_preprocess::Item {
-                        idx,
-                        path: path.clone(),
-                        source: source.clone(),
-                        config_directory: path
-                            .parent()
-                            .map_or_else(|| workspace.to_path_buf(), Path::to_path_buf),
-                    }
-                })
-                .collect();
-            let explicit = explicit_config.map(|config| {
-                (
-                    config.to_path_buf(),
-                    tsconfig.parent().unwrap_or(workspace).to_path_buf(),
-                )
-            });
-            style_preprocessing = style_preprocess::start(workspace, explicit, items);
         }
 
         // Kit files (`+server.ts`, `+page.ts`, hooks, params): run them
@@ -2926,8 +2974,15 @@ fn check_project(
             kit_files
                 .par_iter()
                 .filter_map(|file| {
-                    let source = std::fs::read_to_string(file).ok()?;
-                    let injected = svn_emit::kit_inject::inject(file, &source, &kit_inject_opts)?;
+                    let read;
+                    let source: &str = match kit_sources.get(file.as_path()) {
+                        Some(source) => source,
+                        None => {
+                            read = std::fs::read_to_string(file).ok()?;
+                            &read
+                        }
+                    };
+                    let injected = svn_emit::kit_inject::inject(file, source, &kit_inject_opts)?;
                     let kit_col_shifts = kit_inject_col_shifts(&injected);
                     Some(session_ref.prepare(svn_typecheck::CheckInput {
                         source_path: file.clone(),
@@ -2988,7 +3043,7 @@ fn check_project(
     // calls; `finish` surfaces the first per-input error (in input
     // order) before running the corpus-level steps + tsgo.
     let mark = std::time::Instant::now();
-    let (mut diagnostics, tsgo_diag_block, program_files) =
+    let (mut diagnostics, tsgo_diag_block, program_files, replayed) =
         if let Some((session, prepared)) = checker.take() {
             let outcome = prepared
                 .into_iter()
@@ -2997,13 +3052,22 @@ fn check_project(
                     session.finish(prepared, tsconfig, tsgo_diagnostics, include_suggestions)
                 });
             match outcome {
-                Ok(out) => (out.diagnostics, out.extended_diagnostics, out.program_files),
+                Ok(out) => (
+                    out.diagnostics,
+                    out.extended_diagnostics,
+                    out.program_files,
+                    out.replayed,
+                ),
                 Err(err) => return Err(run_failed(&err)),
             }
         } else {
-            (Vec::new(), None, Vec::new())
+            (Vec::new(), None, Vec::new(), false)
         };
     let t_typecheck = mark.elapsed();
+
+    // Mostly a wait: for TypeScript's prints and for Node, which started
+    // before the type check and may outlast it.
+    let mark = std::time::Instant::now();
 
     // The scripts printed beside the type check are in: lint their
     // components as the compiler reads them.
@@ -3073,6 +3137,7 @@ fn check_project(
             &linted_from,
         );
     }
+    let t_preprocessed = mark.elapsed();
 
     // TSGO-ENHANCEMENT: merge native TS2307s for missing `.svelte` imports
     // (empty unless the js/ts source ran). tsgo usually can't see these —
@@ -3412,6 +3477,7 @@ fn check_project(
     // The CSS plugin's diagnostics follow the compiler's, file by file. A
     // component left out of the run (the compiler or svelte2tsx rejects
     // it) has none, as it has no entry upstream.
+    let mark = std::time::Instant::now();
     if let Some(running) = css_checking {
         let answers = running.join();
         answers.note_if_not_run();
@@ -3425,6 +3491,8 @@ fn check_project(
             }
         }
     }
+
+    let t_css = mark.elapsed();
 
     // `--ignore-node-modules-warnings`: drop every Svelte-source
     // warning whose path contains a `node_modules/` component.
@@ -3490,8 +3558,16 @@ fn check_project(
         eprintln!("─────────────────────────────────────");
         eprintln!("discovery                    {:>9.2?}", t_discovery);
         eprintln!("parse + analyze + emit       {:>9.2?}", t_emit);
-        eprintln!("tsgo type-check              {:>9.2?}", t_typecheck);
-        eprintln!("svelte/compiler bridge       {:>9.2?}", t_compiler);
+        if replayed {
+            eprintln!("tsgo type-check (replayed)   {:>9.2?}", t_typecheck);
+        } else {
+            eprintln!("tsgo type-check              {:>9.2?}", t_typecheck);
+        }
+        // The side processes run beside the phases above; these two are
+        // what the run still had to wait for them afterwards.
+        eprintln!("preprocessed lint (wait)     {:>9.2?}", t_preprocessed);
+        eprintln!("svelte diagnostics           {:>9.2?}", t_compiler);
+        eprintln!("css diagnostics (wait)       {:>9.2?}", t_css);
         eprintln!("─────────────────────────────────────");
         eprintln!("total (incl. format/exit)    {:>9.2?}", total);
         eprintln!(

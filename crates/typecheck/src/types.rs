@@ -339,6 +339,9 @@ pub struct CheckOutput {
     /// its `.svelte` source, the other files as tsgo listed them (lib and
     /// `node_modules` declarations included).
     pub program_files: Vec<PathBuf>,
+    /// The compiler did not run: nothing it reads has changed, and these
+    /// are the previous run's diagnostics.
+    pub replayed: bool,
 }
 
 /// Marker (start) for emit-synthesised regions whose diagnostics

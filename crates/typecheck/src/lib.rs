@@ -883,15 +883,19 @@ impl CheckSession {
             include_suggestions,
             extended_diagnostics,
         );
+        let mut replayed = false;
         let run = match replay_ctx.as_mut().and_then(|ctx| ctx.try_load()) {
-            Some((diagnostics, program_files)) => runner::RunOutput {
-                diagnostics,
-                extended_diagnostics: None,
-                // A replay stands in for a previously-completed run;
-                // treat it as having nothing unexplained to account for.
-                nonzero_exit: false,
-                program_files,
-            },
+            Some((diagnostics, program_files)) => {
+                replayed = true;
+                runner::RunOutput {
+                    diagnostics,
+                    extended_diagnostics: None,
+                    // A replay stands in for a previously-completed run;
+                    // treat it as having nothing unexplained to account for.
+                    nonzero_exit: false,
+                    program_files,
+                }
+            }
             None => {
                 if let Some(ctx) = replay_ctx.as_mut() {
                     ctx.hash_before_run();
@@ -1154,6 +1158,7 @@ impl CheckSession {
             diagnostics,
             extended_diagnostics: run.extended_diagnostics,
             program_files,
+            replayed,
         })
     }
 }

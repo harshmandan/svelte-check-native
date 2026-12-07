@@ -65,17 +65,24 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - **Faster runs.** On a 1200-component SvelteKit app a first run takes
-  about 2.0 s instead of 3.0 s, a run with nothing changed 0.30 s
-  instead of 0.40 s, and a run after one edit 1.7 s instead of 2.0 s.
-  The run after a first run no longer starts the compiler again when
-  nothing changed: SvelteKit rewriting `.svelte-kit/` with the same
-  content while the check runs no longer counts as a change. Node
-  starts earlier, is asked about each Svelte config once rather than
-  once per directory, and the preprocessing cache is a tenth of its
-  size.
+  about 2.0 s instead of 3.0 s and a run after one edit 1.7 s instead
+  of 2.0 s. Node starts earlier, is asked about each Svelte config once
+  rather than once per directory, and the preprocessing cache is a
+  tenth of its size.
+- **A run with nothing changed is answered from the previous run.** It
+  takes 0.06 s on that app instead of 0.40 s. A run stores its results
+  with the modification time and size of every file it worked from:
+  the workspace's components and modules, the Svelte and Vite configs
+  and what they load, SvelteKit's generated types, and everything the
+  compiler reads. The next run prints the stored results when none of
+  that has changed and the flags are the same; any difference runs the
+  check as before. SvelteKit rewriting `.svelte-kit/` with the same
+  content while a check runs no longer counts as a change.
+  `SVN_DISABLE_REPLAY=1` turns this off.
 - **`--timings` shows the waits.** It has a line for the time spent
   waiting on script and style preprocessing after the type check, one
-  for the CSS diagnostics, and marks a type check that was replayed.
+  for the CSS diagnostics, and marks a type check, or a whole run, that
+  was replayed.
 
 ## [1.15.0]
 

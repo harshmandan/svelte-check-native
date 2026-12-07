@@ -199,19 +199,18 @@ pub(crate) fn load(
     {
         return None;
     }
-    let (ours, compilers) = rayon::join(
-        || {
-            let current: Vec<Option<Stat>> = discovered.all().map(|path| stat(path)).collect();
-            current == stored.discovered_stats
-                && stored
-                    .others
-                    .par_iter()
-                    .all(|(path, then)| stat(path) == *then)
-                && kit_types(workspace) == stored.kit_types
-        },
-        || svn_typecheck::type_check_is_current(workspace, tsconfig, include_suggestions),
-    );
-    (ours && compilers).then_some(stored.results)
+    // Our own files first: an edited source is the usual reason a run
+    // is not answered from here, and finding it costs a few milliseconds
+    // where the compiler's fingerprint costs several times that.
+    let current: Vec<Option<Stat>> = discovered.all().map(|path| stat(path)).collect();
+    let unchanged = current == stored.discovered_stats
+        && stored
+            .others
+            .par_iter()
+            .all(|(path, then)| stat(path) == *then)
+        && kit_types(workspace) == stored.kit_types
+        && svn_typecheck::type_check_is_current(workspace, tsconfig, include_suggestions);
+    unchanged.then_some(stored.results)
 }
 
 /// Store a finished run's results for [`load`]. `started` is when the

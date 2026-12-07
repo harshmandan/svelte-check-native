@@ -90,7 +90,29 @@ pub fn external_components(
     listed: &[PathBuf],
     allow_js: bool,
 ) -> ExternalComponents {
-    let resolver = Resolver::new(compiler_resolve_options(tsconfig));
+    external_components_sharing(workspace, tsconfig, entries, known, listed, allow_js, None)
+}
+
+/// [`external_components`], reading the disk through the cache
+/// `sharing` has already filled: the two resolve differently but look
+/// at the same directories and `package.json` files.
+pub fn external_components_sharing(
+    workspace: &Path,
+    tsconfig: &Path,
+    entries: Vec<(PathBuf, Vec<String>)>,
+    known: &[PathBuf],
+    listed: &[PathBuf],
+    allow_js: bool,
+    sharing: Option<&crate::SvelteImportResolver>,
+) -> ExternalComponents {
+    let options = compiler_resolve_options(tsconfig);
+    let resolver = match sharing.and_then(crate::SvelteImportResolver::resolver) {
+        Some(shared) => shared.clone_with_options(options),
+        None => Resolver::new(options),
+    };
+    // A file's canonical path, asked of the disk once however many
+    // imports resolve to it.
+    let mut canonical_paths: HashMap<PathBuf, PathBuf> = HashMap::new();
     let known: HashSet<&Path> = known.iter().map(PathBuf::as_path).collect();
     let mut visited: HashSet<PathBuf> = entries.iter().map(|(f, _)| f.clone()).collect();
     let given = visited.clone();
@@ -161,11 +183,26 @@ pub fn external_components(
                 let path = resolver
                     .resolve(&dir, &spec)
                     .ok()
-                    .map(|r| canonical(r.path()));
+                    .map(|r| r.path().to_path_buf());
                 (key, path)
             })
             .collect();
-        resolved.extend(results);
+        let mut unseen: Vec<&PathBuf> = results
+            .iter()
+            .filter_map(|(_, path)| path.as_ref())
+            .filter(|path| !canonical_paths.contains_key(*path))
+            .collect();
+        unseen.sort();
+        unseen.dedup();
+        let found: Vec<(PathBuf, PathBuf)> = unseen
+            .into_par_iter()
+            .map(|path| (path.clone(), canonical(path)))
+            .collect();
+        canonical_paths.extend(found);
+        resolved.extend(results.into_iter().map(|(key, path)| {
+            let path = path.map(|path| canonical_paths.get(&path).cloned().unwrap_or(path));
+            (key, path)
+        }));
         let found: Vec<Reached> = imports
             .into_iter()
             .filter_map(|(spec, key)| {

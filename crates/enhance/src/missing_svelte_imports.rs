@@ -196,12 +196,14 @@ impl SvelteImportResolver {
             .map(|config| config.compiler_options)
             .unwrap_or_default();
         let options = resolve_options(tsconfig);
+        // One cache of what is on disk for every resolver of the run.
+        let resolver = Resolver::new(options.clone());
         Self {
-            exact: Some(Resolver::new(ResolveOptions {
+            exact: Some(resolver.clone_with_options(ResolveOptions {
                 fully_specified: true,
-                ..options.clone()
+                ..options
             })),
-            resolver: Some(Resolver::new(options)),
+            resolver: Some(resolver),
             reports,
             check_js: compiler_options.check_js,
             skip_lib_check: compiler_options.skip_lib_check.unwrap_or(false),

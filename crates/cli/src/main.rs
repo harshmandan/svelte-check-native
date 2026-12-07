@@ -2968,13 +2968,14 @@ fn check_project(
                         listed
                     })
                     .unwrap_or_default();
-                svn_enhance::external_components(
+                svn_enhance::external_components_sharing(
                     workspace,
                     tsconfig,
                     entries,
                     &svelte_files_all,
                     &listed,
                     allow_js,
+                    Some(svelte_import_resolver_ref),
                 )
             };
         // TSGO-ENHANCEMENT: the external components' imports resolve

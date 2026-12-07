@@ -266,7 +266,10 @@ fn parse_opaque_section<'src>(
 
     // Find the next `</tagname` (case-insensitive). For ASCII-only tag names
     // memchr::memmem::find is case-sensitive, so we do a manual scan.
-    let close_pos = match find_close_tag(scanner, close_tag_literal) {
+    // The compiler's stylesheet reading stops at the first `</style`,
+    // whatever follows it (`read/style.js`); a script's closing tag needs
+    // its `>`.
+    let close_pos = match find_close_tag(scanner, close_tag_literal, tag_name != "style") {
         Some(p) => p,
         None => {
             return Err(ParseError::UnterminatedTag {
@@ -297,11 +300,11 @@ fn parse_opaque_section<'src>(
     })
 }
 
-/// Case-insensitively find the next `</tagname` from the scanner's
-/// position. Mirrors upstream's closing regex (`/<\/script\s*>/` in
+/// Find the next `</tagname` from the scanner's position. With `need_gt`
+/// it mirrors upstream's closing regex (`/<\/script\s*>/` in
 /// read/script.js): after the tag name only whitespace may precede the
 /// `>`, so `</script x` is body text, not a closing tag.
-fn find_close_tag(scanner: &Scanner<'_>, close_literal: &str) -> Option<u32> {
+fn find_close_tag(scanner: &Scanner<'_>, close_literal: &str, need_gt: bool) -> Option<u32> {
     let bytes = scanner.source().as_bytes();
     let start = scanner.pos() as usize;
     let needle = close_literal.as_bytes();
@@ -313,7 +316,7 @@ fn find_close_tag(scanner: &Scanner<'_>, close_literal: &str) -> Option<u32> {
         let window = &bytes[i..i + needle.len()];
         if window == needle {
             let j = skip_svelte_whitespace_at(bytes, i + needle.len());
-            if bytes.get(j) == Some(&b'>') {
+            if !need_gt || bytes.get(j) == Some(&b'>') {
                 return Some(i as u32);
             }
         }

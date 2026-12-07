@@ -224,19 +224,43 @@ pub fn lint_parsed<'src>(
     ctx.bidi_last_index = options.bidi_last_index;
     ctx.template_parse_accepted = options.template_parse_accepted;
     report_compile_options(&options, &mut ctx);
-    let stopped = options.section_errors.as_deref().is_some_and(|errors| {
-        crate::walk::report_tag_errors(doc, fragment, source, errors, &mut ctx)
-    });
-    if !stopped {
-        crate::walk::walk_parsed(
+    // The compiler ends the `<style>` where its stylesheet reading ends,
+    // which may be past a `</style>` in a comment or string: the caller's
+    // parse ended it earlier, so the component is read again as `walk`
+    // reads it.
+    // svelte-check's own reading of the style tag still ends at that
+    // first `</style>`; an unused selector it finds outside is shown at
+    // the start of the tag's content (`adjustMappings`).
+    let mut style_as_seen = None;
+    match crate::css::compiler_split(source) {
+        Some(text) => {
+            style_as_seen = doc.style.as_ref().map(|s| s.content_range);
+            let (doc, errors) = svn_parser::parse_sections(&text);
+            let (fragment, _) = svn_parser::parse_all_template_runs(&text, &doc.template.text_runs);
+            let script_alloc = oxc_allocator::Allocator::default();
+            let scripts = svn_parser::ScriptParses::new(&script_alloc, &doc);
+            let section_errors = options.section_errors.as_ref().map(|_| errors.as_slice());
+            check_parsed(
+                &doc,
+                &fragment,
+                &scripts,
+                section_errors,
+                source,
+                path,
+                options.runes,
+                &mut ctx,
+            );
+        }
+        None => check_parsed(
             doc,
             fragment,
             scripts,
+            options.section_errors.as_deref(),
             source,
             path,
             options.runes,
             &mut ctx,
-        );
+        ),
     }
     let exception = ctx.take_exception();
     let needs_real_transpile = ctx.needs_real_transpile && !ctx.real_transpile_unavailable;
@@ -247,11 +271,44 @@ pub fn lint_parsed<'src>(
     } else {
         std::mem::take(&mut ctx.bidi_trace)
     };
+    let mut warnings = ctx.take_warnings();
+    if let Some(range) = style_as_seen {
+        let map = svn_core::PositionMap::new(source);
+        let (from, to) = map.range_positions(range);
+        let (from, to) = ((from.line + 1, from.character), (to.line + 1, to.character));
+        for w in &mut warnings {
+            let at = (w.start_line, w.start_column);
+            if w.code == Code::css_unused_selector && !(from <= at && at <= to) {
+                (w.start_line, w.start_column) = from;
+                (w.end_line, w.end_column) = from;
+            }
+        }
+    }
     LintReport {
-        warnings: ctx.take_warnings(),
+        warnings,
         exception,
         needs_real_transpile,
         bidi,
+    }
+}
+
+/// The tag errors the caller's section parse reports, when it asks for
+/// them, else the whole warning walk.
+#[allow(clippy::too_many_arguments)]
+fn check_parsed(
+    doc: &svn_parser::Document<'_>,
+    fragment: &svn_parser::ast::Fragment,
+    scripts: &svn_parser::ScriptParses<'_>,
+    section_errors: Option<&[svn_parser::ParseError]>,
+    source: &str,
+    path: &Path,
+    runes: Option<bool>,
+    ctx: &mut LintContext<'_>,
+) {
+    let stopped = section_errors
+        .is_some_and(|errors| crate::walk::report_tag_errors(doc, fragment, source, errors, ctx));
+    if !stopped {
+        crate::walk::walk_parsed(doc, fragment, scripts, source, path, runes, ctx);
     }
 }
 

@@ -508,3 +508,95 @@ pub fn unexpected_reserved_word(word: &str) -> String {
         "'{word}' is a reserved word in JavaScript and cannot be used here\nhttps://svelte.dev/e/unexpected_reserved_word"
     )
 }
+
+/// Declaration cannot be empty
+pub fn css_empty_declaration() -> String {
+    format!("Declaration cannot be empty\nhttps://svelte.dev/e/css_empty_declaration")
+}
+
+/// Expected a valid CSS identifier
+pub fn css_expected_identifier() -> String {
+    format!("Expected a valid CSS identifier\nhttps://svelte.dev/e/css_expected_identifier")
+}
+
+/// A `:global` selector cannot follow a `%name%` combinator
+pub fn css_global_block_invalid_combinator(name: &str) -> String {
+    format!(
+        "A `:global` selector cannot follow a `{name}` combinator\nhttps://svelte.dev/e/css_global_block_invalid_combinator"
+    )
+}
+
+/// A top-level `:global {...}` block can only contain rules, not declarations
+pub fn css_global_block_invalid_declaration() -> String {
+    format!(
+        "A top-level `:global {{...}}` block can only contain rules, not declarations\nhttps://svelte.dev/e/css_global_block_invalid_declaration"
+    )
+}
+
+/// A `:global` selector cannot be part of a selector list with entries that don't contain `:global`
+pub fn css_global_block_invalid_list() -> String {
+    format!(
+        "A `:global` selector cannot be part of a selector list with entries that don't contain `:global`\nhttps://svelte.dev/e/css_global_block_invalid_list"
+    )
+}
+
+/// A `:global` selector cannot modify an existing selector
+pub fn css_global_block_invalid_modifier() -> String {
+    format!(
+        "A `:global` selector cannot modify an existing selector\nhttps://svelte.dev/e/css_global_block_invalid_modifier"
+    )
+}
+
+/// A `:global` selector can only be modified if it is a descendant of other selectors
+pub fn css_global_block_invalid_modifier_start() -> String {
+    format!(
+        "A `:global` selector can only be modified if it is a descendant of other selectors\nhttps://svelte.dev/e/css_global_block_invalid_modifier_start"
+    )
+}
+
+/// A `:global` selector cannot be inside a pseudoclass
+pub fn css_global_block_invalid_placement() -> String {
+    format!(
+        "A `:global` selector cannot be inside a pseudoclass\nhttps://svelte.dev/e/css_global_block_invalid_placement"
+    )
+}
+
+/// `:global(...)` can be at the start or end of a selector sequence, but not in the middle
+pub fn css_global_invalid_placement() -> String {
+    format!(
+        "`:global(...)` can be at the start or end of a selector sequence, but not in the middle\nhttps://svelte.dev/e/css_global_invalid_placement"
+    )
+}
+
+/// `:global(...)` must contain exactly one selector
+pub fn css_global_invalid_selector() -> String {
+    format!(
+        "`:global(...)` must contain exactly one selector\nhttps://svelte.dev/e/css_global_invalid_selector"
+    )
+}
+
+/// `:global(...)` must not contain type or universal selectors when used in a compound selector
+pub fn css_global_invalid_selector_list() -> String {
+    format!(
+        "`:global(...)` must not contain type or universal selectors when used in a compound selector\nhttps://svelte.dev/e/css_global_invalid_selector_list"
+    )
+}
+
+/// Nesting selectors can only be used inside a rule or as the first selector inside a lone `:global(...)`
+pub fn css_nesting_selector_invalid_placement() -> String {
+    format!(
+        "Nesting selectors can only be used inside a rule or as the first selector inside a lone `:global(...)`\nhttps://svelte.dev/e/css_nesting_selector_invalid_placement"
+    )
+}
+
+/// Invalid selector
+pub fn css_selector_invalid() -> String {
+    format!("Invalid selector\nhttps://svelte.dev/e/css_selector_invalid")
+}
+
+/// `:global(...)` must not be followed by a type selector
+pub fn css_type_selector_invalid_placement() -> String {
+    format!(
+        "`:global(...)` must not be followed by a type selector\nhttps://svelte.dev/e/css_type_selector_invalid_placement"
+    )
+}

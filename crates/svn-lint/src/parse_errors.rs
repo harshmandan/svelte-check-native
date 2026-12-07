@@ -39,6 +39,12 @@ pub(crate) struct ParseFinding {
     /// with a JavaScript exception whose text `message` is. There is
     /// then no code.
     pub exception: bool,
+    /// Raised reading the `<style>`: the template is never read again
+    /// as TypeScript for it.
+    pub css: bool,
+    /// svelte-check shows nothing for it (see
+    /// [`crate::css::parse_error`]).
+    pub silent: bool,
 }
 
 /// The first error the compiler's `parse()` throws on this template,
@@ -116,6 +122,8 @@ impl Finder<'_> {
                     message,
                     range,
                     exception: false,
+                    css: false,
+                    silent: false,
                 },
             ));
         }
@@ -175,6 +183,8 @@ impl Finder<'_> {
                     message: "Cannot read properties of undefined (reading '0')".to_string(),
                     range: Self::point(0),
                     exception: true,
+                    css: false,
+                    silent: false,
                 },
             ));
         }
@@ -1044,6 +1054,8 @@ fn read_options(fragment: &Fragment, source: &str) -> Option<ParseFinding> {
             message,
             range,
             exception: false,
+            css: false,
+            silent: false,
         })
     };
     for attr in &options.attributes {
@@ -1144,6 +1156,8 @@ fn custom_element(attr: &Attribute, source: &str) -> Option<ParseFinding> {
             message,
             range,
             exception: false,
+            css: false,
+            silent: false,
         })
     };
     let invalid_ce = || {
@@ -1314,6 +1328,8 @@ fn validate_tag(tag: Option<&str>, range: Range) -> Option<ParseFinding> {
             message,
             range,
             exception: false,
+            css: false,
+            silent: false,
         })
     };
     let Some(tag) = tag else {

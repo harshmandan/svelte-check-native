@@ -39,6 +39,7 @@ mod codes;
 mod compat;
 mod compile_options;
 mod context;
+mod css;
 mod fuzzymatch;
 // The vendored HTML5 tree-validation tables live in `svn-parser` (the
 // parser needs `closing_tag_omitted` for implicit-close handling); this

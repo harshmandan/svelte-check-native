@@ -1,0 +1,126 @@
+//! The compiler's handling of a component's top-level `<style>`: the
+//! stylesheet reader's errors (`parse`), the analysis errors
+//! (`analyze`), and the `css_unused_selector` warning.
+
+pub(crate) mod analyze;
+pub(crate) mod ast;
+pub(crate) mod parse;
+
+use ast::{Node, Rule, StyleSheet};
+
+/// A read stylesheet with its rules indexed by [`Rule::id`].
+pub(crate) struct Sheet<'s> {
+    pub sheet: &'s StyleSheet,
+    rules: Vec<&'s Rule>,
+}
+
+impl<'s> Sheet<'s> {
+    pub fn new(sheet: &'s StyleSheet) -> Self {
+        fn collect<'s>(nodes: &'s [Node], out: &mut Vec<&'s Rule>) {
+            for node in nodes {
+                match node {
+                    Node::Rule(rule) => {
+                        out.push(rule);
+                        collect(&rule.block.children, out);
+                    }
+                    Node::Atrule(at) => {
+                        if let Some(block) = &at.block {
+                            collect(&block.children, out);
+                        }
+                    }
+                    Node::Declaration(_) => {}
+                }
+            }
+        }
+        let mut rules = Vec::new();
+        collect(&sheet.children, &mut rules);
+        rules.sort_by_key(|r| r.id);
+        Sheet { sheet, rules }
+    }
+
+    pub fn rule(&self, id: usize) -> &'s Rule {
+        self.rules[id]
+    }
+}
+
+/// The top-level `<style>` the compiler reads, and what reading it
+/// gives. `None` without one, or when the project's preprocessors turn
+/// it into CSS first (a `lang` other than CSS): the compiler then reads
+/// their output, which only running them could tell.
+pub(crate) fn read<'d>(
+    doc: &'d svn_parser::Document<'_>,
+    source: &str,
+    preprocess_configured: bool,
+) -> Option<(
+    &'d svn_parser::StyleSection<'d>,
+    Result<StyleSheet, parse::ParseError>,
+)> {
+    let style = doc.style.as_ref()?;
+    let lang = svn_parser::document::language_attribute(&style.attrs)
+        .map(|l| l.strip_prefix("text/").unwrap_or(l));
+    if preprocess_configured && lang.is_some_and(|l| !l.is_empty() && l != "css") {
+        return None;
+    }
+    Some((style, parse::read_style(source, style.content_range.start)))
+}
+
+/// The error reading `style` threw, keyed (like the template's parse
+/// errors) by where the parser throws it: on reaching the tag.
+///
+/// The language server shows nothing for an error whose message (docs
+/// link included) says something was "expected" when no preprocessor
+/// is configured and the component names a language: it takes the
+/// syntax for another preprocessor's. Otherwise such an error inside
+/// the style gets its preprocessing hint
+/// (`createParserErrorDiagnostic`).
+pub(crate) fn parse_error(
+    doc: &svn_parser::Document<'_>,
+    fragment: &svn_parser::ast::Fragment,
+    style: &svn_parser::StyleSection<'_>,
+    error: parse::ParseError,
+    preprocess_configured: bool,
+) -> (u32, crate::parse_errors::ParseFinding) {
+    let mut finding = match error {
+        parse::ParseError::Error {
+            code,
+            message,
+            range,
+        } => crate::parse_errors::ParseFinding {
+            code,
+            message,
+            range,
+            exception: false,
+            css: true,
+            silent: false,
+        },
+        parse::ParseError::Exception(message) => crate::parse_errors::ParseFinding {
+            code: crate::codes::Code::css_expected_identifier,
+            message,
+            range: svn_core::Range::new(0, 0),
+            exception: true,
+            css: true,
+            silent: false,
+        },
+    };
+    if !finding.exception && finding.message.contains("expected") {
+        if !preprocess_configured && doc.has_language_attribute(fragment) {
+            finding.silent = true;
+        } else {
+            let content = style.content_range;
+            let in_script = doc.main_script().is_some_and(|s| {
+                s.content_range.start <= finding.range.start
+                    && finding.range.start <= s.content_range.end
+            });
+            if in_script {
+                finding
+                    .message
+                    .push_str(svn_core::diagnostic::SCRIPT_PREPROCESS_HINT);
+            } else if content.start <= finding.range.start && finding.range.start <= content.end {
+                finding
+                    .message
+                    .push_str(svn_core::diagnostic::STYLE_PREPROCESS_HINT);
+            }
+        }
+    }
+    (style.open_tag_range.start, finding)
+}

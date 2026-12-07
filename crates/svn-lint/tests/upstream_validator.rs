@@ -113,6 +113,20 @@ const PORTED_CODES: &[&str] = &[
     "options_deprecated_accessors",
     "options_deprecated_immutable",
     "svelte_element_invalid_this",
+    "css_empty_declaration",
+    "css_expected_identifier",
+    "css_global_block_invalid_combinator",
+    "css_global_block_invalid_declaration",
+    "css_global_block_invalid_list",
+    "css_global_block_invalid_modifier",
+    "css_global_block_invalid_modifier_start",
+    "css_global_block_invalid_placement",
+    "css_global_invalid_placement",
+    "css_global_invalid_selector",
+    "css_global_invalid_selector_list",
+    "css_nesting_selector_invalid_placement",
+    "css_selector_invalid",
+    "css_type_selector_invalid_placement",
 ];
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]

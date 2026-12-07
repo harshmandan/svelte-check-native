@@ -1,0 +1,110 @@
+//! The compile errors reading and analysing the `<style>` raises, where
+//! they stand among the component's other errors, and what svelte-check
+//! shows of them.
+//!
+//! The compiler reads the stylesheet where the `<style>` stands in the
+//! template, so a template parse error before it comes first and one
+//! after it never comes. The analysis errors come after the template
+//! is analysed, so they replace its warnings.
+
+use std::path::Path;
+use svn_lint::{CompatFeatures, LintOptions};
+
+fn lint(source: &str, options: LintOptions) -> Vec<(String, String, (u32, u32))> {
+    svn_lint::lint_file_with_options(
+        source,
+        Path::new("T.svelte"),
+        options,
+        CompatFeatures::MODERN,
+    )
+    .into_iter()
+    .map(|w| {
+        (
+            w.code.as_str().to_string(),
+            w.message,
+            (w.start_line, w.start_column),
+        )
+    })
+    .collect()
+}
+
+fn codes(source: &str, options: LintOptions) -> Vec<String> {
+    lint(source, options).into_iter().map(|w| w.0).collect()
+}
+
+#[test]
+fn style_errors_come_where_the_style_is_read() {
+    // `<svelte:options>` is checked once the whole component is read.
+    assert_eq!(
+        codes(
+            "<svelte:options runes={5} />\n<style>a{color:}</style>",
+            LintOptions::default()
+        ),
+        ["css_empty_declaration"]
+    );
+    // An analysis error replaces the template's warnings.
+    assert_eq!(
+        codes(
+            "<img src=\"a\"><style>.x :global(.a, .b) {}</style>",
+            LintOptions::default()
+        ),
+        ["css_global_invalid_selector"]
+    );
+}
+
+#[test]
+fn a_rule_runs_on_past_the_close_tag() {
+    // Reading ahead to the `{` of the template's expression, the
+    // declaration looks like a nested rule, whose `color:` pseudo-class
+    // has no name.
+    let found = lint(
+        "<style>a { color: red </style>\n<p>{x}</p>",
+        LintOptions::default(),
+    );
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].0, "css_expected_identifier");
+    assert_eq!(found[0].2, (1, 17));
+}
+
+#[test]
+fn expected_errors_are_hidden_for_components_naming_a_language() {
+    let source = "<script lang=\"ts\">let a = 1;</script><img src={a}><style>.1a{}</style>";
+    // No preprocessor: the language server takes the syntax for another
+    // preprocessor's and shows nothing, and the compile still threw.
+    assert!(lint(source, LintOptions::default()).is_empty());
+    // With one, the error shows, with the hint for styles.
+    let found = lint(
+        source,
+        LintOptions {
+            preprocess_configured: true,
+            ..LintOptions::default()
+        },
+    );
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].0, "css_expected_identifier");
+    assert!(
+        found[0]
+            .1
+            .contains("did you add `lang=\"scss\"`/`lang=\"less\"` to your `style` tag?")
+    );
+}
+
+#[test]
+fn preprocessed_styles_are_not_read() {
+    let source = "<style lang=\"scss\">a { b: }</style>";
+    assert!(
+        codes(
+            source,
+            LintOptions {
+                preprocess_configured: true,
+                ..LintOptions::default()
+            }
+        )
+        .is_empty()
+    );
+    // Without a preprocessor the compiler reads it as CSS.
+    assert_eq!(
+        codes(source, LintOptions::default()),
+        ["css_empty_declaration"]
+    );
+}

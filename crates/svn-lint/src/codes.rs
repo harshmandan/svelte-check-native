@@ -90,6 +90,20 @@ pub enum Code {
     const_tag_invalid_placement,
     constant_assignment,
     constant_binding,
+    css_empty_declaration,
+    css_expected_identifier,
+    css_global_block_invalid_combinator,
+    css_global_block_invalid_declaration,
+    css_global_block_invalid_list,
+    css_global_block_invalid_modifier,
+    css_global_block_invalid_modifier_start,
+    css_global_block_invalid_placement,
+    css_global_invalid_placement,
+    css_global_invalid_selector,
+    css_global_invalid_selector_list,
+    css_nesting_selector_invalid_placement,
+    css_selector_invalid,
+    css_type_selector_invalid_placement,
     css_unused_selector,
     custom_element_props_identifier,
     debug_tag_invalid_arguments,
@@ -354,6 +368,24 @@ impl Code {
             Self::const_tag_invalid_placement => "const_tag_invalid_placement",
             Self::constant_assignment => "constant_assignment",
             Self::constant_binding => "constant_binding",
+            Self::css_empty_declaration => "css_empty_declaration",
+            Self::css_expected_identifier => "css_expected_identifier",
+            Self::css_global_block_invalid_combinator => "css_global_block_invalid_combinator",
+            Self::css_global_block_invalid_declaration => "css_global_block_invalid_declaration",
+            Self::css_global_block_invalid_list => "css_global_block_invalid_list",
+            Self::css_global_block_invalid_modifier => "css_global_block_invalid_modifier",
+            Self::css_global_block_invalid_modifier_start => {
+                "css_global_block_invalid_modifier_start"
+            }
+            Self::css_global_block_invalid_placement => "css_global_block_invalid_placement",
+            Self::css_global_invalid_placement => "css_global_invalid_placement",
+            Self::css_global_invalid_selector => "css_global_invalid_selector",
+            Self::css_global_invalid_selector_list => "css_global_invalid_selector_list",
+            Self::css_nesting_selector_invalid_placement => {
+                "css_nesting_selector_invalid_placement"
+            }
+            Self::css_selector_invalid => "css_selector_invalid",
+            Self::css_type_selector_invalid_placement => "css_type_selector_invalid_placement",
             Self::css_unused_selector => "css_unused_selector",
             Self::custom_element_props_identifier => "custom_element_props_identifier",
             Self::debug_tag_invalid_arguments => "debug_tag_invalid_arguments",
@@ -644,6 +676,30 @@ impl Code {
             "const_tag_invalid_placement" => Some(Self::const_tag_invalid_placement),
             "constant_assignment" => Some(Self::constant_assignment),
             "constant_binding" => Some(Self::constant_binding),
+            "css_empty_declaration" => Some(Self::css_empty_declaration),
+            "css_expected_identifier" => Some(Self::css_expected_identifier),
+            "css_global_block_invalid_combinator" => {
+                Some(Self::css_global_block_invalid_combinator)
+            }
+            "css_global_block_invalid_declaration" => {
+                Some(Self::css_global_block_invalid_declaration)
+            }
+            "css_global_block_invalid_list" => Some(Self::css_global_block_invalid_list),
+            "css_global_block_invalid_modifier" => Some(Self::css_global_block_invalid_modifier),
+            "css_global_block_invalid_modifier_start" => {
+                Some(Self::css_global_block_invalid_modifier_start)
+            }
+            "css_global_block_invalid_placement" => Some(Self::css_global_block_invalid_placement),
+            "css_global_invalid_placement" => Some(Self::css_global_invalid_placement),
+            "css_global_invalid_selector" => Some(Self::css_global_invalid_selector),
+            "css_global_invalid_selector_list" => Some(Self::css_global_invalid_selector_list),
+            "css_nesting_selector_invalid_placement" => {
+                Some(Self::css_nesting_selector_invalid_placement)
+            }
+            "css_selector_invalid" => Some(Self::css_selector_invalid),
+            "css_type_selector_invalid_placement" => {
+                Some(Self::css_type_selector_invalid_placement)
+            }
             "css_unused_selector" => Some(Self::css_unused_selector),
             "custom_element_props_identifier" => Some(Self::custom_element_props_identifier),
             "debug_tag_invalid_arguments" => Some(Self::debug_tag_invalid_arguments),
@@ -829,7 +885,7 @@ impl Code {
 }
 
 /// All known codes, alphabetically sorted.
-pub const CODES: &[&str; 237] = &[
+pub const CODES: &[&str; 251] = &[
     "a11y_accesskey",
     "a11y_aria_activedescendant_has_tabindex",
     "a11y_aria_attributes",
@@ -910,6 +966,20 @@ pub const CODES: &[&str; 237] = &[
     "const_tag_invalid_placement",
     "constant_assignment",
     "constant_binding",
+    "css_empty_declaration",
+    "css_expected_identifier",
+    "css_global_block_invalid_combinator",
+    "css_global_block_invalid_declaration",
+    "css_global_block_invalid_list",
+    "css_global_block_invalid_modifier",
+    "css_global_block_invalid_modifier_start",
+    "css_global_block_invalid_placement",
+    "css_global_invalid_placement",
+    "css_global_invalid_selector",
+    "css_global_invalid_selector_list",
+    "css_nesting_selector_invalid_placement",
+    "css_selector_invalid",
+    "css_type_selector_invalid_placement",
     "css_unused_selector",
     "custom_element_props_identifier",
     "debug_tag_invalid_arguments",
@@ -1103,6 +1173,20 @@ pub const COMPILER_ERROR_CODES: &[&str] = &[
     "const_tag_invalid_placement",
     "constant_assignment",
     "constant_binding",
+    "css_empty_declaration",
+    "css_expected_identifier",
+    "css_global_block_invalid_combinator",
+    "css_global_block_invalid_declaration",
+    "css_global_block_invalid_list",
+    "css_global_block_invalid_modifier",
+    "css_global_block_invalid_modifier_start",
+    "css_global_block_invalid_placement",
+    "css_global_invalid_placement",
+    "css_global_invalid_selector",
+    "css_global_invalid_selector_list",
+    "css_nesting_selector_invalid_placement",
+    "css_selector_invalid",
+    "css_type_selector_invalid_placement",
     "debug_tag_invalid_arguments",
     "declaration_duplicate",
     "declaration_duplicate_module_import",

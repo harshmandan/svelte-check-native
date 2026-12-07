@@ -191,7 +191,7 @@ pub fn language_attribute(attrs: &[ScriptAttr]) -> Option<&str> {
 
 /// [`language_attribute`] of the first `<template>` element at the top of
 /// `fragment`, from the attributes written with plain text values.
-fn template_language(fragment: &crate::ast::Fragment, source: &str) -> Option<String> {
+pub fn template_language(fragment: &crate::ast::Fragment, source: &str) -> Option<String> {
     use crate::ast::{AttrValuePart, Attribute, Node};
     let template = fragment.nodes.iter().find_map(|node| match node {
         Node::Element(e) if e.name == "template" => Some(e),

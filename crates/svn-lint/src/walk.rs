@@ -763,6 +763,24 @@ pub fn walk_parsed(
             }
         }
     }
+
+    // Without a preprocessor, svelte-check takes a `<template lang>`,
+    // or a `<script lang>` other than TypeScript, for syntax the
+    // compiler can't follow and shows only the accessibility warnings
+    // (`isNoFalsePositive`).
+    if !ctx.preprocess_configured {
+        let lang = |l: Option<&str>| l.map(|l| l.strip_prefix("text/").unwrap_or(l).to_string());
+        let script = lang(
+            doc.main_script()
+                .and_then(|s| svn_parser::document::language_attribute(&s.attrs)),
+        );
+        let template = lang(svn_parser::document::template_language(fragment, source).as_deref());
+        let hides = template.is_some_and(|l| !l.is_empty())
+            || script.is_some_and(|l| !l.is_empty() && l != "ts");
+        if hides {
+            ctx.retain_warnings(|w| w.is_error || w.code.as_str().starts_with("a11y"));
+        }
+    }
 }
 
 /// `typescript_invalid_feature` for a TypeScript component: the

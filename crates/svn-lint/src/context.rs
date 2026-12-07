@@ -312,6 +312,11 @@ impl<'src> LintContext<'src> {
         self.exception.take()
     }
 
+    /// Keep only the warnings `keep` accepts.
+    pub(crate) fn retain_warnings(&mut self, keep: impl FnMut(&Warning) -> bool) {
+        self.warnings.retain(keep);
+    }
+
     pub fn take_warnings(self) -> Vec<Warning> {
         // Emit order: preserved as-is. Upstream's warnings array is
         // built in walker visit order (per-attribute checks fire

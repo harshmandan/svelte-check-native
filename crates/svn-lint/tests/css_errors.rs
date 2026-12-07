@@ -171,3 +171,30 @@ fn review_cases_match_the_compiler() {
         ("expected_token", (2, 7))
     );
 }
+
+#[test]
+fn other_script_languages_show_only_accessibility_warnings() {
+    let source = "<script lang=\"js\"></script><img src=\"a\"><style>.b {}</style>";
+    // svelte-check without a preprocessor: only `a11y_*` warnings.
+    assert_eq!(
+        codes(source, LintOptions::default()),
+        ["a11y_missing_attribute"]
+    );
+    // With one, everything shows.
+    let configured = LintOptions {
+        preprocess_configured: true,
+        ..LintOptions::default()
+    };
+    assert_eq!(
+        codes(source, configured),
+        ["a11y_missing_attribute", "css_unused_selector"]
+    );
+    // TypeScript is not another language.
+    assert_eq!(
+        codes(
+            "<script lang=\"ts\"></script><img src=\"a\"><style>.b {}</style>",
+            LintOptions::default()
+        ),
+        ["a11y_missing_attribute", "css_unused_selector"]
+    );
+}

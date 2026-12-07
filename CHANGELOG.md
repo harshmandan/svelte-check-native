@@ -4,6 +4,68 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0]
+
+Svelte compile warnings and errors now follow Svelte 5.60, including
+its custom renderers.
+
+### Fixed
+
+- **`state_referenced_locally` inside declaration tags.** Svelte 5.60
+  warns when a `{const x = ...}` / `{let x = ...}` tag reads state, a
+  prop, an `{#each}` item (unless the block is keyed by the item), a
+  keyed block's index or a snippet parameter, since the tag only
+  captures the initial value. These warnings were missing. The
+  warning's hint now suggests `` `$derived(...)` `` for any read in a
+  variable's initializer, as 5.60 does.
+- **`a11y_img_redundant_alt`** is reported on the `alt` attribute, and
+  fires when `aria-hidden` is anything but bare or `"true"` (so also for
+  `aria-hidden="false"`).
+- **`svelte-ignore` comments.** A comment before a `<script>` (in the
+  template, a start tag or `<script module>`) no longer silences
+  warnings inside it, and a comment before a parenthesized template
+  expression (`{/* svelte-ignore ... */ (expr)}`) applies to it again.
+- **`experimental.customRenderer`** in the Svelte config is no longer
+  reported as an unrecognised compiler option.
+- **Type annotations in templates.** `?:` in an `{#each}` context or a
+  `then` / `catch` value no longer ends the tag early, so
+  `{#each rows as row: { b?: number }, i}` declares `i` again. An arrow
+  function inside a bracketed template expression no longer closes it
+  at the `>` of `=>`.
+- **Character references.** `&#0;` and out-of-range codes decode to
+  U+FFFD, and the named references that stand for two characters decode
+  to both, as in Svelte 5.60.
+
+### Added
+
+- **Custom renderers.** A component with a custom renderer (its own
+  `<svelte:options customRenderer>`, or the `experimental.customRenderer`
+  compile option) skips the DOM-only checks (accessibility, HTML
+  nesting, `is`, React-style attribute names, self-closing tags,
+  `<textarea>` content) and gets Svelte's errors for what needs a DOM:
+  `<svelte:head>`, `<svelte:window>`, `<svelte:document>`,
+  `<svelte:body>`, `on:`, `bind:`, transitions, `{@html}` and
+  `css: 'injected'`. A config function can't be resolved without
+  running it, so with one only a component's own option counts.
+- Svelte 5.60's new compile errors: `transition_invalid_modifier` and
+  `inspect_invalid_placement` (`$inspect(...)` only as a standalone
+  statement or a whole `{...}` tag).
+- **The `lang="ts"` hint.** A component without `lang="ts"` that fails to
+  parse only because it uses TypeScript syntax gets Svelte 5.60's
+  `js_parse_error` ending in "(did you forget to add `lang="ts"`?)".
+  Without TypeScript, a `: Type` after an `{#each}` context or a snippet
+  parameter is no longer read.
+
+### Changed
+
+- Calling a snippet with `.call`, `.apply` or `.bind` in `{@render}` is
+  no longer an error, as in Svelte 5.60.
+- The bundled port of Svelte's warnings follows Svelte 5.60.2 (was
+  5.57.3).
+- **TypeScript 7 mode** no longer forces `--noEmit`. As in svelte-check,
+  a project whose emit would overwrite its own inputs reports that
+  (TS5055) and checks nothing else.
+
 ## [1.14.0]
 
 svelte-check's TypeScript 7 mode, with our Rust emitter as the content

@@ -381,9 +381,9 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "getrandom"
-version = "0.4.3"
+version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
+checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
 dependencies = [
  "cfg-if",
  "libc",
@@ -1051,9 +1051,9 @@ dependencies = [
 
 [[package]]
 name = "r-efi"
-version = "6.0.0"
+version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "rayon"
@@ -1322,7 +1322,7 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "svelte-check-native"
-version = "1.14.0"
+version = "1.15.0"
 dependencies = [
  "anyhow",
  "camino",
@@ -1352,7 +1352,7 @@ dependencies = [
 
 [[package]]
 name = "svn-analyze"
-version = "1.14.0"
+version = "1.15.0"
 dependencies = [
  "indexmap",
  "oxc_allocator",
@@ -1369,7 +1369,7 @@ dependencies = [
 
 [[package]]
 name = "svn-core"
-version = "1.14.0"
+version = "1.15.0"
 dependencies = [
  "camino",
  "dunce",
@@ -1384,7 +1384,7 @@ dependencies = [
 
 [[package]]
 name = "svn-emit"
-version = "1.14.0"
+version = "1.15.0"
 dependencies = [
  "blake3",
  "oxc_allocator",
@@ -1400,7 +1400,7 @@ dependencies = [
 
 [[package]]
 name = "svn-enhance"
-version = "1.14.0"
+version = "1.15.0"
 dependencies = [
  "dunce",
  "oxc_allocator",
@@ -1422,7 +1422,7 @@ dependencies = [
 
 [[package]]
 name = "svn-lint"
-version = "1.14.0"
+version = "1.15.0"
 dependencies = [
  "acorn-rs",
  "memchr",
@@ -1445,7 +1445,7 @@ dependencies = [
 
 [[package]]
 name = "svn-parser"
-version = "1.14.0"
+version = "1.15.0"
 dependencies = [
  "acorn-rs",
  "memchr",
@@ -1463,7 +1463,7 @@ dependencies = [
 
 [[package]]
 name = "svn-svelte-compiler"
-version = "1.14.0"
+version = "1.15.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -1476,7 +1476,7 @@ dependencies = [
 
 [[package]]
 name = "svn-typecheck"
-version = "1.14.0"
+version = "1.15.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1873,7 +1873,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "1.14.0"
+version = "1.15.0"
 dependencies = [
  "anyhow",
 ]

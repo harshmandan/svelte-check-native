@@ -3396,6 +3396,19 @@ fn check_project(
     }
     let t_compiler = mark.elapsed();
 
+    // The language server's plugin host reports nothing for a component
+    // inside `node_modules` (`canSkipDiagnostics`), unless it sits below
+    // `src/node_modules`, Sapper's convention.
+    let plugin_host_skips = |path: &Path| {
+        let text = path.to_string_lossy().replace('\\', "/");
+        text.contains("/node_modules/") && !text.contains("/src/node_modules/")
+    };
+    diagnostics.retain(|d| {
+        !(matches!(
+            d.source,
+            svn_typecheck::DiagnosticSource::Svelte | svn_typecheck::DiagnosticSource::SvelteStyle
+        ) && plugin_host_skips(&d.source_path))
+    });
     // The CSS plugin's diagnostics follow the compiler's, file by file. A
     // component left out of the run (the compiler or svelte2tsx rejects
     // it) has none, as it has no entry upstream.
@@ -3404,7 +3417,10 @@ fn check_project(
         answers.note_if_not_run();
         for (idx, mut found) in answers.per_item {
             let path = &svelte_sources[idx].0;
-            if !dropped_files.contains(path) && !broken_files.contains(path) {
+            if !dropped_files.contains(path)
+                && !broken_files.contains(path)
+                && !plugin_host_skips(path)
+            {
                 diagnostics.append(&mut found);
             }
         }

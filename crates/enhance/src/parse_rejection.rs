@@ -74,10 +74,17 @@ pub struct ParseRejections {
 /// config governing a file supplies its own `preprocess`. `None` when the
 /// compiler couldn't be run: the caller then keeps `--tsgo`'s behaviour.
 /// A file the compiler gave no answer for is in neither list.
+///
+/// `conversion_error` gives svelte2tsx's own error for a file whose
+/// template the compiler parses but whose script svelte2tsx throws on
+/// (a `$$Props` declared in the module script, say): its byte range in
+/// the source and its message. The compiler can't be asked for that
+/// one, since the throw is svelte2tsx's.
 pub fn parse_rejections(
     workspace: &Path,
     files: &[(PathBuf, String)],
     preprocess_configured: impl Fn(&Path) -> bool,
+    conversion_error: impl Fn(&Path) -> Option<(u32, u32, String)>,
 ) -> Option<ParseRejections> {
     let mut answers = svn_svelte_compiler::rejections(workspace, files, false).ok()?;
     // A JavaScript exception's message is the engine's own wording, and
@@ -109,11 +116,32 @@ pub fn parse_rejections(
     let rejected = answers
         .into_iter()
         .filter_map(|(file, answer)| {
-            let Some(parse_error) = answer.parse_error else {
+            let source = files.iter().find(|(f, _)| *f == file).map(|(_, s)| s)?;
+            // The template's parse error comes first: svelte2tsx parses
+            // before it converts anything.
+            let thrown = answer.parse_error.or_else(|| {
+                let (start, end, message) = conversion_error(&file)?;
+                let map = PositionMap::new(source);
+                let at = |offset: u32| {
+                    let position = map.position_of(offset);
+                    svn_svelte_compiler::Position {
+                        line: position.line + 1,
+                        column: position.character,
+                    }
+                };
+                Some(CompilerDiagnostic {
+                    code: String::new(),
+                    exception: false,
+                    message,
+                    severity: svn_svelte_compiler::Severity::Error,
+                    start: at(start),
+                    end: at(end),
+                })
+            });
+            let Some(parse_error) = thrown else {
                 accepted.push(file);
                 return None;
             };
-            let source = files.iter().find(|(f, _)| *f == file).map(|(_, s)| s)?;
             let (doc, section_errors) = svn_parser::parse_sections(source);
             let style = style_content(source, &doc, &section_errors);
             let mut diagnostics = Vec::with_capacity(2);

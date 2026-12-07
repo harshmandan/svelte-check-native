@@ -77,6 +77,7 @@ mod store_subscriptions;
 mod svelte2tsx_layout;
 mod svelte2tsx_nodes;
 mod svelte2tsx_rejects;
+pub use svelte2tsx_rejects::ConversionError;
 mod svelte2tsx_utils;
 mod void_block;
 // SVELTE-4-COMPAT: droppable submodule for Svelte-4 emit rewrites.
@@ -164,6 +165,10 @@ pub struct EmitOutput {
     /// only see Svelte's `*.svelte` wildcard. Callers type-checking the
     /// overlay should leave this file out.
     pub rejected_by_svelte2tsx: bool,
+    /// The error svelte2tsx throws for a rejected component, where it
+    /// is one it raises with a message of its own (see
+    /// [`ConversionError`]). svelte-check's default engine reports it.
+    pub conversion_error: Option<ConversionError>,
 }
 
 /// Single line mapping from the overlay back to the original `.svelte`
@@ -1998,6 +2003,11 @@ fn emit_document_with_render_name(
     // splices) and `EmitBuffer::push_token_map` (synthesized-scaffolding
     // spans like component calls). No post-walk scanners remain.
 
+    let rejected_by_svelte2tsx =
+        svelte2tsx_rejects::svelte2tsx_rejects(doc, fragment, parsed_instance, parsed_module);
+    let conversion_error = rejected_by_svelte2tsx
+        .then(|| svelte2tsx_rejects::module_script_error(doc, fragment, parsed_module))
+        .flatten();
     EmitOutput {
         typescript: out,
         render_name,
@@ -2005,12 +2015,8 @@ fn emit_document_with_render_name(
         token_map,
         overlay_line_starts,
         source_line_starts,
-        rejected_by_svelte2tsx: svelte2tsx_rejects::svelte2tsx_rejects(
-            doc,
-            fragment,
-            parsed_instance,
-            parsed_module,
-        ),
+        rejected_by_svelte2tsx,
+        conversion_error,
     }
 }
 

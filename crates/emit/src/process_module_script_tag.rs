@@ -30,6 +30,12 @@
 //!   scope-visible). This lives in
 //!   [`crate::default_export::emit_default_export_declarations_ts`].
 //!
+//! - **Refuse what only the instance script may carry.** A `generics`
+//!   attribute on the tag, a `$$Generic` alias, or a `$$Props` /
+//!   `$$Events` / `$$Slots` declaration makes svelte2tsx throw. The
+//!   component then has no overlay; the error it throws is worked out in
+//!   [`crate::svelte2tsx_rejects`].
+//!
 //! This file exists for parity navigation: a contributor familiar with
 //! upstream's `processModuleScriptTag.ts` should land here and find
 //! the pointers above.

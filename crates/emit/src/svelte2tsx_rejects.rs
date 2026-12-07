@@ -92,6 +92,119 @@ pub(crate) fn svelte2tsx_rejects(
     false
 }
 
+/// The error svelte2tsx throws for a component it refuses to convert,
+/// where it is one of those it raises itself with a message and a
+/// range (byte offsets into the component's source).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConversionError {
+    pub start: u32,
+    pub end: u32,
+    pub message: String,
+}
+
+/// svelte2tsx's error for a module script it refuses: a `generics`
+/// attribute on its tag, or the first `$$Generic` alias or `$$Events` /
+/// `$$Slots` / `$$Props` declaration in it
+/// (`processModuleScriptTag.ts`). `None` when the template is what
+/// svelte2tsx throws on first (it converts the template before the
+/// scripts), or the module script is not the reason.
+pub(crate) fn module_script_error(
+    doc: &Document<'_>,
+    fragment: &Fragment,
+    parsed_module: Option<&ParsedScript<'_>>,
+) -> Option<ConversionError> {
+    let mut template = TemplateProbe {
+        source: doc.source,
+        rejected: false,
+    };
+    walk_with_visitor(fragment, doc.source, &mut template);
+    if template.rejected {
+        return None;
+    }
+    let script = doc.module_script.as_ref()?;
+    if has_generics_attr(script) {
+        // `htmlx.indexOf('generics', script.start)`: the first place the
+        // word appears from the tag on, eight characters long.
+        let from = script.open_tag_range.start as usize;
+        let at = (from + doc.source.get(from..)?.find("generics")?) as u32;
+        return Some(ConversionError {
+            start: at,
+            end: at + 8,
+            message: "The generics attribute is only allowed on the instance script".into(),
+        });
+    }
+    let mut probe = ModuleErrorProbe {
+        base: script.content_range.start,
+        exported_from: None,
+        error: None,
+    };
+    probe.visit_program(&parsed_module?.program);
+    probe.error
+}
+
+/// Finds the first declaration [`ModuleProbe`] rejects, in the order
+/// svelte2tsx walks the script (each node before its children), with the
+/// message it throws there.
+struct ModuleErrorProbe {
+    /// Where the script's content starts in the component.
+    base: u32,
+    /// The start of the `export` a declaration being visited sits
+    /// directly under: TypeScript's declaration node starts at its
+    /// modifiers, where ours starts after the `export`.
+    exported_from: Option<u32>,
+    error: Option<ConversionError>,
+}
+
+impl ModuleErrorProbe {
+    fn report(&mut self, start: u32, end: u32, message: String) {
+        if self.error.is_none() {
+            self.error = Some(ConversionError {
+                start: self.base + start,
+                end: self.base + end,
+                message,
+            });
+        }
+    }
+
+    fn declared_only_in_instance(name: &str) -> Option<String> {
+        // Checked in this order at each node.
+        ["$$Events", "$$Slots", "$$Props"]
+            .into_iter()
+            .find(|special| *special == name)
+            .map(|special| format!("{special} can only be declared in the instance script"))
+    }
+}
+
+impl<'a> Visit<'a> for ModuleErrorProbe {
+    fn visit_export_declaration(&mut self, it: &oxc_ast::ast::ExportDeclaration<'a>) {
+        self.exported_from = Some(it.span.start);
+        walk::walk_export_declaration(self, it);
+        self.exported_from = None;
+    }
+
+    fn visit_ts_type_alias_declaration(&mut self, it: &TSTypeAliasDeclaration<'a>) {
+        let start = self.exported_from.take().unwrap_or(it.span.start);
+        if generic_alias_arity(it).is_some() {
+            self.report(
+                start,
+                it.span.end,
+                "$$Generic declarations are only allowed in the instance script".into(),
+            );
+        } else if let Some(message) = Self::declared_only_in_instance(it.id.name.as_str()) {
+            self.report(start, it.span.end, message);
+        }
+        walk::walk_ts_type_alias_declaration(self, it);
+    }
+
+    fn visit_ts_interface_declaration(&mut self, it: &TSInterfaceDeclaration<'a>) {
+        let start = self.exported_from.take().unwrap_or(it.span.start);
+        if let Some(message) = Self::declared_only_in_instance(it.id.name.as_str()) {
+            self.report(start, it.span.end, message);
+        }
+        walk::walk_ts_interface_declaration(self, it);
+    }
+}
+
 /// A `generics` attribute with a non-empty value — a valueless or empty
 /// one declares nothing and is ignored upstream.
 fn has_generics_attr(script: &ScriptSection<'_>) -> bool {

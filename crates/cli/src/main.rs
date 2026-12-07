@@ -1725,9 +1725,10 @@ type MissingImportsFound = (
     Vec<(PathBuf, u32)>,
 );
 
-/// A component left out of the run, and whether our own parser
-/// rejected it (`false`: dropped because svelte2tsx refuses it).
-type DroppedFile = (PathBuf, bool);
+/// A component left out of the run, whether our own parser rejected it
+/// (`false`: dropped because svelte2tsx refuses it), and svelte2tsx's
+/// own error for it where that is known.
+type DroppedFile = (PathBuf, bool, Option<svn_emit::ConversionError>);
 
 /// What the per-component pass returns besides the prepared overlay:
 /// its native diagnostics, its missing imports, whether it was dropped,
@@ -2714,6 +2715,10 @@ fn check_project(
     // The dropped components our own parser rejects, as opposed to those
     // dropped because svelte2tsx would refuse to convert them.
     let mut parser_dropped: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    // TSGO-ENHANCEMENT: svelte2tsx's own error for a dropped component,
+    // which the default engine reports.
+    let mut conversion_errors: std::collections::HashMap<PathBuf, svn_emit::ConversionError> =
+        std::collections::HashMap::new();
     // TSGO-ENHANCEMENT: native TS2307 for missing relative `.svelte`
     // imports. Collected during the emit fan-out (below) and merged into
     // the diagnostics stream after tsgo, since it's a `js`-source error.
@@ -2780,7 +2785,7 @@ fn check_project(
                     (
                         None,
                         (Vec::new(), Vec::new(), Vec::new()),
-                        Some((file.clone(), true)),
+                        Some((file.clone(), true, None)),
                         Vec::new(),
                     ),
                 );
@@ -2869,7 +2874,7 @@ fn check_project(
                     (
                         None,
                         (Vec::new(), Vec::new(), Vec::new()),
-                        Some((file.clone(), false)),
+                        Some((file.clone(), false, emitted.conversion_error)),
                         Vec::new(),
                     ),
                 );
@@ -3014,9 +3019,12 @@ fn check_project(
             missing_import_diags.extend(missing);
             missing_modules.extend(modules);
             missing_import_expectations.extend(expectations);
-            if let Some((file, by_parser)) = dropped {
+            if let Some((file, by_parser, conversion_error)) = dropped {
                 if by_parser {
                     parser_dropped.insert(file.clone());
+                }
+                if let Some(error) = conversion_error {
+                    conversion_errors.insert(file.clone(), error);
                 }
                 dropped_files.insert(file);
             }
@@ -3367,9 +3375,16 @@ fn check_project(
                 .collect();
             let rejected_sources: std::collections::HashMap<PathBuf, String> =
                 rejected.iter().cloned().collect();
-            let rejections = svn_enhance::parse_rejections(workspace, &rejected, |p| {
-                config_resolver_ref.for_path(p).preprocess_configured
-            });
+            let rejections = svn_enhance::parse_rejections(
+                workspace,
+                &rejected,
+                |p| config_resolver_ref.for_path(p).preprocess_configured,
+                |p| {
+                    conversion_errors
+                        .get(p)
+                        .map(|e| (e.start, e.end, e.message.clone()))
+                },
+            );
             let (rejections, accepted) = rejections
                 .map(|r| (r.rejected, r.accepted))
                 .unwrap_or_default();

@@ -253,6 +253,109 @@ fn a_component_svelte2tsx_refuses_is_not_named_on_stderr() {
     assert!(stdout.contains("COMPLETED 1 FILES 0 ERRORS"), "{stdout}");
 }
 
+/// svelte2tsx throws on a module script that carries what only the
+/// instance script may: a `generics` attribute, a `$$Generic` alias, or
+/// a `$$Props` / `$$Events` / `$$Slots` declaration. The compiler parses
+/// and compiles such a component, so the error is svelte2tsx's own, at
+/// the range it gives: the word `generics`, or the declaration from its
+/// `export` on. Ranges as svelte-check 4.7.8 reports them.
+#[test]
+fn module_script_only_declarations_get_svelte2tsxs_error() {
+    let dir = workspace(&[
+        ("src/Ok.svelte", OK),
+        (
+            "src/Gen.svelte",
+            "<script module lang=\"ts\" generics=\"T\">\n  export const a = 1;\n</script>\n\n<p>hi</p>\n",
+        ),
+        (
+            "src/Props.svelte",
+            "<script module lang=\"ts\">\n  interface $$Props { a: number }\n</script>\n\n<p>hi</p>\n",
+        ),
+        (
+            "src/Events.svelte",
+            "<script module lang=\"ts\">\n  export const a = 1;\n  export type $$Events = { click: MouseEvent };\n</script>\n\n<p>hi</p>\n",
+        ),
+        (
+            "src/Generic.svelte",
+            "<script context=\"module\" lang=\"ts\">\n  type T = $$Generic<string>;\n</script>\n\n<p>hi</p>\n",
+        ),
+    ]);
+    let (diagnostics, completed) = check(dir.path(), &[]);
+    let mut found: Vec<(String, u64, u64, u64, u64, String)> = diagnostics
+        .iter()
+        .map(|d| {
+            assert_eq!(d["code"], -1, "{d}");
+            assert_eq!(d["source"], "ts", "{d}");
+            (
+                Path::new(d["filename"].as_str().unwrap())
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned(),
+                d["start"]["line"].as_u64().unwrap(),
+                d["start"]["character"].as_u64().unwrap(),
+                d["end"]["line"].as_u64().unwrap(),
+                d["end"]["character"].as_u64().unwrap(),
+                d["message"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    found.sort();
+    let expected = [
+        (
+            "Events.svelte",
+            2,
+            2,
+            2,
+            47,
+            "$$Events can only be declared in the instance script",
+        ),
+        (
+            "Gen.svelte",
+            0,
+            25,
+            0,
+            33,
+            "The generics attribute is only allowed on the instance script",
+        ),
+        (
+            "Generic.svelte",
+            1,
+            2,
+            1,
+            29,
+            "$$Generic declarations are only allowed in the instance script",
+        ),
+        (
+            "Props.svelte",
+            1,
+            2,
+            1,
+            33,
+            "$$Props can only be declared in the instance script",
+        ),
+    ];
+    assert_eq!(found.len(), expected.len(), "{found:?}");
+    for (got, want) in found.iter().zip(expected) {
+        assert_eq!(
+            (got.0.as_str(), got.1, got.2, got.3, got.4, got.5.as_str()),
+            want
+        );
+    }
+    assert!(
+        completed.starts_with("COMPLETED 5 FILES 4 ERRORS"),
+        "{completed}"
+    );
+
+    // `--tsgo` itself drops them without a word.
+    let (diagnostics, completed) = check(dir.path(), &["--disable-enhance"]);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert!(
+        completed.starts_with("COMPLETED 1 FILES 0 ERRORS"),
+        "{completed}"
+    );
+}
+
 #[test]
 fn disable_enhance_keeps_the_tsgo_drop() {
     let dir = workspace(&[("src/Ok.svelte", OK), ("src/Unclosed.svelte", UNCLOSED)]);

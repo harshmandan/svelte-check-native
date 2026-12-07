@@ -1130,6 +1130,7 @@ fn native_diagnostics_for_parsed(
     styles_preprocessed: bool,
     bidi_last_index: u32,
     compiler_parse_errors: bool,
+    preprocess_configured: Option<bool>,
 ) -> NativeFileDiagnostics {
     let pm = svn_core::PositionMap::new(source);
 
@@ -1181,7 +1182,9 @@ fn native_diagnostics_for_parsed(
         // A component already run through the preprocessor has no
         // TypeScript left to transpile.
         ts_scripts_transpiled: config.ts_scripts_transpiled && !already_transpiled,
-        preprocess_configured: config.preprocess_configured,
+        // Node's reading of the config, where it differs from the static
+        // one (a `preprocess` imported from another file).
+        preprocess_configured: preprocess_configured.unwrap_or(config.preprocess_configured),
         styles_preprocessed,
         compile_options: config.compile_options.clone(),
         compile_option_warnings,
@@ -1245,12 +1248,23 @@ impl NativeLint<'_> {
         preprocessed: Option<&fallback_transpile::Preprocessed>,
         bidi_last_index: u32,
     ) -> Option<NativeFileDiagnostics> {
-        self.lint_with(idx, path, source, preprocessed, bidi_last_index, false)
+        self.lint_with(
+            idx,
+            path,
+            source,
+            preprocessed,
+            bidi_last_index,
+            false,
+            None,
+        )
     }
 
     /// [`Self::lint`]; `styles_as_written` says the project's style
     /// preprocessors leave the component as it is, so its `<style
-    /// lang>` is the CSS the compiler reads.
+    /// lang>` is the CSS the compiler reads, and `preprocess_configured`
+    /// is Node's answer to whether the config sets a `preprocess`, when
+    /// the static reading got it wrong.
+    #[allow(clippy::too_many_arguments)]
     fn lint_with(
         &self,
         idx: usize,
@@ -1259,6 +1273,7 @@ impl NativeLint<'_> {
         preprocessed: Option<&fallback_transpile::Preprocessed>,
         bidi_last_index: u32,
         styles_as_written: bool,
+        preprocess_configured: Option<bool>,
     ) -> Option<NativeFileDiagnostics> {
         // A component whose styles went through the project's
         // preprocessors keeps its scripts and template as written.
@@ -1288,6 +1303,7 @@ impl NativeLint<'_> {
             styles_preprocessed,
             bidi_last_index,
             false,
+            preprocess_configured,
         );
         match preprocessed {
             Some(pre) => map_back(result, pre, source),
@@ -1500,7 +1516,7 @@ fn carry_bidi_regex(
     discovery_order: &[PathBuf],
     results: &mut [Option<NativeFileDiagnostics>],
     native: &NativeLint<'_>,
-    preprocessed: &std::collections::HashMap<usize, fallback_transpile::Preprocessed>,
+    linted_from: &std::collections::HashMap<usize, style_preprocess::LintedFrom>,
 ) {
     let position: std::collections::HashMap<&Path, usize> = discovery_order
         .iter()
@@ -1516,10 +1532,14 @@ fn carry_bidi_regex(
         .map(|(idx, _)| {
             let (path, source) = &sources[idx];
             let config = native.config_resolver.for_path(path);
+            let preprocess_configured = linted_from
+                .get(&idx)
+                .and_then(|from| from.preprocess_configured)
+                .unwrap_or(config.preprocess_configured);
             // Only the language server's fallback preprocessor (no
             // Svelte config) is modelled; without any preprocessor
             // every component takes the same steps.
-            let steps = if config.ts_scripts_transpiled && !config.preprocess_configured {
+            let steps = if config.ts_scripts_transpiled && !preprocess_configured {
                 fallback_transpile::preprocess_steps(source)
             } else {
                 0
@@ -1537,9 +1557,18 @@ fn carry_bidi_regex(
         let (after, warned) = result.bidi.run(last_index);
         if last_index != 0 && warned != result.bidi.run(0).1 {
             let (path, source) = &sources[idx];
-            if let Some(relinted) =
-                native.lint(idx, path, source, preprocessed.get(&idx), last_index)
-            {
+            // Linted again the way it was last linted: as preprocessed, or
+            // with its styles as written.
+            let from = linted_from.get(&idx);
+            if let Some(relinted) = native.lint_with(
+                idx,
+                path,
+                source,
+                from.and_then(|f| f.pre.as_ref()),
+                last_index,
+                from.is_some_and(|f| f.styles_as_written),
+                from.and_then(|f| f.preprocess_configured),
+            ) {
                 results[idx] = Some(relinted);
             }
         }
@@ -2081,6 +2110,7 @@ fn render_runs(
         let is_ts = !matches!(
             d.source,
             svn_typecheck::DiagnosticSource::Svelte
+                | svn_typecheck::DiagnosticSource::SvelteStyle
                 | svn_typecheck::DiagnosticSource::Css
                 | svn_typecheck::DiagnosticSource::Scss
                 | svn_typecheck::DiagnosticSource::Less
@@ -2513,6 +2543,13 @@ fn check_project(
     let mut native_results: Vec<Option<NativeFileDiagnostics>>;
     let mut real_transpile: Option<RealTranspile> = None;
     let mut style_preprocessing: Option<style_preprocess::Running> = None;
+    // TSGO-ENHANCEMENT: for a component svelte2tsx rejects, the error the
+    // default engine reports in place of the compiler's (a style
+    // preprocessor's, or the config's).
+    let mut rejected_replacements: std::collections::HashMap<
+        PathBuf,
+        svn_typecheck::CheckDiagnostic,
+    > = std::collections::HashMap::new();
     // svelte-check's CSS plugin, run on its own thread beside the emit and
     // tsgo phases; it reads only the components' text.
     let css_checking = sources.css.then(|| {
@@ -2636,6 +2673,7 @@ fn check_project(
                     false,
                     0,
                     false,
+                    None,
                 )
             });
             // TSGO-ENHANCEMENT: missing `.svelte` imports (TS2307) —
@@ -2827,24 +2865,23 @@ fn check_project(
         }
         if native_compat.is_some() {
             real_transpile = start_real_transpile(workspace, &svelte_sources, &native_results);
-            // The project's style preprocessors run on Node beside the
-            // type check too.
-            let items: Vec<style_preprocess::Item> = native_results
-                .iter()
-                .enumerate()
-                .filter(|(_, r)| r.as_ref().is_some_and(|r| !r.broken))
-                .filter_map(|(idx, _)| {
+            // What Node makes of each component's Svelte config, and the
+            // project's style preprocessors, beside the type check too. A
+            // component the compiler would reject is preprocessed first
+            // all the same: a preprocessor's error replaces the compile's.
+            // Components svelte2tsx rejects included (TSGO-ENHANCEMENT):
+            // the default engine reports a preprocessor's error for them.
+            let items: Vec<style_preprocess::Item> = (0..svelte_sources_in_scope_end)
+                .map(|idx| {
                     let (path, source) = &svelte_sources[idx];
-                    style_preprocess::wanted(source, config_resolver_ref.for_path(path)).then(
-                        || style_preprocess::Item {
-                            idx,
-                            path: path.clone(),
-                            source: source.clone(),
-                            config_directory: path
-                                .parent()
-                                .map_or_else(|| workspace.to_path_buf(), Path::to_path_buf),
-                        },
-                    )
+                    style_preprocess::Item {
+                        idx,
+                        path: path.clone(),
+                        source: source.clone(),
+                        config_directory: path
+                            .parent()
+                            .map_or_else(|| workspace.to_path_buf(), Path::to_path_buf),
+                    }
                 })
                 .collect();
             let explicit = explicit_config.map(|config| {
@@ -2965,24 +3002,55 @@ fn check_project(
             compat,
             compile_option_warnings,
         };
-        let mut preprocessed = relint_with_real_transpile(
-            real_transpile.take(),
-            &svelte_sources,
-            &mut native_results,
-            &native,
-        );
+        let mut linted_from: std::collections::HashMap<usize, style_preprocess::LintedFrom> =
+            relint_with_real_transpile(
+                real_transpile.take(),
+                &svelte_sources,
+                &mut native_results,
+                &native,
+            )
+            .into_iter()
+            .map(|(idx, pre)| {
+                (
+                    idx,
+                    style_preprocess::LintedFrom {
+                        pre: Some(pre),
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect();
         if let Some(running) = style_preprocessing.take() {
             let relinted = style_preprocess::relint(
                 running.join(),
                 |idx| svelte_sources[idx].clone(),
-                |idx, path, source, pre, styles_as_written| {
-                    native.lint_with(idx, path, source, pre, 0, styles_as_written)
+                |path| config_resolver_ref.for_path(path).preprocess_configured,
+                true,
+                |idx, path, source, from| {
+                    native.lint_with(
+                        idx,
+                        path,
+                        source,
+                        from.pre.as_ref(),
+                        0,
+                        from.styles_as_written,
+                        from.preprocess_configured,
+                    )
                 },
             );
-            for (idx, result, pre) in relinted {
-                native_results[idx] = Some(result);
-                if let Some(pre) = pre {
-                    preprocessed.insert(idx, pre);
+            for (idx, result, from) in relinted {
+                if native_results[idx].is_some() {
+                    native_results[idx] = Some(result);
+                    linted_from.insert(idx, from);
+                } else if from.pre.is_none()
+                    && !from.styles_as_written
+                    && from.preprocess_configured.is_none()
+                    && result.warnings.is_empty()
+                    && let [diag] = &result.diags[..]
+                {
+                    // TSGO-ENHANCEMENT: a component svelte2tsx rejects whose
+                    // preprocessing threw, or whose config failed to load.
+                    rejected_replacements.insert(result.path.clone(), diag.clone());
                 }
             }
         }
@@ -2991,7 +3059,7 @@ fn check_project(
             &svelte_files_all,
             &mut native_results,
             &native,
-            &preprocessed,
+            &linted_from,
         );
     }
 
@@ -3151,10 +3219,22 @@ fn check_project(
             }
             for rejection in rejections {
                 dropped_files.remove(&rejection.file);
+                // A preprocessor's or the config's error stands in for
+                // what the compiler says; svelte2tsx's error stays.
+                let replacement = rejected_replacements.remove(&rejection.file);
+                let compiled = replacement.is_none();
+                diagnostics.extend(replacement);
                 diagnostics.extend(
-                    rejection.diagnostics.into_iter().filter_map(|d| {
-                        rejection_diagnostic(&rejection.file, d, compiler_overrides)
-                    }),
+                    rejection
+                        .diagnostics
+                        .into_iter()
+                        .filter(|d| {
+                            compiled
+                                || matches!(d.kind, svn_enhance::RejectionKind::Conversion { .. })
+                        })
+                        .filter_map(|d| {
+                            rejection_diagnostic(&rejection.file, d, compiler_overrides)
+                        }),
                 );
                 rejections_reported.insert(rejection.file);
             }

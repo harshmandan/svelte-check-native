@@ -348,13 +348,14 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             let items: Vec<crate::style_preprocess::Item> = per_file
                 .iter()
                 .enumerate()
-                .filter(|(_, pf)| !pf.unread && !pf.broken)
+                // A component the compiler would reject is preprocessed
+                // first all the same: a preprocessor's error replaces the
+                // compile's.
                 .filter_map(|(idx, pf)| {
                     let config_directory = directories.get(&pf.path)?.clone();
                     let source: std::sync::Arc<str> =
                         std::fs::read_to_string(&pf.path).ok()?.into();
-                    if !crate::style_preprocess::wanted(&source, config_resolver.for_path(&pf.path))
-                    {
+                    if !source.contains("<style") {
                         return None;
                     }
                     sources.insert(idx, (pf.path.clone(), source.clone()));
@@ -379,15 +380,19 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                     .map(|i| option_warnings[i].clone())
                     .unwrap_or_default()
             };
+            // The project's config was loaded with Node already, errors
+            // and all.
             let relinted = crate::style_preprocess::relint(
                 answers,
                 |idx| sources[&idx].clone(),
-                |_, path, source, pre, styles_as_written| {
+                |path| config_resolver.for_path(path).preprocess_configured,
+                false,
+                |_, path, source, from| {
                     svelte_diagnostics_of(
                         path,
                         source,
-                        pre,
-                        styles_as_written,
+                        from.pre.as_ref(),
+                        from.styles_as_written,
                         config_resolver,
                         compat,
                         0,
@@ -1383,7 +1388,7 @@ fn project_svelte_configs(
 
 /// What the language server reports on a component whose Svelte config
 /// failed to load, over its first five characters.
-fn config_load_error(path: &Path, message: &str) -> svn_typecheck::CheckDiagnostic {
+pub(crate) fn config_load_error(path: &Path, message: &str) -> svn_typecheck::CheckDiagnostic {
     svn_typecheck::CheckDiagnostic {
         source_path: path.to_path_buf(),
         line: 1,
@@ -1516,6 +1521,7 @@ fn svelte_diagnostics_of(
         styles_as_written || pre.is_some(),
         bidi_last_index,
         true,
+        None,
     );
     // The language server (`createParserErrorDiagnostic`) keeps quiet
     // about an error the compile throws whose message (docs link

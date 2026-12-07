@@ -85,12 +85,17 @@ async function loadSvelteConfigFromVite(root, configFilePath) {
             { root, configFile: configFilePath, logLevel: 'error' },
             'build'
         );
+        // The files the vite config was bundled from, which a cached
+        // answer depends on (Vite loads its bundle from a temporary file).
+        const configFileDependencies = resolved.configFileDependencies ?? [];
         const kitOptions = resolved.plugins.find((p) => p.name === 'vite-plugin-sveltekit-setup')
             ?.api?.options;
-        if (kitOptions) return { config: kitOptions, configFilePath, configSource: 'vite' };
+        if (kitOptions) {
+            return { config: kitOptions, configFilePath, configSource: 'vite', configFileDependencies };
+        }
         const options = resolved.plugins.find((p) => p.name === 'vite-plugin-svelte:config')?.api
             ?.options;
-        if (options) return { config: options, configFilePath, configSource: 'vite' };
+        if (options) return { config: options, configFilePath, configSource: 'vite', configFileDependencies };
     } catch (error) {
         return { error, configFilePath, configSource: 'vite' };
     } finally {
@@ -184,7 +189,8 @@ async function loadConfig(configPath, directory) {
         const loaded = {
             file: result.configFilePath,
             options: encode(compilerOptions === undefined ? {} : compilerOptions, 0),
-            preprocess: !!result.config.preprocess
+            preprocess: !!result.config.preprocess,
+            configFileDependencies: result.configFileDependencies ?? []
         };
         // The config itself, for the preprocessors; never serialized.
         Object.defineProperty(loaded, 'config', { value: result.config, enumerable: false });

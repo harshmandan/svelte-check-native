@@ -26,16 +26,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use crate::NativeFileDiagnostics;
 use crate::fallback_transpile::Preprocessed;
-use crate::svelte_config::ResolvedConfig;
-use svn_svelte_compiler::StylePreprocess;
+use svn_svelte_compiler::{ConfigFacts, StylePreprocess};
 
 /// Bumped when what is cached changes shape or meaning.
-const CACHE_VERSION: &str = "styles-2";
+const CACHE_VERSION: &str = "styles-4";
 
-/// One component to preprocess.
+/// One component: its config's facts are wanted, and, when `styles` is
+/// set, what the style preprocessors make of it.
 pub(crate) struct Item {
     /// Where the caller keeps its result.
     pub idx: usize,
@@ -45,68 +46,247 @@ pub(crate) struct Item {
     pub config_directory: PathBuf,
 }
 
-/// Whether a component may need its styles preprocessed: its config
-/// has a `preprocess`, and it has a `<style>`.
-pub(crate) fn wanted(source: &str, config: &ResolvedConfig) -> bool {
-    config.preprocess_configured && source.contains("<style")
+impl Item {
+    /// Only a component with a `<style>` has styles to preprocess.
+    fn has_style(&self) -> bool {
+        self.source.contains("<style")
+    }
 }
 
-/// What the project's style preprocessors make of each item, from the
-/// cache or from Node. `explicit` is `--config` with the directory it
-/// applies below.
+/// What the language server works with for one component.
+#[derive(Debug, Clone)]
+pub(crate) struct Answer {
+    pub idx: usize,
+    /// The config's facts: `None` when Node could not be asked.
+    pub facts: Option<ConfigFacts>,
+    pub preprocess: StylePreprocess,
+}
+
+/// A cached answer and the files it was worked out from, with their
+/// hashes then.
+#[derive(Serialize, Deserialize)]
+struct Cached<T> {
+    value: T,
+    files: Vec<(PathBuf, String)>,
+}
+
+/// Hashes of the files cached answers are checked against, each file
+/// read once per run.
+#[derive(Default)]
+struct FileHashes(std::sync::Mutex<HashMap<PathBuf, Option<String>>>);
+
+impl FileHashes {
+    fn of(&self, path: &Path) -> Option<String> {
+        if let Some(found) = self.0.lock().ok()?.get(path) {
+            return found.clone();
+        }
+        let hash = std::fs::read(path)
+            .ok()
+            .map(|b| blake3::hash(&b).to_hex().to_string());
+        self.0.lock().ok()?.insert(path.to_path_buf(), hash.clone());
+        hash
+    }
+
+    /// The cached value, when every file it was worked out from is as it
+    /// was.
+    fn read<T: serde::de::DeserializeOwned>(&self, file: &Path) -> Option<T> {
+        let bytes = std::fs::read(file).ok()?;
+        let cached: Cached<T> = serde_json::from_slice(&bytes).ok()?;
+        cached
+            .files
+            .iter()
+            .all(|(path, hash)| self.of(path).as_deref() == Some(hash.as_str()))
+            .then_some(cached.value)
+    }
+
+    /// Keep `value`, unless the files it depends on are unknown.
+    fn write<T: Serialize>(&self, file: &Path, value: &T, files: Option<&[PathBuf]>) {
+        let Some(files) = files else { return };
+        let Some(files) = files
+            .iter()
+            .map(|path| Some((path.clone(), self.of(path)?)))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return;
+        };
+        if let Ok(json) = serde_json::to_vec(&Cached { value, files }) {
+            let _ = std::fs::write(file, json);
+        }
+    }
+}
+
+/// Whether Node has anything to say for components whose config is
+/// looked up from `directory`: there is a config to load, or
+/// svelte-preprocess for the fallback. Otherwise the language server
+/// works with a fallback that neither preprocesses styles nor counts as
+/// configured.
+fn node_needed(directory: &Path, explicit: Option<(&Path, &Path)>) -> bool {
+    if explicit.is_some_and(|(_, root)| directory.starts_with(root)) {
+        return true;
+    }
+    directory.ancestors().any(|dir| {
+        CONFIGS.iter().any(|name| dir.join(name).is_file())
+            || dir
+                .join("node_modules/svelte-preprocess/package.json")
+                .is_file()
+    })
+}
+
+/// The config facts and style preprocessing of each item, from the cache
+/// or from Node. `explicit` is `--config` with the directory it applies
+/// below.
 pub(crate) fn answers(
     workspace: &Path,
     explicit: Option<(&Path, &Path)>,
     items: Vec<Item>,
-) -> Vec<(usize, StylePreprocess)> {
+) -> Vec<Answer> {
     let cache_dir = svn_typecheck::cache::CacheLayout::for_workspace(workspace)
         .root
         .join("styles");
-    let mut environments: HashMap<PathBuf, blake3::Hash> = HashMap::new();
-    let mut found = Vec::with_capacity(items.len());
-    let mut misses: Vec<(Item, PathBuf)> = Vec::new();
-    for item in items {
-        let environment = *environments
-            .entry(item.config_directory.clone())
-            .or_insert_with(|| environment_hash(&item.config_directory, explicit));
+    let hashes = FileHashes::default();
+    let mut environments: HashMap<PathBuf, Option<blake3::Hash>> = HashMap::new();
+    let mut environment = |dir: &Path| {
+        *environments
+            .entry(dir.to_path_buf())
+            .or_insert_with(|| node_needed(dir, explicit).then(|| environment_hash(dir, explicit)))
+    };
+    let key = |parts: &[&[u8]]| {
         let mut key = blake3::Hasher::new();
         key.update(CACHE_VERSION.as_bytes());
-        key.update(environment.as_bytes());
-        key.update(item.path.to_string_lossy().as_bytes());
-        key.update(&[0]);
-        key.update(item.source.as_bytes());
-        let file = cache_dir.join(format!("{}.json", key.finalize().to_hex()));
-        match std::fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<StylePreprocess>(&bytes).ok())
-        {
-            Some(answer) => found.push((item.idx, answer)),
-            None => misses.push((item, file)),
+        for part in parts {
+            key.update(part);
+            key.update(&[0]);
+        }
+        cache_dir.join(format!("{}.json", key.finalize().to_hex()))
+    };
+
+    let mut facts: HashMap<PathBuf, Option<ConfigFacts>> = HashMap::new();
+    let mut facts_missing: Vec<PathBuf> = Vec::new();
+    let mut outcomes: HashMap<usize, StylePreprocess> = HashMap::new();
+    let mut outcomes_missing: Vec<&Item> = Vec::new();
+    for item in &items {
+        let dir = &item.config_directory;
+        let Some(env) = environment(dir) else {
+            facts.insert(
+                dir.clone(),
+                Some(ConfigFacts {
+                    configured: false,
+                    error: None,
+                    files: None,
+                }),
+            );
+            outcomes.insert(item.idx, StylePreprocess::Unchanged);
+            continue;
+        };
+        if !facts.contains_key(dir) && !facts_missing.contains(dir) {
+            match hashes.read::<ConfigFacts>(&key(&[
+                b"dir",
+                dir.to_string_lossy().as_bytes(),
+                env.as_bytes(),
+            ])) {
+                Some(found) => {
+                    facts.insert(dir.clone(), Some(found));
+                }
+                None => facts_missing.push(dir.clone()),
+            }
+        }
+        if !item.has_style() {
+            outcomes.insert(item.idx, StylePreprocess::Unchanged);
+            continue;
+        }
+        let file = key(&[
+            b"style",
+            env.as_bytes(),
+            item.path.to_string_lossy().as_bytes(),
+            item.source.as_bytes(),
+        ]);
+        match hashes.read::<StylePreprocess>(&file) {
+            Some(found) => {
+                outcomes.insert(item.idx, found);
+            }
+            None => outcomes_missing.push(item),
         }
     }
-    if misses.is_empty() {
-        return found;
+
+    if !facts_missing.is_empty() || !outcomes_missing.is_empty() {
+        let directories: Vec<&Path> = facts_missing.iter().map(PathBuf::as_path).collect();
+        let inputs: Vec<svn_svelte_compiler::StyleInput<'_>> = outcomes_missing
+            .iter()
+            .map(|item| svn_svelte_compiler::StyleInput {
+                file: &item.path,
+                source: &item.source,
+                config_directory: &item.config_directory,
+            })
+            .collect();
+        let reply =
+            svn_svelte_compiler::preprocess_styles(workspace, explicit, &directories, &inputs);
+        let _ = std::fs::create_dir_all(&cache_dir);
+        match reply {
+            Some((dir_facts, styles)) => {
+                for (dir, found) in facts_missing.iter().zip(dir_facts) {
+                    if let Some(env) = environment(dir) {
+                        let file = key(&[b"dir", dir.to_string_lossy().as_bytes(), env.as_bytes()]);
+                        hashes.write(&file, &found, found.files.as_deref());
+                    }
+                    facts.insert(dir.clone(), Some(found));
+                }
+                for (item, found) in outcomes_missing.iter().zip(styles) {
+                    // A preprocessor that threw may not have said what it
+                    // read, so its error is asked for again next time.
+                    if !matches!(
+                        found.preprocess,
+                        StylePreprocess::NotRun | StylePreprocess::Threw(_)
+                    ) && let Some(env) = environment(&item.config_directory)
+                    {
+                        let file = key(&[
+                            b"style",
+                            env.as_bytes(),
+                            item.path.to_string_lossy().as_bytes(),
+                            item.source.as_bytes(),
+                        ]);
+                        hashes.write(&file, &found.preprocess, found.files.as_deref());
+                    }
+                    outcomes.insert(item.idx, found.preprocess);
+                }
+            }
+            None => {
+                for dir in &facts_missing {
+                    facts.insert(dir.clone(), None);
+                }
+                for item in &outcomes_missing {
+                    outcomes.insert(item.idx, StylePreprocess::NotRun);
+                }
+            }
+        }
     }
-    let inputs: Vec<svn_svelte_compiler::StyleInput<'_>> = misses
+
+    items
         .iter()
-        .map(|(item, _)| svn_svelte_compiler::StyleInput {
-            file: &item.path,
-            source: &item.source,
-            config_directory: &item.config_directory,
+        .map(|item| Answer {
+            idx: item.idx,
+            facts: facts.get(&item.config_directory).cloned().flatten(),
+            preprocess: outcomes
+                .remove(&item.idx)
+                .unwrap_or(StylePreprocess::NotRun),
         })
-        .collect();
-    let answers = svn_svelte_compiler::preprocess_styles(workspace, explicit, &inputs);
-    let _ = std::fs::create_dir_all(&cache_dir);
-    for ((item, file), answer) in misses.iter().zip(answers) {
-        if answer != StylePreprocess::NotRun
-            && let Ok(json) = serde_json::to_vec(&answer)
-        {
-            let _ = std::fs::write(file, json);
-        }
-        found.push((item.idx, answer));
-    }
-    found
+        .collect()
 }
+
+/// The config files the language server's search looks for in a
+/// directory.
+const CONFIGS: &[&str] = &[
+    "vite.config.js",
+    "vite.config.mjs",
+    "vite.config.ts",
+    "vite.config.cjs",
+    "vite.config.mts",
+    "vite.config.cts",
+    "svelte.config.js",
+    "svelte.config.cjs",
+    "svelte.config.mjs",
+    "svelte.config.ts",
+    "svelte.config.mts",
+];
 
 /// What, besides the component, decides what the preprocessors make of
 /// it: each config file the search from `directory` can reach (the
@@ -114,19 +294,6 @@ pub(crate) fn answers(
 /// files beside them that configure the tools they run, and the
 /// lockfile nearest to them (the tools' versions).
 fn environment_hash(directory: &Path, explicit: Option<(&Path, &Path)>) -> blake3::Hash {
-    const CONFIGS: &[&str] = &[
-        "vite.config.js",
-        "vite.config.mjs",
-        "vite.config.ts",
-        "vite.config.cjs",
-        "vite.config.mts",
-        "vite.config.cts",
-        "svelte.config.js",
-        "svelte.config.cjs",
-        "svelte.config.mjs",
-        "svelte.config.ts",
-        "svelte.config.mts",
-    ];
     const BESIDE: &[&str] = &[
         "package.json",
         "postcss.config.js",
@@ -205,51 +372,100 @@ fn environment_hash(directory: &Path, explicit: Option<(&Path, &Path)>) -> blake
     hasher.finalize()
 }
 
-/// Lint again each component whose CSS the compiler reads differently
-/// from how the first pass read it. `lint` lints a component as written
-/// (with `styles_as_written` when its `<style lang>` turns out to be the
-/// CSS the compiler reads), or as preprocessed, mapping back. Returns
-/// the new results, by item index, with the preprocessed text each was
+/// What a component was linted from, kept so a later pass (the
+/// bidirectional-text one) can lint it again the same way.
+#[derive(Default)]
+pub(crate) struct LintedFrom {
+    /// The text its preprocessing hands the compiler.
+    pub pre: Option<Preprocessed>,
+    /// Its `<style lang>` is the CSS the compiler reads.
+    pub styles_as_written: bool,
+    /// Node's answer to whether the config sets a `preprocess`, where the
+    /// static reading of the config differs.
+    pub preprocess_configured: Option<bool>,
+}
+
+/// Lint again each component the answers change: its CSS reads
+/// differently from how the first pass read it, Node finds the config
+/// sets a `preprocess` where the static reading did not (or the other
+/// way round), a preprocessor threw, or (with `config_errors`) the
+/// config failed to load. `statically_configured` is the static
+/// reading. Returns the new results, by item index, with what each was
 /// linted from.
 pub(crate) fn relint<L>(
-    answers: Vec<(usize, StylePreprocess)>,
+    answers: Vec<Answer>,
     source_of: impl Fn(usize) -> (PathBuf, Arc<str>) + Sync,
+    statically_configured: impl Fn(&Path) -> bool + Sync,
+    config_errors: bool,
     lint: L,
-) -> Vec<(usize, NativeFileDiagnostics, Option<Preprocessed>)>
+) -> Vec<(usize, NativeFileDiagnostics, LintedFrom)>
 where
-    L: Fn(usize, &Path, &str, Option<&Preprocessed>, bool) -> Option<NativeFileDiagnostics> + Sync,
+    L: Fn(usize, &Path, &str, &LintedFrom) -> Option<NativeFileDiagnostics> + Sync,
 {
+    let only = |path: &Path, diag| NativeFileDiagnostics {
+        path: path.to_path_buf(),
+        diags: vec![diag],
+        broken: false,
+        warnings: Vec::new(),
+        needs_real_transpile: false,
+        bidi: svn_lint::BidiTrace::Untouched,
+        unread: false,
+    };
     answers
         .into_par_iter()
-        .filter_map(|(idx, answer)| {
+        .filter_map(|answer| {
+            let idx = answer.idx;
             let (path, source) = source_of(idx);
-            match answer {
-                StylePreprocess::Changed { code, mappings } => {
-                    let pre = Preprocessed::from_styles(code, &mappings)?;
-                    let result = lint(idx, &path, &source, Some(&pre), false)?;
-                    Some((idx, result, Some(pre)))
-                }
-                // The first pass skipped a `<style lang>`, which the
-                // preprocessors turn out to leave as it is.
-                StylePreprocess::Unchanged if has_style_lang(&source) => {
-                    let result = lint(idx, &path, &source, None, true)?;
-                    Some((idx, result, None))
+            // svelte-check reports the config's error in place of
+            // everything the compile would say.
+            if config_errors
+                && let Some(message) = answer.facts.as_ref().and_then(|f| f.error.as_deref())
+            {
+                return Some((
+                    idx,
+                    only(&path, crate::ts7_check::config_load_error(&path, message)),
+                    LintedFrom::default(),
+                ));
+            }
+            let preprocess_configured = answer
+                .facts
+                .as_ref()
+                .map(|f| f.configured)
+                .filter(|&configured| configured != statically_configured(&path));
+            let relint = |from: LintedFrom| {
+                let result = lint(idx, &path, &source, &from)?;
+                Some((idx, result, from))
+            };
+            match answer.preprocess {
+                StylePreprocess::Changed { code, mappings } => relint(LintedFrom {
+                    pre: Some(Preprocessed::from_styles(code, &mappings)?),
+                    styles_as_written: false,
+                    preprocess_configured,
+                }),
+                // The preprocessors leave the component as it is: a
+                // `<style lang>` the first pass skipped is the CSS the
+                // compiler reads.
+                StylePreprocess::Unchanged
+                    if has_style_lang(&source) || preprocess_configured.is_some() =>
+                {
+                    relint(LintedFrom {
+                        pre: None,
+                        styles_as_written: true,
+                        preprocess_configured,
+                    })
                 }
                 // svelte-check never compiles the component: the error
                 // is all it reports of it.
                 StylePreprocess::Threw(error) => Some((
                     idx,
-                    NativeFileDiagnostics {
-                        path: path.clone(),
-                        diags: vec![error_diagnostic(&path, &source, &error)],
-                        broken: false,
-                        warnings: Vec::new(),
-                        needs_real_transpile: false,
-                        bidi: svn_lint::BidiTrace::Untouched,
-                        unread: false,
-                    },
-                    None,
+                    only(&path, error_diagnostic(&path, &source, &error)),
+                    LintedFrom::default(),
                 )),
+                StylePreprocess::NotRun if preprocess_configured.is_some() => relint(LintedFrom {
+                    pre: None,
+                    styles_as_written: false,
+                    preprocess_configured,
+                }),
                 StylePreprocess::Unchanged | StylePreprocess::NotRun => None,
             }
         })
@@ -258,12 +474,12 @@ where
 
 /// The preprocessing running beside the type check (default mode).
 pub(crate) struct Running {
-    handle: Option<std::thread::JoinHandle<Vec<(usize, StylePreprocess)>>>,
+    handle: Option<std::thread::JoinHandle<Vec<Answer>>>,
 }
 
 impl Running {
     /// The answers, once the thread is done.
-    pub(crate) fn join(mut self) -> Vec<(usize, StylePreprocess)> {
+    pub(crate) fn join(mut self) -> Vec<Answer> {
         self.handle
             .take()
             .and_then(|h| h.join().ok())
@@ -354,7 +570,8 @@ fn error_diagnostic(
                 } => Some(range.end),
                 _ => None,
             })
-        });
+        })
+        .or_else(|| unclosed_block_style_start(source));
     let diagnostic =
         |line: u32, character: u32, end: (u32, u32), severity, source, message: String| {
             svn_typecheck::CheckDiagnostic {
@@ -428,4 +645,50 @@ fn error_diagnostic(
         svn_typecheck::DiagnosticSource::SvelteStyle,
         message,
     )
+}
+
+/// Where the content of a `<style>` our section parser places inside a
+/// block that never closes (`<div>{#if x}</div><style>`) starts. The
+/// language server (`extractTags` in `lib/documents/utils.ts`) counts a
+/// tag as inside `{#if}`, `{#each}` or `{#await}` only when a closing
+/// `{/if}` (and so on) follows it before the next opening one; with none
+/// after it, the tag is top-level.
+fn unclosed_block_style_start(source: &str) -> Option<u32> {
+    let closes_first = |after: &str, open: &str, close: &str| {
+        let find = |needle: &str| {
+            let mut from = 0;
+            while let Some(at) = after[from..].find('{') {
+                let at = from + at;
+                let rest = after[at + 1..].trim_start();
+                if rest.starts_with(needle) {
+                    return Some(at);
+                }
+                from = at + 1;
+            }
+            None
+        };
+        let end = after.len();
+        find(close).unwrap_or(end) < find(open).unwrap_or(end)
+    };
+    let mut from = 0;
+    while let Some(at) = source[from..].find("<style") {
+        let at = from + at;
+        from = at + 1;
+        let after_name = &source[at + "<style".len()..];
+        if !after_name.starts_with(|c: char| c == '>' || c.is_ascii_whitespace()) {
+            continue;
+        }
+        let Some(open_end) = after_name.find('>') else {
+            continue;
+        };
+        let content_start = at + "<style".len() + open_end + 1;
+        let after = &source[content_start..];
+        let inside = [("#if", "/if"), ("#each", "/each"), ("#await", "/await")]
+            .iter()
+            .any(|(open, close)| closes_first(after, open, close));
+        if !inside {
+            return u32::try_from(content_start).ok();
+        }
+    }
+    None
 }

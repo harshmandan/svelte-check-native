@@ -1,24 +1,79 @@
-// Runs the style preprocessors of each component's Svelte config, the
-// way svelte-check's language server preprocesses a component before
-// compiling it (`svelte.preprocess`), for the CSS the compiler then
-// reads. Appended to `load_config.js`, which finds the config of a
-// directory as the language server does (`vite.config` plugin options,
-// else `svelte.config`).
+// What the language server makes of each component's Svelte config and
+// style preprocessing (`svelte.preprocess`, before it compiles). Appended
+// to `load_config.js`, which finds the config of a directory as the
+// language server does (`vite.config` plugin options, else
+// `svelte.config`).
 //
 //   node --input-type=module -e <load_config.js + this> <{ explicit }>
 //
-// stdin: a JSON array of { filename, source, directory }, where
-// `directory` is where the component's config is looked up from.
-// stdout (after a marker line): a JSON array with, for each, null when
-// the component comes out unchanged, { code, mappings } (the whole
-// preprocessed component and its source map's mappings), { error }
-// with what the language server reads of the error a preprocessor
-// threw, or { notRun: true } when it could not be asked.
+// stdin: { directories: [dir], components: [{ filename, source, directory }] }
+// where a component's `directory` is where its config is looked up from.
+//
+// stdout (after a marker line):
+// - directories: for each, { configured, error, files }: whether the config
+//   sets a `preprocess` of its own (the fallback does not count, as
+//   getDiagnostics.ts reads `config.preprocess && !isFallbackConfig`), the
+//   "Error in svelte.config.js" message when it failed to load, and the
+//   files its answer depends on.
+// - components: for each, { outcome, files }: outcome is null when the
+//   component comes out unchanged, { code, mappings } (the whole
+//   preprocessed component and its source map's mappings), { error } with
+//   what the language server reads of the error a preprocessor threw, or
+//   { notRun: true } when it could not be asked.
+//
+// `files` lists every file outside node_modules this process loaded, and
+// the dependencies the preprocessors reported: what a cached answer has
+// to be checked against. null when they can't be known.
 
 // `load_config.js` summarises compiler options with this; nothing here
 // reads the summary.
 function encode() {
     return null;
+}
+
+// Every module this process loads, config imports included.
+const loadedFiles = new Set();
+const { registerHooks } = await import('node:module');
+const canRecord = typeof registerHooks === 'function';
+if (canRecord) {
+    registerHooks({
+        load(url, context, nextLoad) {
+            if (url.startsWith('file:')) loadedFiles.add(url);
+            return nextLoad(url, context);
+        },
+    });
+}
+// And every file read through `fs`, which a preprocessor may do without
+// listing it in its dependencies (a file it failed on, say).
+const readFiles = new Set();
+{
+    const fsc = nodeRequire('node:fs');
+    const recorded = (read) =>
+        function (file, ...rest) {
+            if (typeof file === 'string' || file instanceof URL) {
+                try {
+                    readFiles.add(path.resolve(file instanceof URL ? file.pathname : file));
+                } catch {}
+            }
+            return read.call(this, file, ...rest);
+        };
+    fsc.readFileSync = recorded(fsc.readFileSync);
+    fsc.readFile = recorded(fsc.readFile);
+    fsc.promises.readFile = recorded(fsc.promises.readFile);
+    (await import('node:module')).syncBuiltinESMExports();
+}
+function filesSoFar(extra) {
+    if (!canRecord) return null;
+    const out = new Set(readFiles);
+    for (const url of loadedFiles) {
+        try {
+            const file = new URL(url).pathname;
+            out.add(process.platform === 'win32' ? decodeURIComponent(file.slice(1)) : decodeURIComponent(file));
+        } catch {}
+    }
+    for (const file of extra) out.add(path.resolve(file));
+    // Vite loads a bundled config from a temporary file it then deletes.
+    return [...out].filter((f) => !/[\\/]node_modules[\\/]/.test(f) && !/\.timestamp-\d+(-[0-9a-f]+)?\.m?js$/.test(f));
 }
 
 const svelteByPackage = new Map();
@@ -34,37 +89,90 @@ async function svelteFor(filename) {
     return loading;
 }
 
-function stylePreprocessors(config) {
-    return [config?.preprocess]
+function stylePreprocessors(preprocess) {
+    return [preprocess]
         .flat()
         .filter((p) => p && typeof p.style === 'function')
         .map((p) => ({ name: p.name, style: p.style }));
 }
 
-let stdin = '';
-process.stdin.setEncoding('utf8');
-for await (const chunk of process.stdin) stdin += chunk;
+// ConfigLoader.useFallbackPreprocessor: without a usable config the
+// language server preprocesses with svelte-preprocess when the project
+// has it.
+const fallbackByDirectory = new Map();
+function fallbackPreprocess(directory) {
+    if (fallbackByDirectory.has(directory)) return fallbackByDirectory.get(directory);
+    let preprocess = undefined;
+    try {
+        const main = createRequire(path.join(directory, 'noop.js')).resolve('svelte-preprocess');
+        const loaded = createRequire(main)(main);
+        const sveltePreprocess = loaded.default ?? loaded.sveltePreprocess ?? loaded;
+        preprocess = sveltePreprocess({
+            typescript: {
+                transpileOnly: true,
+                compilerOptions: { sourceMap: true, inlineSourceMap: false },
+            },
+        });
+    } catch {}
+    fallbackByDirectory.set(directory, preprocess);
+    return preprocess;
+}
 
-const answers = [];
-for (const { filename, source, directory } of JSON.parse(stdin)) {
+// What the language server works with for a directory: the config's own
+// preprocess, or the fallback's; and the error when the config failed.
+const factsByDirectory = new Map();
+async function facts(directory) {
+    if (factsByDirectory.has(directory)) return factsByDirectory.get(directory);
     let loaded;
     try {
         loaded = await loadConfigForDirectory(directory);
-    } catch {
-        answers.push({ notRun: true });
-        continue;
+    } catch (e) {
+        loaded = { error: '' + e };
     }
-    // A config that failed to load gets an error of its own, which this
-    // does not report.
+    let result;
     if (loaded?.error !== undefined) {
-        answers.push({ notRun: true });
-        continue;
+        const file = loaded.source === 'vite' ? 'vite.config' : 'svelte.config.js';
+        result = {
+            configured: false,
+            error: `Error in ${file}\n\n${loaded.error}`,
+            preprocess: fallbackPreprocess(directory),
+        };
+    } else if (loaded?.fallback) {
+        result = { configured: false, error: null, preprocess: fallbackPreprocess(directory) };
+    } else {
+        result = {
+            configured: !!loaded?.config?.preprocess,
+            error: null,
+            preprocess: loaded?.config?.preprocess,
+        };
     }
-    // No config (the fallback preprocessor touches no styles), or none of
-    // its preprocessors handles styles.
-    const styles = stylePreprocessors(loaded?.config);
+    result.dependencies = [
+        ...(loaded?.file ? [loaded.file] : []),
+        ...(loaded?.configFileDependencies ?? []),
+    ];
+    factsByDirectory.set(directory, result);
+    return result;
+}
+
+let stdin = '';
+process.stdin.setEncoding('utf8');
+for await (const chunk of process.stdin) stdin += chunk;
+const request = JSON.parse(stdin);
+
+const directories = [];
+for (const directory of request.directories) {
+    const f = await facts(directory);
+    directories.push({ configured: f.configured, error: f.error, dependencies: f.dependencies });
+}
+
+const components = [];
+for (const { filename, source, directory } of request.components) {
+    const f = await facts(directory);
+    const dependencies = [...f.dependencies];
+    // A config that failed to load: the component gets that error alone.
+    const styles = f.error === null ? stylePreprocessors(f.preprocess) : [];
     if (styles.length === 0) {
-        answers.push(null);
+        components.push({ outcome: null, dependencies });
         continue;
     }
     let preprocess;
@@ -72,35 +180,50 @@ for (const { filename, source, directory } of JSON.parse(stdin)) {
         preprocess = await svelteFor(filename);
     } catch {}
     if (typeof preprocess !== 'function') {
-        answers.push({ notRun: true });
+        components.push({ outcome: { notRun: true }, dependencies });
         continue;
     }
     try {
         const result = await preprocess(source, styles, { filename });
-        answers.push(
-            result.code === source
-                ? null
-                : { code: result.code, mappings: result.map?.mappings ?? '' }
-        );
+        dependencies.push(...(result.dependencies ?? []).map((d) => '' + d));
+        components.push({
+            outcome:
+                result.code === source
+                    ? null
+                    : { code: result.code, mappings: result.map?.mappings ?? '' },
+            dependencies,
+        });
     } catch (e) {
         // What the language server reads of the error.
         const field = (name, type) => (typeof e?.[name] === type ? e[name] : null);
-        answers.push({
-            error: {
-                message: field('message', 'string'),
-                formatted: field('formatted', 'string'),
-                line: field('line', 'number'),
-                column: field('column', 'number'),
-                file: field('file', 'string'),
-                cannotFindModules:
-                    e instanceof Error && e.message.startsWith('Cannot find any of modules'),
+        components.push({
+            outcome: {
+                error: {
+                    message: field('message', 'string'),
+                    formatted: field('formatted', 'string'),
+                    line: field('line', 'number'),
+                    column: field('column', 'number'),
+                    file: field('file', 'string'),
+                    cannotFindModules:
+                        e instanceof Error && e.message.startsWith('Cannot find any of modules'),
+                },
             },
+            dependencies,
         });
     }
 }
+// Every file loaded by the end, for each answer: an import may come in
+// through any of them.
+const all = filesSoFar([]);
+for (const d of directories) d.files = all && filesSoFar(d.dependencies);
+for (const c of components) c.files = all && filesSoFar(c.dependencies);
+for (const d of directories) delete d.dependencies;
+for (const c of components) delete c.dependencies;
+
 // A config or preprocessor may print too, and leave handles open (Vite,
 // watchers): the answer is the line with the marker, and the process
 // exits once it is written.
-process.stdout.write('\n\u0001svn-style-preprocess:' + JSON.stringify(answers) + '\n', () =>
-    process.exit(0)
+process.stdout.write(
+    '\n\u0001svn-style-preprocess:' + JSON.stringify({ directories, components }) + '\n',
+    () => process.exit(0)
 );

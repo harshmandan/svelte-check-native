@@ -1126,13 +1126,50 @@ pub struct StyleInput<'a> {
     pub config_directory: &'a Path,
 }
 
-/// Run the style preprocessors of each component's Svelte config over
-/// it, as svelte-check preprocesses components before compiling them.
-/// The config is found the way the language server finds it (a
+/// What the language server works with for the Svelte config of a
+/// directory.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
+pub struct ConfigFacts {
+    /// The config sets a `preprocess` of its own (the fallback
+    /// preprocessor does not count).
+    pub configured: bool,
+    /// `Error in svelte.config.js` (or `vite.config`) with Node's error,
+    /// when the config failed to load.
+    pub error: Option<String>,
+    /// The files outside `node_modules` the answer depends on; `None`
+    /// when they could not be recorded.
+    pub files: Option<Vec<PathBuf>>,
+}
+
+/// What the style preprocessors make of one component, and the files
+/// outside `node_modules` that depends on (`None` when unknown).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StyleOutcome {
+    pub preprocess: StylePreprocess,
+    pub files: Option<Vec<PathBuf>>,
+}
+
+#[derive(Deserialize)]
+struct ComponentReply {
+    outcome: Option<StyleAnswer>,
+    files: Option<Vec<PathBuf>>,
+}
+
+#[derive(Deserialize)]
+struct PreprocessReply {
+    directories: Vec<ConfigFacts>,
+    components: Vec<ComponentReply>,
+}
+
+/// The Svelte config facts of each directory in `directories`, and what
+/// its config's style preprocessors make of each component, as
+/// svelte-check preprocesses components before compiling them. The
+/// config is found the way the language server finds it (a
 /// `vite.config` with the Svelte plugin's options, else a
 /// `svelte.config`; see `load_config.js`), `explicit` being `--config`
-/// with the directory it applies below. One answer per component, in
-/// order.
+/// with the directory it applies below; without one, svelte-preprocess
+/// is the fallback when the project has it. `None` when Node could not
+/// be asked.
 ///
 /// Always on Node, which svelte-check runs on: preprocessors and the
 /// tools they load behave differently elsewhere. One process, run in
@@ -1140,33 +1177,34 @@ pub struct StyleInput<'a> {
 pub fn preprocess_styles(
     workspace: &Path,
     explicit: Option<(&Path, &Path)>,
+    directories: &[&Path],
     components: &[StyleInput<'_>],
-) -> Vec<StylePreprocess> {
+) -> Option<(Vec<ConfigFacts>, Vec<StyleOutcome>)> {
     const MARKER: &str = "\u{1}svn-style-preprocess:";
-    let not_run = || vec![StylePreprocess::NotRun; components.len()];
-    if components.is_empty() {
-        return Vec::new();
+    if directories.is_empty() && components.is_empty() {
+        return Some((Vec::new(), Vec::new()));
     }
-    let Ok(node) = which_in_path("node") else {
-        return not_run();
-    };
+    let node = which_in_path("node").ok()?;
     let argument = serde_json::json!({
         "explicit": explicit.map(|(config, root)| serde_json::json!({
             "configPath": config,
             "rootDirectory": root,
         })),
     });
-    let request: Vec<serde_json::Value> = components
-        .iter()
-        .map(|c| {
-            serde_json::json!({
-                "filename": c.file.to_string_lossy(),
-                "source": c.source,
-                "directory": c.config_directory.to_string_lossy(),
+    let request = serde_json::json!({
+        "directories": directories.iter().map(|d| d.to_string_lossy()).collect::<Vec<_>>(),
+        "components": components
+            .iter()
+            .map(|c| {
+                serde_json::json!({
+                    "filename": c.file.to_string_lossy(),
+                    "source": c.source,
+                    "directory": c.config_directory.to_string_lossy(),
+                })
             })
-        })
-        .collect();
-    let Ok(mut child) = Command::new(node)
+            .collect::<Vec<_>>(),
+    });
+    let mut child = Command::new(node)
         .arg("--input-type=module")
         .arg("-e")
         .arg(format!("{LOAD_CONFIG_JS}{PREPROCESS_JS}"))
@@ -1176,15 +1214,13 @@ pub fn preprocess_styles(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-    else {
-        return not_run();
-    };
+        .ok()?;
     let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else {
         let _ = child.kill();
         let _ = child.wait();
-        return not_run();
+        return None;
     };
-    let body = serde_json::Value::Array(request).to_string();
+    let body = request.to_string();
     // Written and read on their own threads: the child answers only once
     // it has read everything, and may print a lot meanwhile.
     let writer = thread::spawn(move || {
@@ -1207,34 +1243,33 @@ pub fn preprocess_styles(
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return not_run();
+                return None;
             }
         }
     }
     let _ = writer.join();
-    let Ok(text) = reader.join() else {
-        return not_run();
-    };
-    let Some(line) = text.lines().rev().find_map(|l| l.strip_prefix(MARKER)) else {
-        return not_run();
-    };
-    let Ok(answers) = serde_json::from_str::<Vec<Option<StyleAnswer>>>(line) else {
-        return not_run();
-    };
-    if answers.len() != components.len() {
-        return not_run();
+    let text = reader.join().ok()?;
+    let line = text.lines().rev().find_map(|l| l.strip_prefix(MARKER))?;
+    let reply: PreprocessReply = serde_json::from_str(line).ok()?;
+    if reply.directories.len() != directories.len() || reply.components.len() != components.len() {
+        return None;
     }
-    answers
+    let outcomes = reply
+        .components
         .into_iter()
-        .map(|a| match a {
-            None => StylePreprocess::Unchanged,
-            Some(StyleAnswer::Changed { code, mappings }) => {
-                StylePreprocess::Changed { code, mappings }
-            }
-            Some(StyleAnswer::Threw { error }) => StylePreprocess::Threw(error),
-            Some(StyleAnswer::NotRun { .. }) => StylePreprocess::NotRun,
+        .map(|c| StyleOutcome {
+            preprocess: match c.outcome {
+                None => StylePreprocess::Unchanged,
+                Some(StyleAnswer::Changed { code, mappings }) => {
+                    StylePreprocess::Changed { code, mappings }
+                }
+                Some(StyleAnswer::Threw { error }) => StylePreprocess::Threw(error),
+                Some(StyleAnswer::NotRun { .. }) => StylePreprocess::NotRun,
+            },
+            files: c.files,
         })
-        .collect()
+        .collect();
+    Some((reply.directories, outcomes))
 }
 
 /// The bundled CSS checker's own text: what a cached answer depends on

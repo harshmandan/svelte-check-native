@@ -62,6 +62,21 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 - A `<style>` ended by `</styles>` is read as the compiler reads it,
   and its text stays in the template as svelte2tsx leaves it.
 
+### Changed
+
+- **Faster runs.** On a 1200-component SvelteKit app a first run takes
+  about 2.0 s instead of 3.0 s, a run with nothing changed 0.30 s
+  instead of 0.40 s, and a run after one edit 1.7 s instead of 2.0 s.
+  The run after a first run no longer starts the compiler again when
+  nothing changed: SvelteKit rewriting `.svelte-kit/` with the same
+  content while the check runs no longer counts as a change. Node
+  starts earlier, is asked about each Svelte config once rather than
+  once per directory, and the preprocessing cache is a tenth of its
+  size.
+- **`--timings` shows the waits.** It has a line for the time spent
+  waiting on script and style preprocessing after the type check, one
+  for the CSS diagnostics, and marks a type check that was replayed.
+
 ## [1.15.0]
 
 Svelte compile warnings and errors now follow Svelte 5.60, including

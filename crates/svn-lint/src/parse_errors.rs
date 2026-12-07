@@ -976,6 +976,46 @@ fn static_value(attr: &Attribute, source: &str) -> StaticValue {
     .unwrap_or(StaticValue::Dynamic)
 }
 
+/// Whether the template expression at `range` is a call of
+/// `$inspect(...)` or `$inspect(...).with(...)` (`is_inspect_tag`).
+pub(crate) fn is_inspect_call(range: Range, source: &str) -> bool {
+    parse_expression(range, source, |expr| match expr.without_parentheses() {
+        Expression::CallExpression(call) => crate::scope_rune_detection::rune_keypath(&call.callee)
+            .is_some_and(|(rune, _)| rune == "$inspect" || rune == "$inspect().with"),
+        _ => false,
+    })
+    .unwrap_or(false)
+}
+
+/// The root `<svelte:options customRenderer>` attribute: its range, and
+/// whether it names a module (`true`) or opts out with `null`
+/// (`false`). `None` when it is absent or not a string or `null`
+/// (reading it is then a parse error).
+pub(crate) fn svelte_options_custom_renderer(
+    fragment: &Fragment,
+    source: &str,
+) -> Option<(Range, bool)> {
+    let options = fragment.nodes.iter().find_map(|n| match n {
+        Node::SvelteElement(se) if se.kind == SvelteElementKind::Options => Some(se),
+        _ => None,
+    })?;
+    options.attributes.iter().find_map(|attr| {
+        let name = match attr {
+            Attribute::Plain(p) => p.name.as_str(),
+            Attribute::Expression(e) => e.name.as_str(),
+            _ => return None,
+        };
+        if name != "customRenderer" {
+            return None;
+        }
+        match static_value(attr, source) {
+            StaticValue::Text(_) => Some((attr.range(), true)),
+            StaticValue::Null => Some((attr.range(), false)),
+            _ => None,
+        }
+    })
+}
+
 /// `read_options`, run once the whole template has been read: the
 /// first `<svelte:options>` at the root must have static, known
 /// attributes with valid values, and no children.
@@ -1048,6 +1088,14 @@ fn read_options(fragment: &Fragment, source: &str) -> Option<ParseFinding> {
                 if !matches!(static_value(attr, source), StaticValue::Text(ref t) if t == "injected")
                 {
                     return invalid_value("\"injected\"");
+                }
+            }
+            "customRenderer" => {
+                if !matches!(
+                    static_value(attr, source),
+                    StaticValue::Text(_) | StaticValue::Null
+                ) {
+                    return invalid_value("a string or null");
                 }
             }
             other => {

@@ -238,13 +238,6 @@ pub fn let_directive_invalid_placement() -> String {
     )
 }
 
-/// Calling a snippet function using apply, bind or call is not allowed
-pub fn render_tag_invalid_call_expression() -> String {
-    format!(
-        "Calling a snippet function using apply, bind or call is not allowed\nhttps://svelte.dev/e/render_tag_invalid_call_expression"
-    )
-}
-
 /// `{@render ...}` tags can only contain call expressions
 pub fn render_tag_invalid_expression() -> String {
     format!(
@@ -370,6 +363,28 @@ pub fn svelte_meta_invalid_placement(name: &str) -> String {
 }
 
 /// "tag" option is deprecated — use "customElement" instead
+/// Invalid transition modifier `%modifier%`. Valid modifiers are `local` and `global`
+pub fn transition_invalid_modifier(modifier: &str) -> String {
+    format!(
+        "Invalid transition modifier `{modifier}`. Valid modifiers are `local` and `global`\nhttps://svelte.dev/e/transition_invalid_modifier"
+    )
+}
+
+/// `customRenderer` cannot be set in `<svelte:options>` unless the
+/// `experimental.customRenderer` compiler option is enabled
+pub fn svelte_options_customrenderer_disabled() -> String {
+    format!(
+        "`customRenderer` cannot be set in `<svelte:options>` unless the `experimental.customRenderer` compiler option is enabled\nhttps://svelte.dev/e/svelte_options_customrenderer_disabled"
+    )
+}
+
+/// %message% is not compatible with `customRenderer`
+pub fn incompatible_with_custom_renderer(message: &str) -> String {
+    format!(
+        "{message} is not compatible with `customRenderer`\nhttps://svelte.dev/e/incompatible_with_custom_renderer"
+    )
+}
+
 pub fn svelte_options_deprecated_tag() -> String {
     format!(
         "\"tag\" option is deprecated — use \"customElement\" instead\nhttps://svelte.dev/e/svelte_options_deprecated_tag"

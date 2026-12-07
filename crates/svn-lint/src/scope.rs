@@ -619,6 +619,8 @@ struct TreeBuilder {
     /// True while walking a `{const}` / `{@const}` tag's initializer:
     /// its reads are in a variable declarator's initializer.
     in_tag_init: bool,
+    /// True while walking a plain `{EXPR}` tag in a fragment.
+    in_expression_tag: bool,
     /// Bindings our walk declares on entering a scope that the compiler
     /// declares only after walking the scope's contents (the
     /// `{:then}` / `{:catch}` values).
@@ -771,6 +773,7 @@ impl TreeBuilder {
             expr_alloc: None,
             declaration_tag_init: false,
             in_tag_init: false,
+            in_expression_tag: false,
             late_declared: Vec::new(),
             has_await: false,
             script_rule_events: Vec::new(),
@@ -1331,6 +1334,7 @@ impl TreeBuilder {
         let start_depth = self.scopes[ctx.scope.0 as usize].function_depth;
         let runes = self.runes;
         let in_tag_init = self.in_tag_init;
+        let in_expression_tag = self.in_expression_tag;
         let mut walker = ScriptWalker {
             tree: self,
             // The prepended `(` shifts every oxc span by +1; offset
@@ -1398,6 +1402,9 @@ impl TreeBuilder {
             trace_slot: None,
             callee_span: None,
             template_root_pending: true,
+            expression_tag_root: in_expression_tag,
+            expression_tag_call: None,
+            inspect_with_object: None,
             plain_function_depth: 0,
             node_spans: Vec::new(),
             state_fields: Vec::new(),
@@ -1859,6 +1866,13 @@ impl<'src> svn_analyze::template_scope::TemplateScopeVisitor for LintScopeVisito
             .walk_expr_range(range, &mut self.ctx, RefFlags::default());
     }
 
+    fn visit_expression_tag(&mut self, range: svn_core::Range) {
+        self.builder.in_expression_tag = true;
+        self.builder
+            .walk_expr_range(range, &mut self.ctx, RefFlags::default());
+        self.builder.in_expression_tag = false;
+    }
+
     fn visit_each_expression(&mut self, block: &svn_parser::EachBlock) {
         self.builder.walk_read_expression(
             block.expression_range,
@@ -2025,6 +2039,9 @@ impl TreeBuilder {
             trace_slot: None,
             callee_span: None,
             template_root_pending: false,
+            expression_tag_root: false,
+            expression_tag_call: None,
+            inspect_with_object: None,
             plain_function_depth: 0,
             node_spans: Vec::new(),
             state_fields: Vec::new(),
@@ -2801,6 +2818,15 @@ struct ScriptWalker<'b> {
     /// that statement is not an expression statement to the compiler,
     /// which sees the bare expression. Set until the walk passes it.
     template_root_pending: bool,
+    /// The template expression being walked is a plain `{EXPR}` tag in
+    /// a fragment.
+    expression_tag_root: bool,
+    /// The call that is the whole of such a tag: where a bare
+    /// `$inspect(...)` may stand.
+    expression_tag_call: Option<(u32, u32)>,
+    /// The `$inspect(...)` call that `$inspect(...).with(...)` calls
+    /// `.with` on.
+    inspect_with_object: Option<(u32, u32)>,
     /// Function declarations / expressions (not arrows) enclosing the
     /// node being walked — outside all of them, `arguments` is an
     /// error.
@@ -3338,6 +3364,9 @@ impl<'b> ScriptWalker<'b> {
                     );
                 }
                 let is_statement = !std::mem::replace(&mut self.template_root_pending, false);
+                if !is_statement && self.expression_tag_root {
+                    self.expression_tag_call = direct_call_span(&es.expression);
+                }
                 let call = is_statement
                     .then(|| direct_call_span(&es.expression))
                     .flatten();
@@ -4657,7 +4686,17 @@ impl<'b> ScriptWalker<'b> {
         let prev_callee = self
             .callee_span
             .replace(((callee.start, callee.end), (c.span.start, c.span.end)));
+        let with_object = match unwrap_ts_wrappers(&c.callee) {
+            Expression::StaticMemberExpression(member)
+                if rune_keypath(&c.callee).is_some_and(|(rune, _)| rune == "$inspect().with") =>
+            {
+                direct_call_span(&member.object)
+            }
+            _ => None,
+        };
+        let prev_with = std::mem::replace(&mut self.inspect_with_object, with_object);
         self.visit_callee(&c.callee);
+        self.inspect_with_object = prev_with;
         self.callee_span = prev_callee;
         if bump {
             self.rune_bump += 1;
@@ -4852,6 +4891,19 @@ impl<'b> ScriptWalker<'b> {
                 }
             }
             _ => {}
+        }
+        // `$inspect(...)` and `$inspect(...).with(...)` stand alone: as a
+        // statement, as the whole of a `{...}` tag in the template, or
+        // as the call `.with` is called on.
+        if (rune == "$inspect" || rune == "$inspect().with")
+            && self.statement_call != span
+            && self.expression_tag_call != span
+            && !(rune == "$inspect" && self.inspect_with_object == span)
+        {
+            errors.push((
+                Code::inspect_invalid_placement,
+                m::inspect_invalid_placement(),
+            ));
         }
         self.push_rune_errors(&root, errors, range);
     }

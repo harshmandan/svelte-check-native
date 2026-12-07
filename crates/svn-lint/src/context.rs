@@ -123,6 +123,14 @@ pub struct LintContext<'src> {
     /// Svelte config.
     pub experimental_async: bool,
 
+    /// The `experimental.customRenderer` compiler option from the
+    /// project's Svelte config.
+    pub custom_renderer_option: crate::CustomRendererOption,
+
+    /// The component renders with a custom renderer module: the
+    /// compiler skips its DOM-only checks and rejects what needs a DOM.
+    pub custom_renderer: bool,
+
     /// The first `on:` directive on an element and whether any element
     /// carries an `on*` event attribute — mixing both is an error the
     /// compiler raises once the walks are done.
@@ -187,6 +195,8 @@ impl<'src> LintContext<'src> {
             pending_template_events: std::collections::VecDeque::new(),
             template_path: Vec::new(),
             experimental_async: false,
+            custom_renderer_option: crate::CustomRendererOption::Off,
+            custom_renderer: false,
             event_directive: None,
             uses_event_attributes: false,
             uses_render_tags: false,

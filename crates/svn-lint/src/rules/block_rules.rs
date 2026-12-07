@@ -243,16 +243,23 @@ pub fn visit_const_tag(tag: &Interpolation, ctx: &mut LintContext<'_>) {
     }
 }
 
-/// `{@html}` / `{@debug}` (`HtmlTag.js`, `DebugTag.js`): the opening
-/// tag in runes mode.
+/// `{@html}` / `{@debug}` (`HtmlTag.js`, `DebugTag.js`): `{@html}` with
+/// a custom renderer, then the opening tag in runes mode.
 pub fn visit_html_or_debug_tag(tag: &Interpolation, ctx: &mut LintContext<'_>) {
+    if ctx.custom_renderer && tag.kind == svn_parser::InterpolationKind::AtHtml {
+        ctx.emit_error(
+            Code::incompatible_with_custom_renderer,
+            messages::incompatible_with_custom_renderer("`@html`"),
+            tag.range,
+        );
+    }
     if ctx.runes {
         validate_opening_tag(tag.range.start, b'@', ctx);
     }
 }
 
 /// `{@render}` (`RenderTag.js`): the opening tag, then no spread
-/// argument and no `.bind` / `.apply` / `.call` callee.
+/// argument.
 pub fn visit_render_tag(tag: &Interpolation, ctx: &mut LintContext<'_>) {
     use oxc_ast::ast::{Argument, ChainElement, Expression};
     validate_opening_tag(tag.range.start, b'@', ctx);
@@ -287,16 +294,6 @@ pub fn visit_render_tag(tag: &Interpolation, ctx: &mut LintContext<'_>) {
                 ),
             );
         }
-    }
-    let callee = call.callee.without_parentheses();
-    if let Expression::StaticMemberExpression(member) = callee
-        && matches!(member.property.name.as_str(), "bind" | "apply" | "call")
-    {
-        ctx.emit_error(
-            Code::render_tag_invalid_call_expression,
-            messages::render_tag_invalid_call_expression(),
-            tag.range,
-        );
     }
 }
 

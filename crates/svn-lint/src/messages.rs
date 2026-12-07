@@ -785,6 +785,11 @@ pub fn host_invalid_placement() -> String {
     "`$host()` can only be used inside custom element component instances\nhttps://svelte.dev/e/host_invalid_placement".to_string()
 }
 
+/// `$inspect(...)` can only be used as a standalone statement or template expression
+pub fn inspect_invalid_placement() -> String {
+    "`$inspect(...)` can only be used as a standalone statement or template expression\nhttps://svelte.dev/e/inspect_invalid_placement".to_string()
+}
+
 /// `$inspect.trace(...)` cannot be used inside a generator function
 pub fn inspect_trace_generator() -> String {
     "`$inspect.trace(...)` cannot be used inside a generator function\nhttps://svelte.dev/e/inspect_trace_generator".to_string()

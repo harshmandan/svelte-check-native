@@ -38,8 +38,10 @@ pub fn visit(
     validate_element_errors(&el.attributes, false, ctx);
 
     // A `<textarea>` gets its value from either its content or a
-    // `value` attribute, not both (`RegularElement.js`).
-    if el.name == "textarea"
+    // `value` attribute, not both (`RegularElement.js`), unless a
+    // custom renderer renders it.
+    if !ctx.custom_renderer
+        && el.name == "textarea"
         && !el.children.nodes.is_empty()
         && el.attributes.iter().any(|a| {
             matches!(
@@ -63,7 +65,7 @@ pub fn visit(
     // at a component / `<svelte:element>` / snippet. A control-flow
     // block passed on the way turns the error into the `_ssr`
     // warning (it renders as a separate template).
-    if let Some(parent) = parent_tag {
+    if let Some(parent) = parent_tag.filter(|_| !ctx.custom_renderer) {
         let mut past_parent = false;
         let mut only_warn = false;
         let mut list: Vec<&str> = vec![parent];
@@ -141,6 +143,7 @@ pub fn visit(
     // Our parser treats it as a regular Element; explicitly skip to
     // preserve byte parity.
     if bare_name != "slot"
+        && !ctx.custom_renderer
         && !is_void_element(bare_name)
         && !is_svg_element(bare_name)
         && !is_mathml_element(bare_name)
@@ -445,7 +448,9 @@ pub(crate) fn visit_attribute(
         parent,
         AttrParent::RegularElement { .. } | AttrParent::SvelteElement
     );
-    let fires_invalid_property_name = parent_is_regular_or_svelte;
+    // A custom renderer's elements aren't HTML: React-style names and
+    // `is` are theirs to give meaning to.
+    let fires_invalid_property_name = parent_is_regular_or_svelte && !ctx.custom_renderer;
     // The global handler property an undeclared `{onresize}` names is
     // checked on `<svelte:window>`, `<svelte:document>` and
     // `<svelte:body>` too.
@@ -500,7 +505,7 @@ pub(crate) fn visit_attribute(
             }
 
             // attribute_avoid_is: `is="..."` on any element.
-            if parent_is_regular_or_svelte && name == "is" {
+            if parent_is_regular_or_svelte && !ctx.custom_renderer && name == "is" {
                 let msg = messages::attribute_avoid_is();
                 ctx.emit(Code::attribute_avoid_is, msg, p.range);
             }
@@ -608,6 +613,56 @@ pub(crate) fn visit_attribute(
                     messages::let_directive_invalid_placement(),
                     d.range,
                 );
+            }
+            // `OnDirective.js`, `BindDirective.js` and
+            // `TransitionDirective.js`: what a custom renderer can't do,
+            // and the modifiers a transition takes.
+            match d.kind {
+                DirectiveKind::On if ctx.custom_renderer => ctx.emit_error(
+                    Code::incompatible_with_custom_renderer,
+                    messages::incompatible_with_custom_renderer("`on:`"),
+                    d.range,
+                ),
+                DirectiveKind::Bind
+                    if ctx.custom_renderer
+                        && d.name != "this"
+                        && matches!(
+                            parent,
+                            AttrParent::RegularElement { .. }
+                                | AttrParent::SvelteElement
+                                | AttrParent::SvelteSpecial(_)
+                        ) =>
+                {
+                    ctx.emit_error(
+                        Code::incompatible_with_custom_renderer,
+                        messages::incompatible_with_custom_renderer("`bind:`"),
+                        d.range,
+                    );
+                }
+                DirectiveKind::Transition | DirectiveKind::In | DirectiveKind::Out => {
+                    if let Some(modifier) =
+                        d.modifiers.iter().find(|m| *m != "local" && *m != "global")
+                    {
+                        ctx.emit_error(
+                            Code::transition_invalid_modifier,
+                            messages::transition_invalid_modifier(modifier),
+                            d.range,
+                        );
+                    }
+                    if ctx.custom_renderer {
+                        let directive = match d.kind {
+                            DirectiveKind::Transition => "`transition:`",
+                            DirectiveKind::In => "`in:`",
+                            _ => "`out:`",
+                        };
+                        ctx.emit_error(
+                            Code::incompatible_with_custom_renderer,
+                            messages::incompatible_with_custom_renderer(directive),
+                            d.range,
+                        );
+                    }
+                }
+                _ => {}
             }
             // `style:` takes no modifier but `important` (`StyleDirective.js`).
             if d.kind == DirectiveKind::Style

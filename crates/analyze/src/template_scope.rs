@@ -545,6 +545,13 @@ pub trait TemplateScopeVisitor {
     /// interpolation that's not `{@const …}`.
     fn visit_expr(&mut self, range: Range) {}
 
+    /// A plain `{EXPR}` tag in a fragment (not `{@html}`, `{@render}`,
+    /// `{@debug}` or an attribute value): where the compiler accepts a
+    /// bare `$inspect(...)`. Defaults to [`Self::visit_expr`].
+    fn visit_expression_tag(&mut self, range: Range) {
+        self.visit_expr(range);
+    }
+
     /// The iterable of an `{#each}` block, walked like any expression
     /// unless the visitor needs what the block knows about it.
     fn visit_each_expression(&mut self, block: &svn_parser::EachBlock) {
@@ -798,7 +805,11 @@ fn walk_node_inner<V: TemplateScopeVisitor>(node: &Node, source: &str, visitor: 
         Node::Interpolation(i) => {
             // Plain `{EXPR}` — walk the body as an expression in the
             // current scope.
-            visitor.visit_expr(i.expression_range);
+            if i.kind == svn_parser::InterpolationKind::Expression {
+                visitor.visit_expression_tag(i.expression_range);
+            } else {
+                visitor.visit_expr(i.expression_range);
+            }
         }
         // Leaf nodes — no children, no scope, nothing for the visitor.
         Node::Text(t) => visitor.visit_text(t.range),
@@ -1114,6 +1125,9 @@ mod compiler {
             {
                 let names = extract_at_const_bindings(i, source);
                 visitor.visit_at_const(&names, i.expression_range);
+            }
+            Node::Interpolation(i) if i.kind == svn_parser::InterpolationKind::Expression => {
+                visitor.visit_expression_tag(i.expression_range);
             }
             Node::Interpolation(i) => visitor.visit_expr(i.expression_range),
             Node::Text(t) => visitor.visit_text(t.range),

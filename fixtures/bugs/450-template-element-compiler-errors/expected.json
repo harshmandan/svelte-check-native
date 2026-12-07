@@ -85,12 +85,6 @@
             "code": "let_directive_invalid_placement"
         },
         {
-            "file": "src/RenderCall.svelte",
-            "line": 0,
-            "column": 28,
-            "code": "render_tag_invalid_call_expression"
-        },
-        {
             "file": "src/RenderSpread.svelte",
             "line": 0,
             "column": 70,
@@ -153,5 +147,5 @@
             "code": "block_empty"
         }
     ],
-    "_note": "Compiler errors raised while validating template elements, directives and blocks, one component per error (the compiler stops at its first error, which also drops the component's warnings). Positions and codes verified against svelte/compiler 5.55."
+    "_note": "Compiler errors raised while validating template elements, directives and blocks, one component per error (the compiler stops at its first error, which also drops the component's warnings). Positions and codes verified against svelte/compiler 5.60.2, which no longer rejects calling a snippet with .call, .apply or .bind (RenderCall)."
 }

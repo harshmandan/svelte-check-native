@@ -38,6 +38,10 @@ use crate::walk::Ancestor;
 
 /// Entry for a `<RegularElement>`.
 pub fn visit_regular(el: &Element, ctx: &mut LintContext<'_>, ancestors: &[Ancestor]) {
+    // A custom renderer has no accessibility tree to check.
+    if ctx.custom_renderer {
+        return;
+    }
     check_element(
         el.name.as_str(),
         &el.attributes,
@@ -51,6 +55,9 @@ pub fn visit_regular(el: &Element, ctx: &mut LintContext<'_>, ancestors: &[Ances
 
 /// Entry for a `<svelte:element>` dynamic element.
 pub fn visit_dynamic(se: &SvelteElement, ctx: &mut LintContext<'_>, ancestors: &[Ancestor]) {
+    if ctx.custom_renderer {
+        return;
+    }
     // Upstream passes `node.name` (literally `"svelte:element"`) into
     // check_element regardless of what `this` resolves to. Most rules
     // bail on `is_dynamic`, but `a11y_no_static_element_interactions`

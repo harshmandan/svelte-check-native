@@ -126,6 +126,8 @@ pub enum Code {
     illegal_await_expression,
     illegal_element_attribute,
     import_svelte_internal_forbidden,
+    incompatible_with_custom_renderer,
+    inspect_invalid_placement,
     inspect_trace_generator,
     inspect_trace_invalid_placement,
     invalid_arguments_usage,
@@ -165,7 +167,6 @@ pub enum Code {
     reactive_declaration_cycle,
     reactive_declaration_invalid_placement,
     reactive_declaration_module_script_dependency,
-    render_tag_invalid_call_expression,
     render_tag_invalid_expression,
     render_tag_invalid_spread_argument,
     rune_invalid_arguments,
@@ -221,6 +222,7 @@ pub enum Code {
     svelte_meta_duplicate,
     svelte_meta_invalid_content,
     svelte_meta_invalid_placement,
+    svelte_options_customrenderer_disabled,
     svelte_options_deprecated_tag,
     svelte_options_invalid_attribute,
     svelte_options_invalid_attribute_value,
@@ -239,6 +241,7 @@ pub enum Code {
     title_invalid_content,
     transition_conflict,
     transition_duplicate,
+    transition_invalid_modifier,
     typescript_invalid_feature,
     unexpected_eof,
     unexpected_reserved_word,
@@ -391,6 +394,8 @@ impl Code {
             Self::illegal_await_expression => "illegal_await_expression",
             Self::illegal_element_attribute => "illegal_element_attribute",
             Self::import_svelte_internal_forbidden => "import_svelte_internal_forbidden",
+            Self::incompatible_with_custom_renderer => "incompatible_with_custom_renderer",
+            Self::inspect_invalid_placement => "inspect_invalid_placement",
             Self::inspect_trace_generator => "inspect_trace_generator",
             Self::inspect_trace_invalid_placement => "inspect_trace_invalid_placement",
             Self::invalid_arguments_usage => "invalid_arguments_usage",
@@ -434,7 +439,6 @@ impl Code {
             Self::reactive_declaration_module_script_dependency => {
                 "reactive_declaration_module_script_dependency"
             }
-            Self::render_tag_invalid_call_expression => "render_tag_invalid_call_expression",
             Self::render_tag_invalid_expression => "render_tag_invalid_expression",
             Self::render_tag_invalid_spread_argument => "render_tag_invalid_spread_argument",
             Self::rune_invalid_arguments => "rune_invalid_arguments",
@@ -492,6 +496,9 @@ impl Code {
             Self::svelte_meta_duplicate => "svelte_meta_duplicate",
             Self::svelte_meta_invalid_content => "svelte_meta_invalid_content",
             Self::svelte_meta_invalid_placement => "svelte_meta_invalid_placement",
+            Self::svelte_options_customrenderer_disabled => {
+                "svelte_options_customrenderer_disabled"
+            }
             Self::svelte_options_deprecated_tag => "svelte_options_deprecated_tag",
             Self::svelte_options_invalid_attribute => "svelte_options_invalid_attribute",
             Self::svelte_options_invalid_attribute_value => {
@@ -516,6 +523,7 @@ impl Code {
             Self::title_invalid_content => "title_invalid_content",
             Self::transition_conflict => "transition_conflict",
             Self::transition_duplicate => "transition_duplicate",
+            Self::transition_invalid_modifier => "transition_invalid_modifier",
             Self::typescript_invalid_feature => "typescript_invalid_feature",
             Self::unexpected_eof => "unexpected_eof",
             Self::unexpected_reserved_word => "unexpected_reserved_word",
@@ -678,6 +686,8 @@ impl Code {
             "illegal_await_expression" => Some(Self::illegal_await_expression),
             "illegal_element_attribute" => Some(Self::illegal_element_attribute),
             "import_svelte_internal_forbidden" => Some(Self::import_svelte_internal_forbidden),
+            "incompatible_with_custom_renderer" => Some(Self::incompatible_with_custom_renderer),
+            "inspect_invalid_placement" => Some(Self::inspect_invalid_placement),
             "inspect_trace_generator" => Some(Self::inspect_trace_generator),
             "inspect_trace_invalid_placement" => Some(Self::inspect_trace_invalid_placement),
             "invalid_arguments_usage" => Some(Self::invalid_arguments_usage),
@@ -721,7 +731,6 @@ impl Code {
             "reactive_declaration_module_script_dependency" => {
                 Some(Self::reactive_declaration_module_script_dependency)
             }
-            "render_tag_invalid_call_expression" => Some(Self::render_tag_invalid_call_expression),
             "render_tag_invalid_expression" => Some(Self::render_tag_invalid_expression),
             "render_tag_invalid_spread_argument" => Some(Self::render_tag_invalid_spread_argument),
             "rune_invalid_arguments" => Some(Self::rune_invalid_arguments),
@@ -779,6 +788,9 @@ impl Code {
             "svelte_meta_duplicate" => Some(Self::svelte_meta_duplicate),
             "svelte_meta_invalid_content" => Some(Self::svelte_meta_invalid_content),
             "svelte_meta_invalid_placement" => Some(Self::svelte_meta_invalid_placement),
+            "svelte_options_customrenderer_disabled" => {
+                Some(Self::svelte_options_customrenderer_disabled)
+            }
             "svelte_options_deprecated_tag" => Some(Self::svelte_options_deprecated_tag),
             "svelte_options_invalid_attribute" => Some(Self::svelte_options_invalid_attribute),
             "svelte_options_invalid_attribute_value" => {
@@ -805,6 +817,7 @@ impl Code {
             "title_invalid_content" => Some(Self::title_invalid_content),
             "transition_conflict" => Some(Self::transition_conflict),
             "transition_duplicate" => Some(Self::transition_duplicate),
+            "transition_invalid_modifier" => Some(Self::transition_invalid_modifier),
             "typescript_invalid_feature" => Some(Self::typescript_invalid_feature),
             "unexpected_eof" => Some(Self::unexpected_eof),
             "unexpected_reserved_word" => Some(Self::unexpected_reserved_word),
@@ -816,7 +829,7 @@ impl Code {
 }
 
 /// All known codes, alphabetically sorted.
-pub const CODES: &[&str; 234] = &[
+pub const CODES: &[&str; 237] = &[
     "a11y_accesskey",
     "a11y_aria_activedescendant_has_tabindex",
     "a11y_aria_attributes",
@@ -933,6 +946,8 @@ pub const CODES: &[&str; 234] = &[
     "illegal_await_expression",
     "illegal_element_attribute",
     "import_svelte_internal_forbidden",
+    "incompatible_with_custom_renderer",
+    "inspect_invalid_placement",
     "inspect_trace_generator",
     "inspect_trace_invalid_placement",
     "invalid_arguments_usage",
@@ -972,7 +987,6 @@ pub const CODES: &[&str; 234] = &[
     "reactive_declaration_cycle",
     "reactive_declaration_invalid_placement",
     "reactive_declaration_module_script_dependency",
-    "render_tag_invalid_call_expression",
     "render_tag_invalid_expression",
     "render_tag_invalid_spread_argument",
     "rune_invalid_arguments",
@@ -1028,6 +1042,7 @@ pub const CODES: &[&str; 234] = &[
     "svelte_meta_duplicate",
     "svelte_meta_invalid_content",
     "svelte_meta_invalid_placement",
+    "svelte_options_customrenderer_disabled",
     "svelte_options_deprecated_tag",
     "svelte_options_invalid_attribute",
     "svelte_options_invalid_attribute_value",
@@ -1046,6 +1061,7 @@ pub const CODES: &[&str; 234] = &[
     "title_invalid_content",
     "transition_conflict",
     "transition_duplicate",
+    "transition_invalid_modifier",
     "typescript_invalid_feature",
     "unexpected_eof",
     "unexpected_reserved_word",
@@ -1117,6 +1133,8 @@ pub const COMPILER_ERROR_CODES: &[&str] = &[
     "illegal_await_expression",
     "illegal_element_attribute",
     "import_svelte_internal_forbidden",
+    "incompatible_with_custom_renderer",
+    "inspect_invalid_placement",
     "inspect_trace_generator",
     "inspect_trace_invalid_placement",
     "invalid_arguments_usage",
@@ -1141,7 +1159,6 @@ pub const COMPILER_ERROR_CODES: &[&str] = &[
     "props_invalid_pattern",
     "props_invalid_placement",
     "reactive_declaration_cycle",
-    "render_tag_invalid_call_expression",
     "render_tag_invalid_expression",
     "render_tag_invalid_spread_argument",
     "rune_invalid_arguments",
@@ -1190,6 +1207,7 @@ pub const COMPILER_ERROR_CODES: &[&str] = &[
     "svelte_meta_duplicate",
     "svelte_meta_invalid_content",
     "svelte_meta_invalid_placement",
+    "svelte_options_customrenderer_disabled",
     "svelte_options_deprecated_tag",
     "svelte_options_invalid_attribute",
     "svelte_options_invalid_attribute_value",
@@ -1207,6 +1225,7 @@ pub const COMPILER_ERROR_CODES: &[&str] = &[
     "title_invalid_content",
     "transition_conflict",
     "transition_duplicate",
+    "transition_invalid_modifier",
     "typescript_invalid_feature",
     "unexpected_eof",
     "unexpected_reserved_word",

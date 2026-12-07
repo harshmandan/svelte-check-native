@@ -8,6 +8,24 @@ use crate::messages;
 use crate::rules::element_rules::{AttrParent, visit_attribute};
 
 pub fn visit(se: &SvelteElement, ctx: &mut LintContext<'_>, ancestors: &[crate::walk::Ancestor]) {
+    // The document-level elements need a DOM, which a custom renderer
+    // doesn't have; the compiler rejects them before anything else.
+    if ctx.custom_renderer {
+        let element = match se.kind {
+            SvelteElementKind::Head => Some("`<svelte:head>`"),
+            SvelteElementKind::Window => Some("`<svelte:window>`"),
+            SvelteElementKind::Document => Some("`<svelte:document>`"),
+            SvelteElementKind::Body => Some("`<svelte:body>`"),
+            _ => None,
+        };
+        if let Some(element) = element {
+            ctx.emit_error(
+                Code::incompatible_with_custom_renderer,
+                messages::incompatible_with_custom_renderer(element),
+                se.range,
+            );
+        }
+    }
     match se.kind {
         SvelteElementKind::Element => {
             crate::rules::element_rules::validate_element_errors(&se.attributes, true, ctx);

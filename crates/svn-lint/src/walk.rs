@@ -410,6 +410,28 @@ pub fn walk_parsed(
         report_template_error(ctx);
     }
 
+    // Once the component is parsed, the compiler resolves whether it
+    // uses a custom renderer: its own `<svelte:options customRenderer>`
+    // (a module, or `null` for the DOM) or else the config's option. A
+    // component can only set it while the experimental option is on.
+    // A config function is resolved per component when the compiler
+    // runs, which a static read can't do: only the component's own
+    // option counts then.
+    let own_renderer = crate::parse_errors::svelte_options_custom_renderer(fragment, source);
+    if let Some((range, _)) = own_renderer
+        && ctx.custom_renderer_option == crate::CustomRendererOption::Off
+    {
+        ctx.emit_error(
+            Code::svelte_options_customrenderer_disabled,
+            messages::svelte_options_customrenderer_disabled(),
+            range,
+        );
+    }
+    ctx.custom_renderer = match own_renderer {
+        Some((_, module)) => module,
+        None => ctx.custom_renderer_option == crate::CustomRendererOption::Module,
+    };
+
     // Stripping TypeScript happens before analysis, so its failure
     // precedes everything else.
     if compiler_ts {
@@ -451,6 +473,24 @@ pub fn walk_parsed(
             });
         if !overridden {
             ctx.emit_error(code, message, svn_core::Range::new(0, 0));
+        }
+    }
+    // Injected styles go into the document, which a custom renderer
+    // has none of: a component asking for them is an error.
+    if ctx.custom_renderer {
+        let css = fragment.nodes.iter().find_map(|n| match n {
+            Node::SvelteElement(se) if se.kind == SvelteElementKind::Options => se
+                .attributes
+                .iter()
+                .find(|a| matches!(a, Attribute::Plain(p) if p.name == "css")),
+            _ => None,
+        });
+        if let Some(css) = css {
+            ctx.emit_error(
+                Code::incompatible_with_custom_renderer,
+                messages::incompatible_with_custom_renderer("`css: 'injected'`"),
+                css.range(),
+            );
         }
     }
 
@@ -1321,6 +1361,7 @@ fn walk_fragment_nodes(
                 }
                 if i.kind == svn_parser::InterpolationKind::Expression
                     && let Some(parent) = parent_tag
+                    && !crate::parse_errors::is_inspect_call(i.expression_range, source)
                 {
                     text_placement_error(parent, i.range, ctx);
                 }
@@ -1339,6 +1380,10 @@ fn walk_fragment_nodes(
 /// `{expression}` tag) whose parent element does not allow text
 /// (`Text.js` / `ExpressionTag.js`).
 fn text_placement_error(parent: &str, range: svn_core::Range, ctx: &mut LintContext<'_>) {
+    // A custom renderer has no HTML nesting rules.
+    if ctx.custom_renderer {
+        return;
+    }
     if let Some(msg) = crate::html5::is_tag_valid_with_parent("#text", parent) {
         ctx.emit_error(
             Code::node_invalid_placement,

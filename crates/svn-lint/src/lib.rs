@@ -65,7 +65,9 @@ use std::path::Path;
 
 pub use codes::{CODES, Code};
 pub use compat::{CompatFeatures, SvelteVersion, detect_for_workspace};
-pub use compile_options::{CompileOptionsCheck, LateOption, OptionValue, check_compile_options};
+pub use compile_options::{
+    CompileOptionsCheck, CustomRendererOption, LateOption, OptionValue, check_compile_options,
+};
 pub use context::{LintContext, Warning};
 pub use parse_rejection::{
     script_tag_rejected, template_parse_rejected, template_structure_rejected,
@@ -169,6 +171,10 @@ pub fn lint_file_or_exception(
     let mut ctx = LintContext::new(source);
     ctx.compat = compat;
     ctx.experimental_async = options.experimental_async;
+    ctx.custom_renderer_option = options
+        .compile_options
+        .as_ref()
+        .map_or(CustomRendererOption::Off, |check| check.custom_renderer);
     ctx.ts_scripts_transpiled = options.ts_scripts_transpiled;
     ctx.preprocess_configured = options.preprocess_configured;
     report_compile_options(&options, &mut ctx);
@@ -203,6 +209,10 @@ pub fn lint_parsed<'src>(
     let mut ctx = LintContext::with_positions(source, positions);
     ctx.compat = compat;
     ctx.experimental_async = options.experimental_async;
+    ctx.custom_renderer_option = options
+        .compile_options
+        .as_ref()
+        .map_or(CustomRendererOption::Off, |check| check.custom_renderer);
     ctx.ts_scripts_transpiled = options.ts_scripts_transpiled;
     ctx.preprocess_configured = options.preprocess_configured;
     ctx.bidi_last_index = options.bidi_last_index;

@@ -48,6 +48,27 @@ pub struct CompileOptionsCheck {
     pub late_error: Option<(LateOption, Code, String)>,
     /// The warnings validation emits (once per process).
     pub warnings: Vec<(Code, String)>,
+    /// What `experimental.customRenderer` asks for.
+    pub custom_renderer: CustomRendererOption,
+}
+
+/// The `experimental.customRenderer` compile option, as far as a
+/// static read of the config can tell.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CustomRendererOption {
+    /// Absent: the feature is off.
+    #[default]
+    Off,
+    /// `true`: on, every component renders to the DOM unless its
+    /// `<svelte:options customRenderer>` names a module.
+    Dom,
+    /// A module: on, every component uses it unless its
+    /// `<svelte:options customRenderer={null}>` opts out.
+    Module,
+    /// A function, resolved per component when the compiler runs: on,
+    /// but which components use a renderer can't be read statically,
+    /// so only a component's own option decides.
+    PerFile,
 }
 
 /// An option the compiler validates only when the analysis reads it.
@@ -60,7 +81,10 @@ pub enum LateOption {
 impl CompileOptionsCheck {
     /// Nothing to report.
     pub fn is_empty(&self) -> bool {
-        self.error.is_none() && self.late_error.is_none() && self.warnings.is_empty()
+        self.error.is_none()
+            && self.late_error.is_none()
+            && self.warnings.is_empty()
+            && self.custom_renderer == CustomRendererOption::Off
     }
 }
 
@@ -100,8 +124,14 @@ fn run(user: &[(String, OptionValue)], check: &mut CompileOptionsCheck) -> Step 
     string(check, "rootDir", get("rootDir"))?;
     boolean(check, "dev", get("dev"))?;
     fun(check, "warningFilter", get("warningFilter"))?;
-    let value = group(check, "experimental", get("experimental"), "async")?;
-    boolean(check, "experimental.async", &value)?;
+    let values = group_of(
+        check,
+        "experimental",
+        get("experimental"),
+        &["async", "customRenderer"],
+    )?;
+    boolean(check, "experimental.async", &values[0])?;
+    custom_renderer(check, "experimental.customRenderer", &values[1])?;
     deprecated(
         check,
         get("accessors"),
@@ -312,22 +342,33 @@ fn fun(check: &mut CompileOptionsCheck, keypath: &str, value: &OptionValue) -> S
     }
 }
 
-/// A nested option group with a single known `child` (the compiler's
-/// `object(children)`): the group must be an object (or falsy) with no
-/// other keys. Returns the value the child's validator receives —
-/// `input && input[child]`.
+/// A nested option group with a single known `child`; see
+/// [`group_of`].
 fn group(
     check: &mut CompileOptionsCheck,
     keypath: &str,
     value: &OptionValue,
     child: &str,
 ) -> Result<OptionValue, Undecided> {
+    Ok(group_of(check, keypath, value, &[child])?.remove(0))
+}
+
+/// A nested option group (the compiler's `object(children)`): the group
+/// must be an object (or falsy) with no keys but `children`. Returns the
+/// values the children's validators receive, in order —
+/// `input && input[child]`.
+fn group_of(
+    check: &mut CompileOptionsCheck,
+    keypath: &str,
+    value: &OptionValue,
+    children: &[&str],
+) -> Result<Vec<OptionValue>, Undecided> {
     match value {
-        OptionValue::Undefined => Ok(OptionValue::Undefined),
+        OptionValue::Undefined => Ok(vec![OptionValue::Undefined; children.len()]),
         OptionValue::Unknown => Err(Undecided),
         OptionValue::Object(entries) => {
             for (key, _) in entries {
-                if key != child {
+                if !children.contains(&key.as_str()) {
                     fail(
                         check,
                         Code::options_unrecognised,
@@ -335,21 +376,59 @@ fn group(
                     )?;
                 }
             }
-            Ok(entries
+            Ok(children
                 .iter()
-                .rev()
-                .find(|(k, _)| k == child)
-                .map_or(OptionValue::Undefined, |(_, v)| v.clone()))
+                .map(|child| {
+                    entries
+                        .iter()
+                        .rev()
+                        .find(|(k, _)| k == child)
+                        .map_or(OptionValue::Undefined, |(_, v)| v.clone())
+                })
+                .collect())
         }
-        // Falsy values pass the shape check and reach the child as is.
-        OptionValue::Null | OptionValue::Bool(false) => Ok(value.clone()),
-        OptionValue::Str(s) if s.is_empty() => Ok(value.clone()),
-        OptionValue::Num(n) if *n == 0.0 || n.is_nan() => Ok(value.clone()),
+        // Falsy values pass the shape check and reach each child as is.
+        OptionValue::Null | OptionValue::Bool(false) => Ok(vec![value.clone(); children.len()]),
+        OptionValue::Str(s) if s.is_empty() => Ok(vec![value.clone(); children.len()]),
+        OptionValue::Num(n) if *n == 0.0 || n.is_nan() => Ok(vec![value.clone(); children.len()]),
         _ => {
             invalid(check, format!("{keypath} should be an object"))?;
-            Ok(OptionValue::Undefined)
+            Ok(vec![OptionValue::Undefined; children.len()])
         }
     }
+}
+
+/// `experimental.customRenderer`: `true`, a module that is not a
+/// relative path, or a function. Records what it asks for.
+fn custom_renderer(check: &mut CompileOptionsCheck, keypath: &str, value: &OptionValue) -> Step {
+    check.custom_renderer = match value {
+        OptionValue::Undefined => CustomRendererOption::Off,
+        OptionValue::Bool(true) => CustomRendererOption::Dom,
+        OptionValue::Str(module) => {
+            let relative = module.strip_prefix('.').is_some_and(|rest| {
+                let rest = rest.strip_prefix('.').unwrap_or(rest);
+                rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\')
+            });
+            if relative {
+                return invalid(
+                    check,
+                    format!(
+                        "{keypath} cannot be a relative path, because it would be resolved relative to each component. Use a package name, an alias or an absolute path instead (received \"{module}\")"
+                    ),
+                );
+            }
+            CustomRendererOption::Module
+        }
+        OptionValue::Function => CustomRendererOption::PerFile,
+        OptionValue::Unknown => return Err(Undecided),
+        _ => {
+            return invalid(
+                check,
+                format!("{keypath} should be true, a string or a function, if specified"),
+            );
+        }
+    };
+    Ok(())
 }
 
 enum ListItem {

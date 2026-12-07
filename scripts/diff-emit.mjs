@@ -46,7 +46,7 @@
 
 import { readFileSync, existsSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve, dirname, join, basename, relative } from 'node:path';
-import { execSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { isTsSvelte, svelte2tsxOptions } from './svelte-check-tsgo.mjs';
@@ -257,10 +257,18 @@ async function ensureOurOverlay() {
         );
         process.exit(2);
     }
-    execSync(`"${bin}" --workspace "${workspace}" --tsconfig "${tsconfig}" --output machine`, {
-        stdio: 'inherit',
-        env: { ...process.env },
-    });
+    // The check exits 1 when it finds errors, which a file under
+    // investigation usually has: the overlays are written all the same.
+    // Only an invocation error (2) or a signal leaves nothing to read.
+    const run = spawnSync(
+        bin,
+        ['--workspace', workspace, '--tsconfig', resolve(tsconfig), '--output', 'machine'],
+        { stdio: 'inherit', env: { ...process.env } },
+    );
+    if (run.status !== 0 && run.status !== 1) {
+        console.error(`svelte-check-native did not complete (exit ${run.status ?? run.signal}).`);
+        process.exit(2);
+    }
     p = findOurs();
     if (!p) {
         console.error(`Still no overlay for ${filePath} after re-run.`);

@@ -45,9 +45,15 @@ npm install -D svelte-check-native typescript@~6 @typescript/native@npm:typescri
 npx svelte-check-native --workspace .
 ```
 
-TypeScript 7 can also come from `@typescript/native-preview` (tsgo) or [tsrs](#faster-type-checking-with-tsrs); the checker looks for them in that order.
+Supported TypeScript 7 versions are the 7.x releases (`typescript@7`, currently 7.0) and the 7.1 release candidate (`typescript@rc`):
 
-With TypeScript 7.1 or higher as `typescript`, the checker switches to svelte-check's experimental TypeScript 7 mode (also selected with `--experimental-ts7`), which is still being ported. TypeScript 7.0 as `typescript` runs in neither mode and fails, as svelte-check does.
+```sh
+npm install -D @typescript/native@npm:typescript@rc
+```
+
+TypeScript 7 can also come from [tsrs](#faster-type-checking-with-tsrs), used when none is installed as `@typescript/native`.
+
+With TypeScript 7.1 or higher as `typescript` (the release candidate included), the checker switches to svelte-check's experimental TypeScript 7 mode (also selected with `--experimental-ts7`), which is still being ported. TypeScript 7.0 as `typescript` runs in neither mode and fails, as svelte-check does.
 
 Replace `svelte-check` in your `package.json` check script, keeping your supported flags. For example:
 
@@ -63,14 +69,14 @@ Then run `npm run check` locally or in CI. A `tsconfig.json` or `jsconfig.json` 
 
 ### Faster type checking with tsrs
 
-[tsrs](https://github.com/oxc-project/tsrs) is a Rust port of the TypeScript 7 checker. In benchmarks on two SvelteKit apps (1,124 and 1,357 files), its type-check step ran **3.5–4× faster** with **2.7–3.1× less peak memory** than the TypeScript nightly it is pinned to, with identical diagnostics.
+[tsrs](https://github.com/oxc-project/tsrs) is a Rust port of the TypeScript 7 checker. In benchmarks on two SvelteKit apps (1,124 and 1,357 files), its type-check step ran **3.5–4× faster** with **2.7–3.1× less peak memory** than the TypeScript 7 build it is pinned to, with identical diagnostics.
 
 ```sh
 npm install -D tsrs
 SVN_ENGINE=tsrs npx svelte-check-native --workspace .
 ```
 
-It uses its own pinned TypeScript version, so results can differ from your installed version. Supported platforms: macOS arm64 and Linux x64/arm64 (glibc and musl). Without `SVN_ENGINE`, tsrs is used when no TypeScript 7 is installed under `@typescript/native` or `@typescript/native-preview`; with `SVN_ENGINE=tsrs` it is the only engine tried, and a missing tsrs fails without falling back. `TSGO_BIN` takes precedence.
+It uses its own pinned TypeScript version, so results can differ from your installed version. Supported platforms: macOS arm64 and Linux x64/arm64 (glibc and musl). Without `SVN_ENGINE`, tsrs is used when no TypeScript 7 is installed as `@typescript/native`; with `SVN_ENGINE=tsrs` it is the only engine tried, and a missing tsrs fails without falling back. `TSGO_BIN` takes precedence.
 
 ## Compatibility
 
@@ -79,7 +85,7 @@ The project targets parity with [`svelte-check`](https://www.npmjs.com/package/s
 | Feature or flag | Behavior |
 | --- | --- |
 | Svelte 4 and Svelte 5 | Supported, including SvelteKit projects. |
-| TypeScript engine | TypeScript 7 under `@typescript/native`, the native preview, or tsrs, next to TypeScript 5 or 6 as `typescript`; `--tsgo` is accepted for compatibility. TypeScript 7.1+ as `typescript` selects the experimental TypeScript 7 mode. |
+| TypeScript engine | TypeScript 7 (a 7.x release or the 7.1 release candidate) as `@typescript/native`, or tsrs, next to TypeScript 5 or 6 as `typescript`; `--tsgo` is accepted for compatibility. TypeScript 7.1+ as `typescript` selects the experimental TypeScript 7 mode. |
 | Svelte warnings | Native Rust pass by default. Use `--svelte-warnings bridge` to run your installed `svelte/compiler`. |
 | `--watch`, `--preserveWatchOutput` | Unsupported. Use an external watcher such as [watchexec](https://github.com/watchexec/watchexec). |
 | `--no-tsconfig` | Unsupported. A tsconfig or jsconfig is required. |
@@ -146,7 +152,7 @@ npx svelte-check-native --debug-paths
 npx svelte-check-native --tsgo-version
 ```
 
-Install TypeScript 6 as `typescript` and TypeScript 7 as `@typescript/native` (or `@typescript/native-preview`) in your project, or set `TSGO_BIN` when the compiler lives elsewhere in a monorepo.
+Install TypeScript 6 as `typescript` and TypeScript 7 as `@typescript/native` in your project, or set `TSGO_BIN` when the compiler lives elsewhere in a monorepo.
 
 ### Stale errors with `--incremental`
 

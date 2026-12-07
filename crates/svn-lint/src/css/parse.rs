@@ -238,12 +238,12 @@ impl Parser<'_> {
             let kind = if self.eat("&") {
                 Some(SimpleKind::Nesting)
             } else if self.eat("*") {
-                if self.eat("|") {
-                    self.read_namespaced_name()?;
-                }
-                Some(SimpleKind::Type {
-                    name: "*".to_string(),
-                })
+                let name = if self.eat("|") {
+                    self.read_namespaced_name()?
+                } else {
+                    "*".to_string()
+                };
+                Some(SimpleKind::Type { name })
             } else if self.eat("#") {
                 Some(SimpleKind::Id {
                     name: self.read_identifier()?,

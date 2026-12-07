@@ -135,3 +135,39 @@ fn a_second_style_is_read_then_refused() {
         ["expected_whitespace"]
     );
 }
+
+#[test]
+fn review_cases_match_the_compiler() {
+    let unused = |src: &str| -> Vec<String> {
+        lint(src, LintOptions::default())
+            .into_iter()
+            .filter(|w| w.0 == "css_unused_selector")
+            .map(|w| w.1.lines().next().unwrap_or("").to_string())
+            .collect()
+    };
+    // The parser takes `this` out of `<svelte:element>`'s attributes.
+    assert_eq!(
+        unused("<svelte:element this={x}></svelte:element><style>[this] {}</style>"),
+        ["Unused CSS selector \"[this]\""]
+    );
+    // `*|span` is a type selector for `span`.
+    assert_eq!(
+        unused("<div></div><style>*|span {}</style>"),
+        ["Unused CSS selector \"*|span\""]
+    );
+    // The tag's attributes are read before its stylesheet.
+    assert_eq!(
+        codes(
+            "<div></div>\n<style foo=\"a\" foo=\"b\">.1a{}</style>",
+            LintOptions::default()
+        ),
+        ["attribute_duplicate"]
+    );
+    // A self-closing `<style />` lacks its `>`.
+    let found = lint("<div></div>\n<style />", LintOptions::default());
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (found[0].0.as_str(), found[0].2),
+        ("expected_token", (2, 7))
+    );
+}

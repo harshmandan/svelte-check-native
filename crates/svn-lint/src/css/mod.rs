@@ -59,6 +59,17 @@ pub(crate) fn read<'d>(
     Result<StyleSheet, parse::ParseError>,
 )> {
     let style = doc.style.as_ref()?;
+    // The compiler wants the tag's `>` before reading on.
+    if let Some(slash) = self_closing_slash(style.open_tag_range, source) {
+        return Some((
+            style,
+            Err(parse::ParseError::Error {
+                code: crate::codes::Code::expected_token,
+                message: crate::messages::expected_token(">"),
+                range: svn_core::Range::new(slash, slash),
+            }),
+        ));
+    }
     let lang = svn_parser::document::language_attribute(&style.attrs)
         .map(|l| l.strip_prefix("text/").unwrap_or(l));
     if preprocess_configured && lang.is_some_and(|l| !l.is_empty() && l != "css") {
@@ -125,7 +136,8 @@ pub(crate) fn parse_error(
             }
         }
     }
-    (style.open_tag_range.start, finding)
+    // Thrown once the tag's attributes are read.
+    (style.content_range.start, finding)
 }
 
 /// What the compiler throws on a second top-level `<style>`: it reads
@@ -144,7 +156,16 @@ pub(crate) fn duplicate_style_error(
     })?;
     // A preprocessor may turn the second stylesheet into anything; only
     // the tag is known then.
-    if !preprocess_configured && let Err(error) = parse::read_style(source, tag.end) {
+    let read = match self_closing_slash(tag, source) {
+        Some(slash) => Err(parse::ParseError::Error {
+            code: crate::codes::Code::expected_token,
+            message: crate::messages::expected_token(">"),
+            range: svn_core::Range::new(slash, slash),
+        }),
+        None if preprocess_configured => Ok(()),
+        None => parse::read_style(source, tag.end).map(|_| ()),
+    };
+    if let Err(error) = read {
         let second = svn_parser::StyleSection {
             open_tag_range: tag,
             content_range: svn_core::Range::new(tag.end, tag.end),
@@ -168,7 +189,7 @@ pub(crate) fn duplicate_style_error(
         ));
     }
     Some((
-        tag.start,
+        tag.end,
         crate::parse_errors::ParseFinding {
             code: crate::codes::Code::style_duplicate,
             message: crate::messages::style_duplicate(),
@@ -178,4 +199,10 @@ pub(crate) fn duplicate_style_error(
             silent: false,
         },
     ))
+}
+
+/// Where the `/` of a self-closing `<style ... />` tag is.
+fn self_closing_slash(open_tag: svn_core::Range, source: &str) -> Option<u32> {
+    let text = source.get(open_tag.start as usize..open_tag.end as usize)?;
+    text.ends_with("/>").then(|| open_tag.end - 2)
 }

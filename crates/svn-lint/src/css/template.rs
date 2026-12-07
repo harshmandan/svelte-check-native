@@ -306,7 +306,14 @@ impl Builder<'_> {
                         if kind == Kind::SvelteElement {
                             self.nodes[id].name = "svelte:element".to_string();
                             self.elements.push(id);
-                            self.nodes[id].attributes = self.attributes(&se.attributes);
+                            // The parser takes `this` out of the attributes.
+                            let attributes: Vec<Attribute> = se
+                                .attributes
+                                .iter()
+                                .filter(|a| attribute_name(a) != Some("this"))
+                                .cloned()
+                                .collect();
+                            self.nodes[id].attributes = self.attributes(&attributes);
                         }
                         if kind == Kind::SvelteHead {
                             inner.in_head = true;

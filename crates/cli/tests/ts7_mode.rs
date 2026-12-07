@@ -113,3 +113,61 @@ fn generated_code_problems_svelte2tsx_avoids_are_not_reported() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains(" 0 ERRORS "), "{out:?}");
 }
+
+/// The program's own problems stop the check before the files' types,
+/// as svelte-check's TypeScript 7 mode reports them: with `allowJs` and
+/// no `noEmit`, emitting would overwrite `util.js` (TS5055), and the
+/// type error in the component is not reported. Nothing is written.
+#[test]
+fn problems_emitting_would_have_stop_the_check() {
+    let tmp = tempfile::tempdir().unwrap();
+    let component = "<script lang=\"ts\">\n\timport { greeting } from './util.js';\n\tlet n: number = greeting;\n</script>\n\n<p>{n}</p>\n";
+    if workspace_with(tmp.path(), true, component).is_none() {
+        return;
+    }
+    std::fs::write(
+        tmp.path().join("src/util.js"),
+        "export const greeting = 'hi';\n",
+    )
+    .unwrap();
+    let config = tmp.path().join("tsconfig.json");
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(
+        &config,
+        text.replace("\"strict\": true", "\"strict\": true, \"allowJs\": true"),
+    )
+    .unwrap();
+
+    let out = run(tmp.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains(r#"ERROR "tsconfig.json" 1:1 "Cannot write file "#)
+            && stdout.contains("because it would overwrite input file."),
+        "{out:?}"
+    );
+    assert!(!stdout.contains("src/App.svelte"), "{out:?}");
+    let mut written: Vec<_> = std::fs::read_dir(tmp.path().join("src"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    written.sort();
+    assert_eq!(written, ["App.svelte", "util.js"], "nothing may be emitted");
+
+    // With `noEmit`, there is nothing to overwrite and the files are checked.
+    std::fs::write(
+        &config,
+        text.replace(
+            "\"strict\": true",
+            "\"strict\": true, \"allowJs\": true, \"noEmit\": true",
+        ),
+    )
+    .unwrap();
+    let out = run(tmp.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains(
+            r#"ERROR "src/App.svelte" 3:6 "Type 'string' is not assignable to type 'number'.""#
+        ),
+        "{out:?}"
+    );
+}

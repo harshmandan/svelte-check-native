@@ -1,4 +1,0 @@
-{
-  "fixture": "fixtures/import-precedence",
-  "reason": "upstream svelte-check's TypeScript 7 mode runs the compiler with the tsconfig as written; the fixture's tsconfig has allowJs without noEmit, so its d.svelte.js fails with TS5055 (would overwrite input file) and every type error is dropped, including the two TS2614 the language server's expected_tsgo_content_mapper.json lists. We pass --noEmit and report them. Upstream bug: sveltejs/language-tools#3254"
-}

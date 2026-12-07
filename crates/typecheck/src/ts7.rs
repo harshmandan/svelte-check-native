@@ -14,8 +14,10 @@
 //! root config's folder.
 //!
 //! The compiler runs as `tsc -p <generated> --runExternalCode --noEmit
-//! --listFiles` (svelte-check uses the TypeScript 7 API, which neither
-//! emits nor needs the flag spelt out).
+//! --listFiles` (svelte-check uses the TypeScript 7 API, which never
+//! emits). A project that doesn't set `noEmit` also gets a
+//! `--listFilesOnly` pass for the problems emitting would have, which the
+//! API reports and `--noEmit` hides.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -138,21 +140,45 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Ts7Output, CheckError> {
             }
         };
 
-        let mut output = runner::run_with(
-            inputs.compiler,
-            &generated,
-            inputs.workspace,
-            false,
-            inputs.include_suggestions,
-            &[
-                OsString::from("--runExternalCode"),
-                OsString::from("--noEmit"),
-            ],
-            &[(inputs.shims_env, shims_value.clone())]
-                .into_iter()
-                .chain(inputs.mapper_env.iter().cloned())
-                .collect::<Vec<_>>(),
-        )?;
+        let env: Vec<(&str, OsString)> = [(inputs.shims_env, shims_value.clone())]
+            .into_iter()
+            .chain(inputs.mapper_env.iter().cloned())
+            .collect();
+        let run = |mode: &str| {
+            runner::run_with(
+                inputs.compiler,
+                &generated,
+                inputs.workspace,
+                false,
+                inputs.include_suggestions,
+                &[OsString::from("--runExternalCode"), OsString::from(mode)],
+                &env,
+            )
+        };
+        let mut output = run("--noEmit")?;
+        // svelte-check asks the TypeScript 7 API for a project's problems
+        // in tsc's order and stops at the first stage that has any:
+        // config, syntax, then the program's own (its options and global
+        // problems), then the files' types. Those program problems
+        // include what emitting would break, such as an input file it
+        // would overwrite (TS5055), when the tsconfig doesn't set
+        // `noEmit`. `--noEmit` hides those, and emitting would write to
+        // the project, so a project that emits gets them from a pass that
+        // only builds the program; when it has any, they are the
+        // project's problems, unless the files already fail to parse.
+        let emits = !svn_core::tsconfig::winning_field(&chain, |f| f.compiler_options.no_emit)
+            .is_some_and(|(_, no_emit)| no_emit);
+        if emits
+            && !output
+                .diagnostics
+                .iter()
+                .any(|d| (1000..2000).contains(&d.code))
+        {
+            let program = run("--listFilesOnly")?;
+            if !program.diagnostics.is_empty() {
+                output = program;
+            }
+        }
         if let Some(copy) = copy {
             copy.attribute_to_project(&mut output, inputs.workspace);
         }

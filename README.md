@@ -9,7 +9,9 @@
 
 </div>
 
-Fast CLI type checking for **Svelte 4, Svelte 5, and SvelteKit**, written in Rust and powered by TypeScript 7's native compiler.
+Fast CLI type checking and linting for **Svelte 4, Svelte 5, and SvelteKit**, written in Rust and powered by TypeScript 7's native compiler.
+
+It reports everything `svelte-check` reports: TypeScript errors, Svelte compiler errors and warnings (accessibility, runes, unused CSS selectors and the rest), and CSS diagnostics for `<style>` blocks.
 
 Use it in place of `svelte-check` in check scripts, CI, and pre-commit hooks. It supports familiar flags and output formats, with [compatibility differences](#compatibility) documented below.
 
@@ -17,24 +19,26 @@ Use it in place of `svelte-check` in check scripts, CI, and pre-commit hooks. It
 
 ## Performance
 
-Recorded on a SvelteKit + TypeScript monorepo with **1,357 `.svelte` files**.
+Recorded on a SvelteKit + TypeScript monorepo app with **1,206 `.svelte` files** (1,357 checked files with its SvelteKit route modules).
 
-| Tool | Cold | Warm | After an edit | Errors / warnings / files with problems |
+| Tool | Cold | Nothing changed | After an edit | Errors / warnings / files with problems |
 | --- | ---: | ---: | ---: | ---: |
-| **svelte-check-native** | **2.8 s** | **0.3 s** | **2.5 s** | 7 / 49 / 23 |
-| **svelte-check-native (tsrs)** | **1.5 s** | **0.3 s** | **1.4 s** | 7 / 49 / 23 |
-| svelte-check | 27.4 s | 27.2 s | 27.3 s | 7 / 49 / 23 |
-| svelte-check --tsgo | 13.3 s | 13.6 s | 13.7 s | 7 / 49 / 23 |
+| **svelte-check-native** | **2.1 s** | **0.07 s** | **1.8 s** | 7 / 53 / 25 |
+| **svelte-check-native (tsrs)** | **1.7 s** | **0.07 s** | **1.1 s** | 7 / 53 / 25 |
+| svelte-check | 25.7 s | 27.7 s | 27.0 s | 7 / 53 / 25 |
+| svelte-check --tsgo | 12.0 s | 11.7 s | 11.7 s | 7 / 53 / 25 |
 
-Benched on M1 Pro with 8 CPU. svelte-check-native `1.12.1` (mean of four runs) and svelte-check `4.7.8` with `--tsgo` (mean of two runs) both type-check with TypeScript `7.1.0-beta`; tsrs `0.25.0` is pinned to the same TypeScript. svelte-check without `--tsgo` (mean of two runs) uses the project's TypeScript `6.0.2`. The project is on svelte `5.55.4`.
+Benched on M1 Pro with 8 CPU. svelte-check-native (built from `main` after `1.15.0`; median of nine runs) type-checks with TypeScript `7.1.1-rc`, and tsrs `7.1.0-rc.1` is pinned to the same TypeScript. svelte-check `4.7.8` (mean of two runs) uses the project's TypeScript `6.0.2`, and with `--tsgo` the project's `@typescript/native-preview` `7.0.0-dev.20260618.1`. The project is on svelte `5.55.4`. Every tool reports all three diagnostic sources: TypeScript, Svelte and CSS.
+
+A run with nothing changed since the last one prints that run's stored results instead of checking again.
 
 ```sh
-svelte-check-native --tsconfig tsconfig.svn-parity.json --diagnostic-sources 'ts,svelte'
+svelte-check-native --tsconfig tsconfig.svn-parity.json
 ```
 
 The monorepo's `tsconfig.json` sets `composite: true`. With `incremental` off, which is how svelte-check type-checks, TypeScript then stops at error TS6379 and checks nothing. So every tool is benchmarked against `tsconfig.svn-parity.json`, which extends it with `composite`, `incremental` and declaration output turned off ([the recipe](./scripts/parity-rigs.json)).
 
-See the [benchmark script](./scripts/bench.mjs) for the cold, warm, and single-file-edit scenarios.
+See the [benchmark script](./scripts/bench.mjs) for the cold, nothing-changed (`warm`), and single-file-edit scenarios.
 
 ## Quick start
 
@@ -69,7 +73,7 @@ Then run `npm run check` locally or in CI. A `tsconfig.json` or `jsconfig.json` 
 
 ### Faster type checking with tsrs
 
-[tsrs](https://github.com/oxc-project/tsrs) is a Rust port of the TypeScript 7 checker. In benchmarks on two SvelteKit apps (1,124 and 1,357 files), its type-check step ran **3.5–4× faster** with **2.7–3.1× less peak memory** than the TypeScript 7 build it is pinned to, with identical diagnostics.
+[tsrs](https://github.com/oxc-project/tsrs) is a Rust port of the TypeScript 7 checker. In benchmarks on two SvelteKit apps (1,124 and 1,357 checked files) with tsrs `7.1.0-rc.1`, its type-check step ran **2× faster** with **2.3–2.5× less peak memory** than the TypeScript `7.1.1-rc` build it is pinned to, with identical diagnostics.
 
 ```sh
 npm install -D tsrs
@@ -109,10 +113,10 @@ The project targets parity with [`svelte-check`](https://www.npmjs.com/package/s
 | --- | --- |
 | Svelte 4 and Svelte 5 | Supported, including SvelteKit projects. |
 | TypeScript engine | TypeScript 7 (a 7.x release or the 7.1 release candidate) as `@typescript/native`, or tsrs, next to TypeScript 5 or 6 as `typescript`; `--tsgo` is accepted for compatibility. TypeScript 7.1+ as `typescript` selects the experimental TypeScript 7 mode. |
-| Svelte warnings | Native Rust pass by default. Use `--svelte-warnings bridge` to run your installed `svelte/compiler`. |
+| Svelte errors and warnings | Native Rust pass by default, covering the template, the scripts and the `<style>` block. Use `--svelte-warnings bridge` to run your installed `svelte/compiler`. |
 | `--watch`, `--preserveWatchOutput` | Unsupported. Use an external watcher such as [watchexec](https://github.com/watchexec/watchexec). |
 | `--no-tsconfig` | Unsupported. A tsconfig or jsconfig is required. |
-| `--diagnostic-sources css` | Accepted, but CSS language-service diagnostics are not bundled. |
+| CSS diagnostics | The checks svelte-check runs on each `<style>` (vscode-css-languageservice), from a bundled copy of the same code, on `bun` or `node`. Without a JavaScript runtime they are skipped with a note. `--diagnostic-sources` without `css` turns them off. |
 | `--incremental` | Opt-in, as in upstream. See [cache troubleshooting](#troubleshooting). |
 
 Run `npx svelte-check-native --help` for the full CLI reference.
@@ -145,7 +149,8 @@ Run `npx svelte-check-native --help` for the full CLI reference.
 | Variable | Purpose |
 | --- | --- |
 | `TSGO_BIN` | Override compiler discovery with an absolute path to a native `tsc`/`tsgo` binary or JavaScript wrapper. Takes precedence over `SVN_ENGINE`. |
-| `SVN_ENGINE=tsrs` | Opt into the [tsrs engine](#faster-type-checking-with-tsrs-opt-in). |
+| `SVN_ENGINE=tsrs` | Opt into the [tsrs engine](#faster-type-checking-with-tsrs). |
+| `SVN_DISABLE_REPLAY` | Always run the full check. By default a run with nothing changed since the last one prints that run's stored results. |
 | `SVN_BRIDGE_WORKERS` | Set the `svelte/compiler` worker count. Defaults to half the cores, capped at 8; uses performance-core count on Apple Silicon. |
 | `SVN_DISABLE_ENHANCE` | Disable the additional checks described under `--disable-enhance`. |
 | `CLAUDECODE=1` | Default to `machine` output when running from Claude Code, matching upstream. |
@@ -194,14 +199,14 @@ If this comes from your own types, check for a `UnionToRecord<T>` that round-tri
 
 ## How it works
 
-The Rust CLI parses and analyzes Svelte files, generates a TypeScript overlay, invokes the selected native compiler, and maps diagnostics back to the original source. Svelte warnings come from the native lint pass or an optional JavaScript compiler bridge.
+The Rust CLI parses and analyzes Svelte files, generates a TypeScript overlay, invokes the selected native compiler, and maps diagnostics back to the original source. Svelte errors and warnings come from the native lint pass or an optional JavaScript compiler bridge, and CSS diagnostics from a bundled copy of the language service svelte-check uses.
 
 | Crate | Responsibility |
 | --- | --- |
 | [`parser`](./crates/parser) | Parse Svelte source into an AST. |
 | [`analyze`](./crates/analyze) | Analyze runes, props, events, bindings, and scope. |
 | [`emit`](./crates/emit) | Generate the TypeScript overlay and rewrite imports. |
-| [`svn-lint`](./crates/svn-lint) | Produce Svelte compiler warnings in Rust. |
+| [`svn-lint`](./crates/svn-lint) | Produce Svelte compiler errors and warnings in Rust. |
 | [`svelte-compiler`](./crates/svelte-compiler) | Bridge to the project's `svelte/compiler` through persistent Bun/Node workers. |
 | [`typecheck`](./crates/typecheck) | Manage the overlay, compiler invocation, incremental cache, and diagnostic mapping. |
 | [`enhance`](./crates/enhance) | Add checks beyond upstream tsgo mode. |
@@ -213,8 +218,6 @@ Script and template-expression syntax errors come from [`acorn-rs`](https://gith
 ## Contributing
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for setup, tests, and parity requirements, and the [changelog](./CHANGELOG.md) for release history.
-
-CSS language-service diagnostics remain on the roadmap.
 
 ## Acknowledgments
 

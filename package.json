@@ -2,7 +2,7 @@
   "private": true,
   "name": "svelte-check-native-monorepo",
   "version": "1.15.0",
-  "description": "Monorepo root for svelte-check-native — a fast CLI type-checker for Svelte 4 and Svelte 5 projects, written in Rust, powered by tsgo. The published npm package lives at npm/svelte-check-native/.",
+  "description": "Monorepo root for svelte-check-native — a fast CLI type checker and linter for Svelte 4 and Svelte 5 projects, written in Rust, powered by TypeScript 7. The published npm package lives at npm/svelte-check-native/.",
   "keywords": [
     "svelte",
     "sveltekit",

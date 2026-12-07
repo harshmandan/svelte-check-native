@@ -71,7 +71,7 @@ function mainPackageJson(v) {
   return {
     name: MAIN_PKG,
     version: v,
-    description: `Fast CLI type-checker for Svelte 4 and Svelte 5 projects. Drop-in replacement for svelte-check, written in Rust, powered by tsgo.`,
+    description: `Fast CLI type checker and linter for Svelte 4 and Svelte 5 projects. Drop-in replacement for svelte-check, written in Rust, powered by TypeScript 7.`,
     keywords: [
       'svelte',
       'sveltekit',

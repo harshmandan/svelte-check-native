@@ -56,6 +56,14 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 14
+    # The dev `typescript` mirrors upstream svelte-check's own dev setup
+    # (TypeScript 6, with 7.1 as `@typescript/native`). TypeScript 7.0 as
+    # `typescript` makes svelte-check fail, so a major bump waits until
+    # upstream moves.
+    ignore:
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
     groups:
       npm:
         patterns:

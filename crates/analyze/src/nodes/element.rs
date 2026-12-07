@@ -10,13 +10,7 @@ use crate::walker::{AnalyzeVisitor, BubbledDomEventScope};
 
 pub(crate) fn visit(v: &mut AnalyzeVisitor<'_>, e: &Element) {
     let ctx = WalkCtx { source: v.source };
-    walk_attributes(
-        &e.attributes,
-        &mut v.summary,
-        &mut v.counters,
-        &ctx,
-        Some(e.name.as_str()),
-    );
+    walk_attributes(&e.attributes, &mut v.summary, &mut v.counters, &ctx);
     collect_bubbled_dom_events(&e.attributes, BubbledDomEventScope::Element, &mut v.summary);
     // `<slot [name="X"] [attr=…]>`: capture for emit's `slots:`
     // literal. Walks the attrs and skips any whose expression

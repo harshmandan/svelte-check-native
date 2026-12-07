@@ -1,7 +1,7 @@
 //! Void-reference registry.
 //!
 //! Every name the emit crate synthesizes (`__svn_tpl_check`,
-//! `__svn_action_attrs_N`, `__svn_bind_pair_N`, store aliases, prop locals,
+//! `__svn_bind_pair_N`, store aliases, prop locals,
 //! template-referenced identifiers, etc.) is registered here during analyze.
 //! Emit then writes a single consolidated `void (a, b, c, ...);` block at
 //! the end of `$$render`, which is what stops `noUnusedLocals` from firing

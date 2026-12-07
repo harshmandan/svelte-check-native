@@ -13,10 +13,6 @@ function $$render_e40e2c10() {
 	const setStr = (v: string) => { s = v }
     ;(async () => {
         // template type-check body (incremental)
-        let __svn_action_attrs_0: any = {};
-        void __svn_action_attrs_0;
-        let __svn_action_attrs_1: any = {};
-        void __svn_action_attrs_1;
         let __svn_bind_pair_0: [() => any, (v: any) => void] = [() => undefined as any, () => {}];
         void __svn_bind_pair_0;
         let __svn_bind_pair_1: [() => any, (v: any) => void] = [() => undefined as any, () => {}];

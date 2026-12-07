@@ -23,7 +23,6 @@ use crate::emit_bind_pair_declarations;
 use crate::emit_buffer::EmitBuffer;
 use crate::emit_is_ts;
 use crate::emit_template_body;
-use crate::nodes::action::emit_legacy_action_attrs;
 use crate::process_instance_script_content::ExportedLocalInfo;
 use crate::props_emit::write_slots_field_type;
 // SVELTE-4-COMPAT: `<slot>` detection.
@@ -109,7 +108,6 @@ pub(crate) fn emit_template_check_fn(
     }
     buf.push_str("(async () => {\n");
     buf.push_str("        // template type-check body (incremental)\n");
-    emit_legacy_action_attrs(buf.raw_string_mut(), summary, is_ts);
     emit_bind_pair_declarations(buf.raw_string_mut(), summary, is_ts);
     // Index component instantiations by source byte offset so the
     // template walker can emit each prop-check inline at the component

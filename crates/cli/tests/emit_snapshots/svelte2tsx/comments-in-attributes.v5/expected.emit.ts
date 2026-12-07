@@ -5,8 +5,6 @@ function $$render_e40e2c10() {
     let x = $state();
     ;(async () => {
         // template type-check body (incremental)
-        /** @type {any} */ let __svn_action_attrs_0 = {};
-        void __svn_action_attrs_0;
             const __svn_action_0 = __svn_ensure_action(action(__svn_map_element_tag('div'), (params)));
         { svelteHTML.createElement("div", __svn_union(__svn_action_0), {
             // comment

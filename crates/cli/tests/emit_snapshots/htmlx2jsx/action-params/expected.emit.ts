@@ -3,12 +3,6 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        /** @type {any} */ let __svn_action_attrs_0 = {};
-        void __svn_action_attrs_0;
-        /** @type {any} */ let __svn_action_attrs_1 = {};
-        void __svn_action_attrs_1;
-        /** @type {any} */ let __svn_action_attrs_2 = {};
-        void __svn_action_attrs_2;
             const __svn_action_0 = __svn_ensure_action(blink(__svn_map_element_tag('h1'), (500,2)));
         { svelteHTML.createElement("h1", __svn_union(__svn_action_0), {});             void __svn_action_0;
         }

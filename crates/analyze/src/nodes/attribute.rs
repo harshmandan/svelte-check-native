@@ -7,7 +7,6 @@
 
 use svn_parser::{Attribute, Directive, DirectiveKind};
 
-use crate::nodes::action::handle_use_directive;
 use crate::nodes::binding::handle_bind_directive;
 use crate::walker::{Counters, TemplateSummary};
 
@@ -26,32 +25,27 @@ pub(crate) fn walk_attributes(
     summary: &mut TemplateSummary,
     counters: &mut Counters,
     ctx: &WalkCtx<'_>,
-    parent_tag: Option<&str>,
 ) {
     for attr in attrs {
         if let Attribute::Directive(d) = attr {
-            walk_directive(d, summary, counters, ctx, parent_tag);
+            walk_directive(d, summary, counters, ctx);
         }
     }
 }
 
-/// Per-arm dispatcher. Only `Use` and `Bind` carry analyze logic
-/// today; the remaining `DirectiveKind` variants (`On`, `Class`,
-/// `Style`, `Transition`, `In`, `Out`, `Animate`, `Let`) fall
-/// through to the `_ => {}` arm and are picked up elsewhere
-/// (component-side `on:` collection in `inline_component`,
-/// element-side `on:` bubbling in `event_handler`, etc.).
+/// Per-kind dispatcher. Only `Bind` carries analyze logic here; the
+/// other kinds are picked up elsewhere (component-side `on:` collection
+/// in `inline_component`, element-side `on:` bubbling in
+/// `event_handler`) or need nothing from this pass: a `use:` action is
+/// type-checked by the call emit writes for it.
 fn walk_directive(
     d: &Directive,
     summary: &mut TemplateSummary,
     counters: &mut Counters,
     ctx: &WalkCtx<'_>,
-    parent_tag: Option<&str>,
 ) {
-    match d.kind {
-        DirectiveKind::Use => handle_use_directive(d, summary, counters, parent_tag),
-        DirectiveKind::Bind => handle_bind_directive(d, summary, counters, ctx.source),
-        _ => {}
+    if d.kind == DirectiveKind::Bind {
+        handle_bind_directive(d, summary, counters, ctx.source);
     }
 }
 

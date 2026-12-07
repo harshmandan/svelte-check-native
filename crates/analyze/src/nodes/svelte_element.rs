@@ -18,7 +18,7 @@ pub(crate) fn visit(v: &mut AnalyzeVisitor<'_>, s: &SvelteElement) {
     // runtime. Pass None so emit picks the generic HTMLElement
     // overload; actions that require a narrower base will
     // TS2345 against HTMLElement, matching user intent.
-    walk_attributes(&s.attributes, &mut v.summary, &mut v.counters, &ctx, None);
+    walk_attributes(&s.attributes, &mut v.summary, &mut v.counters, &ctx);
     // `<svelte:component this={X}>` and `<svelte:self>` carry
     // props / events / bindings just like a regular `<Component>`
     // instantiation, so route them through the same machinery with

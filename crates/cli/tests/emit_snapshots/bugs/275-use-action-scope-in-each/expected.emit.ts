@@ -10,8 +10,6 @@ function $$render_e40e2c10() {
     let active = 0
     ;(async () => {
         // template type-check body (incremental)
-        let __svn_action_attrs_0: any = {};
-        void __svn_action_attrs_0;
         for (let item of __svn_each_items(items)) {
             let index = 1;
             (index);

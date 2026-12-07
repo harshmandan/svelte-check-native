@@ -3,9 +3,6 @@
 //! Single AST walk that visits every node and dispatches to the relevant
 //! collectors:
 //!
-//! - `use:` directives → register `__svn_action_attrs_N` in
-//!   [`VoidRefRegistry`] (one per directive, counter shared workspace-wide
-//!   per component).
 //! - `bind:foo={getter, setter}` → register `__svn_bind_pair_N`.
 //! - `bind:this={x}` where `x` is a simple identifier → record `x` as a
 //!   bind-target. Emit later rewrites the matching `let x: T;` declaration
@@ -48,15 +45,6 @@ pub struct TemplateSummary {
     /// would itself cause false positives. Component-prop checking for
     /// those shapes is a future expansion.
     pub component_instantiations: SmallVec<ComponentInstantiation, 4>,
-    /// One entry per `use:ACTION={PARAMS}` directive encountered. Emit
-    /// uses this to generate `__svn_ensure_action(ACTION(__svn_map_element_tag('TAG'), (PARAMS)))`
-    /// — a real call that forces TypeScript to contextually type the
-    /// PARAMS expression against `ACTION`'s declared second parameter.
-    /// Without this, the params expression (often a callback whose
-    /// destructure we want type-checked, e.g. `use:enhance={({formData}) => …}`)
-    /// emits unanchored and every destructure silently passes as
-    /// implicit `any`.
-    pub action_directives: SmallVec<ActionDirective, 2>,
     /// True when any `<ChildComponent on:EVENT />` bare re-dispatch
     /// directive was seen (the `on:EVENT` form with no `={…}` value —
     /// event bubbling). Drives the default-export Props-widen path
@@ -274,34 +262,6 @@ pub enum SlotAttr {
     /// the SlotHandler port wires this through; for now nothing
     /// produces it (`collect_slot_def` skips spreads).
     Spread { expr: SlotAttrExpr },
-}
-
-/// One `use:NAME={PARAMS}` directive site. Populated by the template
-/// walker; consumed by emit to produce the upstream-shaped call:
-///
-/// ```ts
-/// const __svn_action_<index> = __svn_ensure_action(
-///     <action_name>(__svn_map_element_tag('<tag_name>'), (<params_range>))
-/// );
-/// ```
-#[derive(Debug, Clone)]
-pub struct ActionDirective {
-    /// The N in `__svn_action_<N>` — shared counter with the
-    /// `__svn_action_attrs_<N>` void-ref registration so the two
-    /// synthesized names stay aligned per directive.
-    pub index: usize,
-    /// The action's identifier (e.g. `enhance`). Actions in Svelte
-    /// must be simple local identifiers — no dotted / computed forms
-    /// at the directive site.
-    pub action_name: SmolStr,
-    /// Parent element's tag (e.g. `form`, `div`). `None` for
-    /// `<svelte:element>` where the tag is runtime-dynamic — emit
-    /// falls back to the generic `HTMLElement` overload.
-    pub tag_name: Option<SmolStr>,
-    /// Range of the expression in `use:NAME={EXPR}`. `None` for the
-    /// bare `use:NAME` form (no `={…}` value); emit just calls the
-    /// action with the element and no params.
-    pub params_range: Option<Range>,
 }
 
 /// What a component instantiation is constructed from.
@@ -732,7 +692,6 @@ fn handler_depths(fragment: &Fragment) -> std::collections::HashMap<u32, u32> {
 
 #[derive(Default)]
 pub(crate) struct Counters {
-    pub(crate) action_attrs: usize,
     pub(crate) bind_pair: usize,
 }
 
@@ -965,23 +924,6 @@ mod tests {
     }
 
     #[test]
-    fn use_directive_registers_action_attrs() {
-        // Each `use:foo` directive needs an `__svn_action_attrs_N` holder
-        // declared in the template-check function so its inferred attribute
-        // type doesn't go unused.
-        let s = walk_str(r#"<div use:tooltip={{ text: 'hi' }}>x</div>"#);
-        assert!(s.void_refs.contains("__svn_action_attrs_0"));
-    }
-
-    #[test]
-    fn multiple_use_directives_get_unique_indices() {
-        let s = walk_str(r#"<div use:a use:b><span use:c /></div>"#);
-        assert!(s.void_refs.contains("__svn_action_attrs_0"));
-        assert!(s.void_refs.contains("__svn_action_attrs_1"));
-        assert!(s.void_refs.contains("__svn_action_attrs_2"));
-    }
-
-    #[test]
     fn bind_pair_registers_bind_pair() {
         // `bind:foo={getter, setter}` declares a tuple holder; without a
         // void-reference, TypeScript flags it as unused.
@@ -1013,19 +955,21 @@ mod tests {
 
     #[test]
     fn directives_in_nested_elements_are_walked() {
-        let s = walk_str("<div><span use:tooltip /></div>");
-        assert!(s.void_refs.contains("__svn_action_attrs_0"));
+        let s = walk_str("<div><input bind:value={() => g(), (v) => s(v)} /></div>");
+        assert!(s.void_refs.contains("__svn_bind_pair_0"));
     }
 
     #[test]
     fn directives_in_block_body_are_walked() {
-        let s = walk_str("{#if cond}<div use:focus />{/if}");
-        assert!(s.void_refs.contains("__svn_action_attrs_0"));
+        let s = walk_str("{#if cond}<input bind:value={() => g(), (v) => s(v)} />{/if}");
+        assert!(s.void_refs.contains("__svn_bind_pair_0"));
     }
 
     #[test]
     fn each_alternate_branch_walked() {
-        let s = walk_str("{#each items as i}<x />{:else}<div use:focus />{/each}");
-        assert!(s.void_refs.contains("__svn_action_attrs_0"));
+        let s = walk_str(
+            "{#each items as i}<x />{:else}<input bind:value={() => g(), (v) => s(v)} />{/each}",
+        );
+        assert!(s.void_refs.contains("__svn_bind_pair_0"));
     }
 }

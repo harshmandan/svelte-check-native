@@ -3,8 +3,6 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        /** @type {any} */ let __svn_action_attrs_0 = {};
-        void __svn_action_attrs_0;
         { svelteHTML.createElement("h1", {
             "on:click": (()=>console.log("click")),
         });

@@ -72,12 +72,11 @@ pub(crate) fn emit_bind_pair_declarations(
 ///   - script-declared bindings that are referenced from the template
 ///     (component imports, locals only used in markup)
 ///
-/// NOT covered here (intentionally): `__svn_action_attrs_N` and
-/// `__svn_bind_pair_N`. Those names are declared *inside* the inner
-/// `__svn_tpl_check` function and self-voided there. Voiding them
-/// in the outer scope as well would fire TS2304 (cannot find name)
-/// since the inner declarations aren't visible from the outer
-/// function.
+/// NOT covered here (intentionally): `__svn_bind_pair_N`. Those names
+/// are declared *inside* the inner `__svn_tpl_check` function and
+/// self-voided there. Voiding them in the outer scope as well would
+/// fire TS2304 (cannot find name) since the inner declarations aren't
+/// visible from the outer function.
 pub(crate) fn emit_void_block<'a>(
     out: &mut String,
     summary: &'a TemplateSummary,
@@ -91,7 +90,7 @@ pub(crate) fn emit_void_block<'a>(
         }
     };
     for name in summary.void_refs.names() {
-        if name.starts_with("__svn_action_attrs_") || name.starts_with("__svn_bind_pair_") {
+        if name.starts_with("__svn_bind_pair_") {
             continue;
         }
         emit(out, name);

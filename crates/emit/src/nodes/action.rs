@@ -1,43 +1,11 @@
-//! `use:ACTION={PARAMS}` action-directive emission, plus the legacy
-//! `__svn_action_attrs_N` compat shims kept alive for void-block
-//! consumers.
+//! `use:ACTION={PARAMS}` action-directive emission.
 //!
 //! Mirrors upstream svelte2tsx's
 //! `language-tools/packages/svelte2tsx/src/htmlxtojsx_v2/nodes/Action.ts`.
 
 use std::fmt::Write;
 
-use svn_analyze::TemplateSummary;
-
 use crate::emit_buffer::EmitBuffer;
-
-/// Register the legacy `let __svn_action_attrs_N: any = {};` compat
-/// shims at the top of `__svn_tpl_check`. These are registered names
-/// consumed by downstream void-ref emission. The actual `use:` action
-/// calls that type-check params against action signatures are emitted
-/// inline per-element by [`emit_dom_action_decls`] — so scope-bound
-/// identifiers referenced inside the params expression
-/// (`{#each items as item, i}`'s `i`, `{@const}` declarations, snippet
-/// parameters) stay visible in the emitted TS.
-pub(crate) fn emit_legacy_action_attrs(out: &mut String, summary: &TemplateSummary, is_ts: bool) {
-    // Declare and self-void the legacy `__svn_action_attrs_N` bindings
-    // here, inside `__svn_tpl_check`, so external references (e.g.
-    // template spreads that consumed the action's declared
-    // `$$_attributes`) still resolve. `emit_void_block` deliberately
-    // skips these names in the outer scope — the declarations aren't
-    // visible there, so an outer `void __svn_action_attrs_N;` would
-    // fire TS2304.
-    for name in summary.void_refs.names() {
-        if name.starts_with("__svn_action_attrs_") {
-            if is_ts {
-                let _ = writeln!(out, "        let {name}: any = {{}};");
-            } else {
-                let _ = writeln!(out, "        /** @type {{any}} */ let {name} = {{}};");
-            }
-            let _ = writeln!(out, "        void {name};");
-        }
-    }
-}
 
 /// Emit `const __svn_action_N = __svn_ensure_action(...)` declarations
 /// for each `use:` directive on an element. Runs BEFORE the

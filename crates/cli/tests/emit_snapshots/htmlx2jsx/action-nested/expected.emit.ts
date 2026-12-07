@@ -3,16 +3,6 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        /** @type {any} */ let __svn_action_attrs_0 = {};
-        void __svn_action_attrs_0;
-        /** @type {any} */ let __svn_action_attrs_1 = {};
-        void __svn_action_attrs_1;
-        /** @type {any} */ let __svn_action_attrs_2 = {};
-        void __svn_action_attrs_2;
-        /** @type {any} */ let __svn_action_attrs_3 = {};
-        void __svn_action_attrs_3;
-        /** @type {any} */ let __svn_action_attrs_4 = {};
-        void __svn_action_attrs_4;
             const __svn_action_0 = __svn_ensure_action(svgAction(__svn_map_element_tag('svg')));
         { svelteHTML.createElement("svg", __svn_union(__svn_action_0), {});             void __svn_action_0;
         }

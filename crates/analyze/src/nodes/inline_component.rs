@@ -20,7 +20,7 @@ pub(crate) fn visit(v: &mut AnalyzeVisitor<'_>, c: &Component) {
     // `__svn_map_element_tag(tag: string)` overload resolves
     // unknown tags to `HTMLElement` so the pattern doesn't break
     // the program.
-    walk_attributes(&c.attributes, &mut v.summary, &mut v.counters, &ctx, None);
+    walk_attributes(&c.attributes, &mut v.summary, &mut v.counters, &ctx);
     // SVELTE-4-COMPAT: whether a text `slot="x"` names a parent slot.
     let fills_parent_slot = v.components_in_slot_position.contains(&c.range.start);
     collect_component_instantiation(c, fills_parent_slot, v.source, &mut v.summary);

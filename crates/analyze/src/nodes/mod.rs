@@ -8,7 +8,6 @@
 //! in `walker.rs` / `template_scope.rs` and their ref collection in
 //! `template_refs.rs`.
 
-pub mod action;
 pub mod attribute;
 pub mod await_pending_catch_block;
 pub mod binding;

@@ -2847,13 +2847,6 @@ export let f = 'f';
     }
 
     #[test]
-    fn use_directive_emits_action_attrs() {
-        let out = emit_str("<div use:tooltip>x</div>");
-        assert!(out.contains("__svn_action_attrs_0"));
-        assert!(out.contains("let __svn_action_attrs_0"));
-    }
-
-    #[test]
     fn bind_pair_emits_bind_pair_declaration() {
         let out = emit_str("<input bind:value={() => g(), (v) => s(v)} />");
         assert!(out.contains("__svn_bind_pair_0"));
@@ -2876,13 +2869,15 @@ export let f = 'f';
         // operator is unused"). Each synthesized name gets its own
         // `void X;` line, and we should never emit the parenthesized
         // multi-name form.
-        let out = emit_str("<div use:a use:b>x</div>");
+        let out = emit_str(
+            "<input bind:value={() => g(), (v) => s(v)} /><input bind:value={() => h(), (v) => t(v)} />",
+        );
         assert!(
             !out.contains("    void ("),
             "no parenthesized void(...) form expected:\n{out}"
         );
-        assert!(out.contains("void __svn_action_attrs_0;"));
-        assert!(out.contains("void __svn_action_attrs_1;"));
+        assert!(out.contains("void __svn_bind_pair_0;"));
+        assert!(out.contains("void __svn_bind_pair_1;"));
     }
 
     #[test]

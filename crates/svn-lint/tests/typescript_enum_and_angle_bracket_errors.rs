@@ -306,10 +306,9 @@ const CASES: &[(&str, Expected)] = &[
         "<script lang=\"ts\">x = { m<let>() {} };</script>",
         Some(("js_parse_error", "The keyword 'let' is reserved", 26, 26)),
     ),
-    // A declared function: a reserved word passes for a name there.
     (
         "<script lang=\"ts\">declare function f<let>(): void;</script>",
-        None,
+        Some(("js_parse_error", "The keyword 'let' is reserved", 37, 37)),
     ),
     (
         "<script lang=\"ts\">function f<await>() {}</script>",

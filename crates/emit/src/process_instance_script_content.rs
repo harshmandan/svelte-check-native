@@ -468,6 +468,11 @@ pub fn split_imports_parsed(
         }
         hoisted_byte_offsets.push(effective_start as u32);
         let stmt_hoisted_start = hoisted.len();
+        // A statement that follows code on its line (`let a; import a
+        // from 'x'`) is padded out to its column, blanked as the body
+        // blanks it, so columns still line up with the source.
+        let line_start = content[..effective_start].rfind('\n').map_or(0, |i| i + 1);
+        hoisted.extend(std::iter::repeat_n(' ', effective_start - line_start));
         hoisted.push_str(&content[effective_start..end]);
         if !content[effective_start..end].ends_with('\n') {
             hoisted.push('\n');

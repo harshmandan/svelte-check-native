@@ -1,0 +1,101 @@
+{
+    "errors": [
+        {
+            "file": "src/ImportTwice.svelte",
+            "line": 1,
+            "column": 7,
+            "code": 2300
+        },
+        {
+            "file": "src/ImportTwice.svelte",
+            "line": 1,
+            "column": 7,
+            "code": 6133
+        },
+        {
+            "file": "src/ImportTwice.svelte",
+            "line": 1,
+            "column": 28,
+            "code": 2300
+        },
+        {
+            "file": "src/ImportTwice.svelte",
+            "line": 1,
+            "column": 28,
+            "code": "js_parse_error"
+        },
+        {
+            "file": "src/LetThenImport.svelte",
+            "line": 1,
+            "column": 4,
+            "code": 6133
+        },
+        {
+            "file": "src/LetThenImport.svelte",
+            "line": 1,
+            "column": 14,
+            "code": 6133
+        },
+        {
+            "file": "src/LetThenImport.svelte",
+            "line": 1,
+            "column": 14,
+            "code": "js_parse_error"
+        },
+        {
+            "file": "src/SpecifierTwice.svelte",
+            "line": 1,
+            "column": 9,
+            "code": 2300
+        },
+        {
+            "file": "src/SpecifierTwice.svelte",
+            "line": 1,
+            "column": 9,
+            "code": 6133
+        },
+        {
+            "file": "src/SpecifierTwice.svelte",
+            "line": 1,
+            "column": 12,
+            "code": 2300
+        },
+        {
+            "file": "src/SpecifierTwice.svelte",
+            "line": 1,
+            "column": 12,
+            "code": "js_parse_error"
+        },
+        {
+            "file": "src/UseStrictDefault.svelte",
+            "line": 1,
+            "column": 0,
+            "code": "js_parse_error"
+        },
+        {
+            "file": "src/UseStrictDefault.svelte",
+            "line": 1,
+            "column": 9,
+            "code": 6133
+        },
+        {
+            "file": "src/UseStrictDefault.svelte",
+            "line": 1,
+            "column": 11,
+            "code": 1346
+        },
+        {
+            "file": "src/UseStrictDefault.svelte",
+            "line": 1,
+            "column": 11,
+            "code": 6133
+        },
+        {
+            "file": "src/UseStrictDefault.svelte",
+            "line": 1,
+            "column": 20,
+            "code": 1347
+        }
+    ],
+    "_note": "Script errors svelte-check reports for a <script lang=\"ts\">, which it reads with @sveltejs/acorn-typescript 1.0.13 after TypeScript transpiles it: an import clashes with any declaration of its name, in acorn's words with no full stop, and 'use strict' with a default parameter is an error. Our parser had followed acorn-typescript's unreleased source, which lets both pass. Two statements on one line also keep their columns when the import is moved to the top of the overlay."
+}

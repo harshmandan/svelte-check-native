@@ -806,10 +806,7 @@ impl<'s> Pruner<'s, '_> {
         let t = self.template;
         let mut result = Siblings::new();
         let mut current = node;
-        loop {
-            let Some(fragment) = t.node(current).parent else {
-                break;
-            };
+        while let Some(fragment) = t.node(current).parent {
             let nodes = &t.node(fragment).nodes;
             let at = nodes.iter().position(|&n| n == current);
             let mut j: isize = match (at, direction) {
@@ -1151,11 +1148,10 @@ fn unescape(name: &str) -> String {
 /// The compiler's `unquote`.
 fn unquote(s: &str) -> String {
     let chars: Vec<char> = s.chars().collect();
-    let quoted = match (chars.first(), chars.last()) {
-        (Some('\''), Some('\'')) => true,
-        (Some('"'), _) => true,
-        _ => false,
-    };
+    let quoted = matches!(
+        (chars.first(), chars.last()),
+        (Some('\''), Some('\'')) | (Some('"'), _)
+    );
     if quoted {
         let end = chars.len().saturating_sub(1).max(1);
         chars[1.min(chars.len())..end].iter().collect()

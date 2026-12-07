@@ -172,10 +172,12 @@ pub(crate) fn build(
     source: &str,
     scopes: Option<&ScopeTree>,
     queried: &std::collections::HashSet<String>,
+    custom_renderer: bool,
 ) -> Template {
     let mut b = Builder {
         source,
         queried,
+        custom_renderer,
         nodes: Vec::new(),
         elements: Vec::new(),
         snippets: Vec::new(),
@@ -194,6 +196,9 @@ pub(crate) fn build(
 struct Builder<'s> {
     source: &'s str,
     queried: &'s std::collections::HashSet<String>,
+    /// The component has a custom renderer, which keeps a `<textarea>`'s
+    /// children as they are.
+    custom_renderer: bool,
     nodes: Vec<TNode>,
     elements: Vec<Id>,
     /// Every snippet, with its name's range.
@@ -282,9 +287,21 @@ impl Builder<'_> {
                 let id = self.push(kind, Some(parent));
                 self.nodes[id].name = el.name.to_string();
                 self.nodes[id].name_lower = el.name.to_lowercase();
+                // The analysis moves dynamic `<textarea>` content into a
+                // `value` attribute and empties the element
+                // (`RegularElement.js`).
+                let textarea_value = (kind == Kind::RegularElement
+                    && el.name == "textarea"
+                    && !self.custom_renderer)
+                    .then(|| self.textarea_value(&el.children))
+                    .flatten();
                 if kind == Kind::RegularElement {
                     self.elements.push(id);
                     self.nodes[id].attributes = self.attributes(&el.attributes);
+                }
+                if let Some(value) = textarea_value {
+                    self.nodes[id].attributes.push(value);
+                    return Some(id);
                 }
                 let mut inner = stack;
                 if kind == Kind::RegularElement {
@@ -316,7 +333,14 @@ impl Builder<'_> {
                 let id = self.push(kind, Some(parent));
                 match kind {
                     Kind::SvelteComponent | Kind::SvelteSelf => {
-                        self.component(id, &se.attributes, &se.children, stack, true);
+                        // The parser takes `<svelte:component this>` out of
+                        // the attributes, so it is no prop.
+                        let attributes = if kind == Kind::SvelteComponent {
+                            without_first_this(&se.attributes)
+                        } else {
+                            se.attributes.clone()
+                        };
+                        self.component(id, &attributes, &se.children, stack, true);
                     }
                     _ => {
                         let mut inner = stack;
@@ -325,12 +349,7 @@ impl Builder<'_> {
                             self.nodes[id].name_lower = "svelte:element".to_string();
                             self.elements.push(id);
                             // The parser takes `this` out of the attributes.
-                            let attributes: Vec<Attribute> = se
-                                .attributes
-                                .iter()
-                                .filter(|a| attribute_name(a) != Some("this"))
-                                .cloned()
-                                .collect();
+                            let attributes = without_first_this(&se.attributes);
                             self.nodes[id].attributes = self.attributes(&attributes);
                         }
                         if kind == Kind::SvelteHead {
@@ -546,6 +565,53 @@ impl Builder<'_> {
         attributes.iter().map(|a| self.attribute(a)).collect()
     }
 
+    /// The `value` attribute the analysis makes of a `<textarea>`'s
+    /// content when it is more than one node or not plain text: its
+    /// chunks are the content's text (a leading newline stripped) and
+    /// expressions. `None` when the content stays as it is.
+    fn textarea_value(&self, children: &Fragment) -> Option<Attr> {
+        let nodes = &children.nodes;
+        if nodes.is_empty() || (nodes.len() == 1 && matches!(nodes[0], Node::Text(_))) {
+            return None;
+        }
+        let value = if self.queried.contains("value") {
+            let chunks: Vec<Option<Vec<String>>> = nodes
+                .iter()
+                .enumerate()
+                .map(|(i, node)| match node {
+                    Node::Text(t) => {
+                        let raw = t.range.slice(self.source);
+                        let raw = if i == 0 {
+                            raw.strip_prefix("\r\n")
+                                .or_else(|| raw.strip_prefix('\n'))
+                                .unwrap_or(raw)
+                        } else {
+                            raw
+                        };
+                        Some(vec![
+                            crate::html_decode::decode_character_references(raw, true).into_owned(),
+                        ])
+                    }
+                    Node::Interpolation(i) if i.kind == InterpolationKind::Expression => {
+                        with_expression(self.source, i.expression_range, |e| {
+                            possible_values(e, false)
+                        })
+                        .flatten()
+                    }
+                    _ => None,
+                })
+                .collect();
+            AttrValue::Values(combinations(&chunks))
+        } else {
+            AttrValue::Unread
+        };
+        Some(Attr::Plain {
+            name: "value".to_string(),
+            name_lower: "value".to_string(),
+            value,
+        })
+    }
+
     fn attribute(&self, attribute: &Attribute) -> Attr {
         let (name, range_value) = match attribute {
             Attribute::Spread(_) => return Attr::Spread,
@@ -608,6 +674,16 @@ impl Builder<'_> {
             value,
         }
     }
+}
+
+/// The attributes the parser leaves on `<svelte:component>` and
+/// `<svelte:element>`: it takes out the first `this` (`element.js`).
+fn without_first_this(attributes: &[Attribute]) -> Vec<Attribute> {
+    let mut out = attributes.to_vec();
+    if let Some(at) = out.iter().position(|a| attribute_name(a) == Some("this")) {
+        out.remove(at);
+    }
+    out
 }
 
 fn attribute_name(attribute: &Attribute) -> Option<&str> {
@@ -804,8 +880,14 @@ fn js_number(n: f64) -> String {
     if n.is_infinite() {
         return "Infinity".to_string();
     }
+    // `-0` prints as `0` in JavaScript.
+    if n == 0.0 {
+        return "0".to_string();
+    }
+    // Rust's `Display` writes the shortest digits that read back as `n`,
+    // as JavaScript's `String(n)` does, in positional notation.
     if n.fract() == 0.0 && n.abs() < 1e21 {
-        return format!("{n:.0}");
+        return format!("{n}");
     }
     let s = format!("{n}");
     if n.abs() >= 1e21 || (n != 0.0 && n.abs() < 1e-6) {

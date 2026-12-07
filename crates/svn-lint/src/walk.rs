@@ -746,8 +746,13 @@ pub fn walk_parsed(
             ctx.emit_error(code, message, range);
         } else if !ctx.errored {
             let queried = crate::css::prune::queried_attributes(sheet.sheet);
-            let template =
-                crate::css::template::build(fragment, source, ctx.scope_tree.as_ref(), &queried);
+            let template = crate::css::template::build(
+                fragment,
+                source,
+                ctx.scope_tree.as_ref(),
+                &queried,
+                ctx.custom_renderer,
+            );
             let synthetic = crate::css::prune::Synthetic::new();
             match crate::css::prune::prune(&sheet, &template, &synthetic) {
                 Ok(()) => unused_selectors = crate::css::warn::unused(sheet.sheet, source),

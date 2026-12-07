@@ -160,6 +160,17 @@ pub(crate) fn answers(
     explicit: Option<(&Path, &Path)>,
     items: Vec<Item>,
 ) -> Vec<Answer> {
+    answers_and_inputs(workspace, explicit, items).0
+}
+
+/// [`answers`], with every path the answers were worked out from
+/// besides the components themselves: the config and tool files hashed,
+/// and each place a config was looked for, found or not.
+pub(crate) fn answers_and_inputs(
+    workspace: &Path,
+    explicit: Option<(&Path, &Path)>,
+    items: Vec<Item>,
+) -> (Vec<Answer>, Vec<PathBuf>) {
     let cache_dir = svn_typecheck::cache::CacheLayout::for_workspace(workspace)
         .root
         .join("styles");
@@ -275,7 +286,7 @@ pub(crate) fn answers(
         }
     }
 
-    items
+    let answers = items
         .iter()
         .zip(&item_environments)
         .map(|(item, env)| Answer {
@@ -292,7 +303,14 @@ pub(crate) fn answers(
                 .remove(&item.idx)
                 .unwrap_or(StylePreprocess::NotRun),
         })
-        .collect()
+        .collect();
+    let mut inputs: Vec<PathBuf> = probes.0.into_inner().into_keys().collect();
+    if let Ok(hashed) = hashes.0.into_inner() {
+        inputs.extend(hashed.into_keys());
+    }
+    inputs.sort();
+    inputs.dedup();
+    (answers, inputs)
 }
 
 /// The config files the language server's search looks for in a
@@ -503,12 +521,13 @@ where
 
 /// The preprocessing running beside the type check (default mode).
 pub(crate) struct Running {
-    handle: Option<std::thread::JoinHandle<Vec<Answer>>>,
+    handle: Option<std::thread::JoinHandle<(Vec<Answer>, Vec<PathBuf>)>>,
 }
 
 impl Running {
-    /// The answers, once the thread is done.
-    pub(crate) fn join(mut self) -> Vec<Answer> {
+    /// The answers and the paths they were worked out from (see
+    /// [`answers_and_inputs`]), once the thread is done.
+    pub(crate) fn join(mut self) -> (Vec<Answer>, Vec<PathBuf>) {
         self.handle
             .take()
             .and_then(|h| h.join().ok())
@@ -542,7 +561,7 @@ pub(crate) fn start(
             let explicit = explicit
                 .as_ref()
                 .map(|(config, root)| (config.as_path(), root.as_path()));
-            answers(&workspace, explicit, items)
+            answers_and_inputs(&workspace, explicit, items)
         })
         .ok()?;
     Some(Running {

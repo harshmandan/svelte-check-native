@@ -232,8 +232,25 @@ pub fn set_incremental(on: bool) {
     INCREMENTAL.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-pub(crate) fn incremental() -> bool {
+pub fn incremental() -> bool {
     INCREMENTAL.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether the previous run's type check of `workspace` still stands:
+/// nothing the compiler reads has changed since. Judged against the
+/// overlay that run left in the cache, so it holds only for a caller
+/// that knows a fresh overlay would be the same (none of the sources the
+/// overlay is generated from has changed).
+pub fn type_check_is_current(
+    workspace: &Path,
+    user_tsconfig: &Path,
+    include_suggestions: bool,
+) -> bool {
+    replay::is_current(
+        &CacheLayout::for_workspace(workspace),
+        user_tsconfig,
+        include_suggestions,
+    )
 }
 
 pub fn check(

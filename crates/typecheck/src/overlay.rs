@@ -565,10 +565,10 @@ pub fn build(
                     // Without the enhancement (or for a component it
                     // doesn't take) there is nothing to list; say so
                     // rather than silently checking a smaller program.
-                    eprintln!(
+                    svn_core::notes::say(format!(
                         "svelte-check-native: warning: `files` entry {entry} lies outside the \
                          workspace and was not type-checked"
-                    );
+                    ));
                 }
                 mapped
             }

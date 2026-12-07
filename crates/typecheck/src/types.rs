@@ -209,7 +209,7 @@ pub enum InputKind {
 }
 
 /// A single mapped-back diagnostic ready for presentation.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CheckDiagnostic {
     /// Original `.svelte` (or `.ts`/`.js`) source path.
     pub source_path: PathBuf,
@@ -249,7 +249,7 @@ pub struct CheckDiagnostic {
 /// natively in machine output (`"code": 6133` vs
 /// `"code": "state_referenced_locally"`), so editors and CI parsers
 /// can route by type.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum DiagnosticCode {
     Numeric(u32),
     Slug(String),
@@ -281,7 +281,7 @@ impl std::fmt::Display for DiagnosticCode {
 /// emits for each diagnostic (`"js"` covers both TS and JS — same
 /// backend; `"svelte"` is compiler diagnostics; `"css"` is CSS-linter
 /// diagnostics, reserved here for when we add a CSS pass).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DiagnosticSource {
     Js,
     Ts,

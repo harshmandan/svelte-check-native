@@ -1,0 +1,138 @@
+//! A run nothing has changed for is answered from the previous run's
+//! stored results, and a run something has changed for is not.
+
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+fn write(path: &Path, content: &str) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("create dir");
+    }
+    fs::write(path, content).expect("write fixture file");
+}
+
+/// A scratch workspace inside the repo, where the compiler is found by
+/// walking up to the repo's `node_modules`.
+fn workspace_temp() -> tempfile::TempDir {
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("repo root");
+    tempfile::Builder::new()
+        .prefix("run-cache-scratch-")
+        .tempdir_in(repo_root)
+        .expect("tempdir in repo")
+}
+
+struct Run {
+    /// The diagnostics lines, without their timestamps.
+    diagnostics: Vec<String>,
+    /// Whether the run was answered from the stored results.
+    replayed: bool,
+}
+
+fn run(workspace: &Path, extra: &[&str]) -> Run {
+    let out = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+        .args(["--workspace", workspace.to_str().unwrap()])
+        .args(["--output", "machine", "--timings"])
+        .args(extra)
+        .env_remove("SVN_DISABLE_REPLAY")
+        .output()
+        .expect("binary should run");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    Run {
+        diagnostics: stdout
+            .lines()
+            .filter(|l| l.contains(" ERROR ") || l.contains(" WARNING "))
+            .map(|l| l.split_once(' ').map_or(l, |(_, rest)| rest).to_string())
+            .collect(),
+        replayed: stderr.contains("nothing changed (replayed)"),
+    }
+}
+
+/// Run until a run is answered from the stored results. A run is only
+/// stored when every file it read was written before it began, which a
+/// run started right after the fixture was written may not see.
+fn run_until_replayed(workspace: &Path) -> Run {
+    for _ in 0..5 {
+        let run = run(workspace, &[]);
+        if run.replayed {
+            return run;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+    }
+    panic!("no run was answered from the stored results");
+}
+
+const BROKEN: &str = "<script lang=\"ts\">\n  const n: number = 'text';\n</script>\n\n<p>{n}</p>\n";
+const FIXED: &str = "<script lang=\"ts\">\n  const n: number = 1;\n</script>\n\n<p>{n}</p>\n";
+
+#[test]
+fn an_unchanged_workspace_is_answered_from_the_previous_run() {
+    let ws = workspace_temp();
+    let root = ws.path();
+    write(
+        &root.join("tsconfig.json"),
+        r#"{ "compilerOptions": { "strict": true, "noEmit": true, "target": "es2022", "module": "esnext", "moduleResolution": "bundler", "skipLibCheck": true }, "include": ["src/**/*"] }"#,
+    );
+    write(&root.join("src/App.svelte"), BROKEN);
+    write(&root.join("src/lib.ts"), "export const one = 1;\n");
+
+    let first = run(root, &[]);
+    assert!(!first.replayed, "the first run has nothing to replay");
+    assert_eq!(first.diagnostics.len(), 1, "{:?}", first.diagnostics);
+
+    let again = run_until_replayed(root);
+    assert_eq!(again.diagnostics, first.diagnostics);
+
+    // What is checked differs, so the stored results don't answer it.
+    let other_flags = run(root, &["--disable-enhance"]);
+    assert!(!other_flags.replayed);
+    run_until_replayed(root);
+
+    // An edited component is checked again.
+    write(&root.join("src/App.svelte"), FIXED);
+    let fixed = run(root, &[]);
+    assert!(!fixed.replayed);
+    assert!(fixed.diagnostics.is_empty(), "{:?}", fixed.diagnostics);
+    run_until_replayed(root);
+
+    // So is an edited module...
+    write(
+        &root.join("src/lib.ts"),
+        "export const one: number = 'one';\n",
+    );
+    let module_broken = run(root, &[]);
+    assert!(!module_broken.replayed);
+    assert_eq!(module_broken.diagnostics.len(), 1);
+    run_until_replayed(root);
+
+    // ...and a new component.
+    write(&root.join("src/Other.svelte"), BROKEN);
+    let created = run(root, &[]);
+    assert!(!created.replayed);
+    assert_eq!(created.diagnostics.len(), 2, "{:?}", created.diagnostics);
+}
+
+#[test]
+fn the_kill_switch_turns_it_off() {
+    let ws = workspace_temp();
+    let root = ws.path();
+    write(
+        &root.join("tsconfig.json"),
+        r#"{ "compilerOptions": { "strict": true, "noEmit": true, "module": "esnext", "moduleResolution": "bundler", "skipLibCheck": true }, "include": ["src/**/*"] }"#,
+    );
+    write(&root.join("src/App.svelte"), FIXED);
+    run_until_replayed(root);
+    let out = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+        .args(["--workspace", root.to_str().unwrap()])
+        .args(["--output", "machine", "--timings"])
+        .env("SVN_DISABLE_REPLAY", "1")
+        .output()
+        .expect("binary should run");
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("nothing changed"));
+}

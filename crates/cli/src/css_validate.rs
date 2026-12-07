@@ -54,8 +54,8 @@ impl Answers {
     /// Say on stderr when components went unchecked.
     pub(crate) fn note_if_not_run(&self) {
         if self.not_run {
-            eprintln!(
-                "svelte-check-native: CSS diagnostics were not checked: no JavaScript runtime (node or bun) answered"
+            svn_core::notes::say_once(
+                "svelte-check-native: CSS diagnostics were not checked: no JavaScript runtime (node or bun) answered",
             );
         }
     }

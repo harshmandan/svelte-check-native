@@ -281,10 +281,10 @@ impl Worker {
                 // the file was skipped, then return whatever warnings we
                 // do have.
                 if let Some(msg) = parsed.error.as_deref() {
-                    eprintln!(
+                    svn_core::notes::say_once(format!(
                         "svelte-check-native: bridge error on {}: {msg}",
                         filename.display(),
-                    );
+                    ));
                 }
                 return Ok(parsed.warnings.into_iter().map(Into::into).collect());
             }
@@ -400,7 +400,7 @@ fn pump_stderr<R: Read + Send + 'static>(reader: R) {
             Ok(_) => {
                 let trimmed = line.trim_end_matches(['\n', '\r']);
                 if !trimmed.is_empty() {
-                    eprintln!("svelte-check-native [bridge]: {trimmed}");
+                    svn_core::notes::say_once(format!("svelte-check-native [bridge]: {trimmed}"));
                 }
             }
             Err(_) => return,
@@ -791,10 +791,10 @@ fn compile_chunk(
             Err(e) => {
                 // One bad file doesn't kill the whole run: it gets an
                 // empty result, and the reason is said.
-                eprintln!(
+                svn_core::notes::say_once(format!(
                     "svelte-check-native: svelte/compiler gave no answer for {}: {e}",
                     path.display()
-                );
+                ));
                 out.push((path, Vec::new()));
                 // The unread reply would otherwise answer the next file.
                 worker = Worker::spawn_on(svelte_pkg, workspace, runtime, config)?;

@@ -33,6 +33,7 @@
 //!   different stages of the pipeline.
 
 pub mod diagnostic;
+pub mod notes;
 pub mod position;
 pub mod range;
 pub mod sveltekit;

@@ -481,25 +481,7 @@ fn walk_include_roots(overlay: &serde_json::Value, layout: &CacheLayout) -> Vec<
             // TypeScript regardless of the exclude list. `.git` never
             // contributes program files.
             let walk_node_modules = root.components().any(|c| c.as_os_str() == "node_modules");
-            walkdir::WalkDir::new(root)
-                .into_iter()
-                .filter_entry(move |e| {
-                    let name = e.file_name();
-                    if name == ".git" {
-                        return false;
-                    }
-                    !(e.file_type().is_dir() && !walk_node_modules && name == "node_modules")
-                })
-                .filter_map(|e| e.ok())
-                .filter(|e| e.file_type().is_file())
-                .filter(|e| {
-                    e.path()
-                        .extension()
-                        .and_then(|s| s.to_str())
-                        .is_some_and(|ext| PROGRAM_EXTENSIONS.contains(&ext))
-                })
-                .filter_map(|e| stat_file(e.path()))
-                .collect::<Vec<_>>()
+            walk_stats(root, walk_node_modules)
         })
         .collect();
     stats.extend(single_files.iter().filter_map(|f| stat_file(f)));
@@ -511,6 +493,74 @@ fn walk_include_roots(overlay: &serde_json::Value, layout: &CacheLayout) -> Vec<
     stats.sort_by(|a, b| a.path.cmp(&b.path));
     stats.dedup();
     stats
+}
+
+/// The stat of every program-candidate file under `dir`. Directories
+/// are read in parallel: the walk covers the project's sources and our
+/// own cache, thousands of files, on every run. Symlinks are neither
+/// followed nor listed.
+fn walk_stats(dir: &Path, walk_node_modules: bool) -> Vec<FileStat> {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut stats = Vec::new();
+    let mut subdirs = Vec::new();
+    for entry in read.filter_map(Result::ok) {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        let name = entry.file_name();
+        if file_type.is_dir() {
+            if name != ".git" && (walk_node_modules || name != "node_modules") {
+                subdirs.push(entry.path());
+            }
+        } else if file_type.is_file() {
+            let path = entry.path();
+            if path
+                .extension()
+                .and_then(|s| s.to_str())
+                .is_some_and(|ext| PROGRAM_EXTENSIONS.contains(&ext))
+            {
+                stats.extend(stat_file(&path));
+            }
+        }
+    }
+    let below: Vec<Vec<FileStat>> = subdirs
+        .par_iter()
+        .map(|dir| walk_stats(dir, walk_node_modules))
+        .collect();
+    stats.extend(below.into_iter().flatten());
+    stats
+}
+
+/// Whether the previous run's compiler output still stands: nothing the
+/// compiler reads has changed since, judged against the overlay tsconfig
+/// that run left in the cache. For a caller that has established its
+/// own inputs are unchanged, so that a fresh overlay would be that one.
+pub(crate) fn is_current(
+    layout: &CacheLayout,
+    user_tsconfig: &Path,
+    include_suggestions: bool,
+) -> bool {
+    let Ok(overlay_text) = std::fs::read_to_string(&layout.overlay_tsconfig) else {
+        return false;
+    };
+    let Ok(tsgo) = crate::discover(&layout.workspace) else {
+        return false;
+    };
+    ReplayContext::compute(
+        layout,
+        &overlay_text,
+        user_tsconfig,
+        &tsgo,
+        include_suggestions,
+        false,
+    )
+    .is_some_and(|ctx| {
+        ctx.previous
+            .as_ref()
+            .is_some_and(|previous| previous.fingerprint.matches(&ctx.fingerprint))
+    })
 }
 
 enum GlobPrefix {

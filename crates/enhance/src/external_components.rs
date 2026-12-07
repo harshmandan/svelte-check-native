@@ -61,6 +61,10 @@ pub struct ExternalComponents {
     /// would be looked up in the wrong `package.json`; a relative path
     /// reaches the same file through the root's `rootDirs` pair.
     pub import_rewrites: Vec<(PathBuf, Vec<(String, String)>)>,
+    /// Every file the walk read or probed beyond the entries it was
+    /// given, outside `node_modules`: what the result depends on besides
+    /// those entries and the installed packages.
+    pub read: Vec<PathBuf>,
 }
 
 /// Follow the imports of `entries` — the workspace's components and
@@ -89,6 +93,7 @@ pub fn external_components(
     let resolver = Resolver::new(compiler_resolve_options(tsconfig));
     let known: HashSet<&Path> = known.iter().map(PathBuf::as_path).collect();
     let mut visited: HashSet<PathBuf> = entries.iter().map(|(f, _)| f.clone()).collect();
+    let given = visited.clone();
     let mut components: HashSet<PathBuf> = HashSet::new();
     let mut aliases: HashMap<String, Option<PathBuf>> = HashMap::new();
     // Whether a reached component is taken: decided once per file.
@@ -244,11 +249,19 @@ pub fn external_components(
             (!rewrites.is_empty()).then(|| (component.clone(), rewrites))
         })
         .collect();
+    let mut read: Vec<PathBuf> = visited
+        .into_iter()
+        .chain(takes.into_keys())
+        .filter(|path| !given.contains(path) && !in_node_modules(path))
+        .collect();
+    read.sort();
+    read.dedup();
     ExternalComponents {
         components,
         roots,
         aliases,
         import_rewrites,
+        read,
     }
 }
 

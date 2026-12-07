@@ -15,6 +15,7 @@ mod css_validate;
 mod discovery;
 mod fallback_transpile;
 mod output;
+mod run_cache;
 mod style_preprocess;
 mod svelte_config;
 mod ts7_check;
@@ -2276,14 +2277,8 @@ fn check_project(
     explicit_config: Option<&Path>,
 ) -> Result<ProjectRun, ExitCode> {
     let phase_start = std::time::Instant::now();
-
-    // TSGO-ENHANCEMENT: the shared `.svelte`-import resolver. Building
-    // it walks the workspace for a user-authored `*.svelte` wildcard,
-    // so it starts here, beside discovery and the reads.
-    let import_resolver_task = (!disable_enhance).then(|| {
-        let (workspace, tsconfig) = (workspace.to_path_buf(), tsconfig.to_path_buf());
-        std::thread::spawn(move || svn_enhance::SvelteImportResolver::new(&workspace, &tsconfig))
-    });
+    let started = std::time::SystemTime::now();
+    let notes_before = svn_core::notes::mark();
 
     let mark = std::time::Instant::now();
     // TS project scope: honor the tsconfig's `include`/`exclude`
@@ -2415,6 +2410,7 @@ fn check_project(
         included && !excluded
     };
     let discovered = discovery::discover_files(workspace, kit_files_settings);
+    let discovered_scripts = discovered.scripts.clone();
     let (svelte_files_raw, kit_files_raw) = (discovered.svelte, discovered.kit);
     // TSGO-ENHANCEMENT: the TS/JS modules of the program, for the
     // missing-`.svelte`-import check. Same scope rule as kit files below;
@@ -2473,6 +2469,93 @@ fn check_project(
     }
     let t_discovery = mark.elapsed();
 
+    // A run nothing has changed for since the last one is answered from
+    // that one's stored results (see `run_cache`). Only the default
+    // flow stores them: the native Svelte pass records every config it
+    // looked for, which the other flows don't.
+    let discovered_lists = run_cache::Discovered {
+        svelte: &svelte_files_all,
+        kit: &kit_files_raw,
+        scripts: &discovered_scripts,
+    };
+    let run_cache_key = (sources.svelte
+        && matches!(svelte_warnings_mode, SvelteWarningsMode::Native)
+        && !tsgo_diagnostics
+        && !run_cache::disabled())
+    .then(|| {
+        let mut overrides: Vec<String> = compiler_overrides
+            .iter()
+            .map(|(code, severity)| format!("{code}={severity:?}"))
+            .collect();
+        overrides.sort();
+        run_cache::key(&[
+            &workspace.to_string_lossy(),
+            &tsconfig.to_string_lossy(),
+            &format!("{sources:?}"),
+            &overrides.join(","),
+            &format!("{ignore_node_modules_warnings} {include_suggestions} {disable_enhance}"),
+            &format!("{explicit_config:?}"),
+            &format!("{kit_files_settings:?}"),
+            &format!("{}", svn_typecheck::incremental()),
+        ])
+    });
+    if let Some(key) = &run_cache_key
+        && let Some(stored) = run_cache::load(
+            workspace,
+            tsconfig,
+            key,
+            discovered_lists,
+            include_suggestions,
+        )
+    {
+        for note in &stored.notes {
+            eprintln!("{note}");
+        }
+        if timings {
+            let count = |severity: svn_typecheck::Severity| {
+                stored
+                    .diagnostics
+                    .iter()
+                    .filter(|d| d.severity == severity)
+                    .count()
+            };
+            eprintln!();
+            eprintln!("Phase                        Duration");
+            eprintln!("─────────────────────────────────────");
+            eprintln!("discovery                    {:>9.2?}", t_discovery);
+            eprintln!(
+                "nothing changed (replayed)   {:>9.2?}",
+                phase_start.elapsed().saturating_sub(t_discovery)
+            );
+            eprintln!("─────────────────────────────────────");
+            eprintln!(
+                "total (incl. format/exit)    {:>9.2?}",
+                phase_start.elapsed()
+            );
+            eprintln!(
+                "files: {} | errors: {} | warnings: {}",
+                svelte_files.len(),
+                count(svn_typecheck::Severity::Error),
+                count(svn_typecheck::Severity::Warning),
+            );
+        }
+        return Ok(ProjectRun {
+            diagnostics: stored.diagnostics,
+            entries: stored.entries,
+            file_order: stored.file_order,
+        });
+    }
+    // The other paths this run consults, for the stored results.
+    let mut consulted: Vec<PathBuf> = explicit_config.iter().map(|p| p.to_path_buf()).collect();
+
+    // TSGO-ENHANCEMENT: the shared `.svelte`-import resolver. Building
+    // it walks the workspace for a user-authored `*.svelte` wildcard,
+    // so it starts here, beside the reads.
+    let import_resolver_task = (!disable_enhance).then(|| {
+        let (workspace, tsconfig) = (workspace.to_path_buf(), tsconfig.to_path_buf());
+        std::thread::spawn(move || svn_enhance::SvelteImportResolver::new(&workspace, &tsconfig))
+    });
+
     let mark = std::time::Instant::now();
     // Read every source up-front; we need the bytes for both the
     // tsgo-typecheck path and the svelte/compiler bridge.
@@ -2506,7 +2589,7 @@ fn check_project(
         match result {
             Ok(s) => svelte_sources.push((file, s.into())),
             Err(err) => {
-                eprintln!("failed to read {}: {err}", file.display());
+                svn_core::notes::say_once(format!("failed to read {}: {err}", file.display()));
             }
         }
     }
@@ -2515,7 +2598,7 @@ fn check_project(
         match result {
             Ok(s) => svelte_sources.push((file, s.into())),
             Err(err) => {
-                eprintln!("failed to read {}: {err}", file.display());
+                svn_core::notes::say_once(format!("failed to read {}: {err}", file.display()));
             }
         }
     }
@@ -2897,6 +2980,8 @@ fn check_project(
         // TSGO-ENHANCEMENT: the external components' imports resolve
         // from their own packages; set up before their overlays are
         // written.
+        consulted.extend(external_components.components.iter().cloned());
+        consulted.append(&mut external_components.read);
         session_ref.link_external_packages(&external_components.components);
         session_ref
             .set_external_import_rewrites(std::mem::take(&mut external_components.import_rewrites));
@@ -2904,7 +2989,9 @@ fn check_project(
         for (file, result) in read_ordered(&external_components.components) {
             match result {
                 Ok(s) => svelte_sources.push((file, s.into())),
-                Err(err) => eprintln!("failed to read {}: {err}", file.display()),
+                Err(err) => {
+                    svn_core::notes::say_once(format!("failed to read {}: {err}", file.display()));
+                }
             }
         }
         let (external_prepared, external_natives): (Vec<Option<_>>, Vec<_>) = svelte_sources
@@ -3096,8 +3183,10 @@ fn check_project(
             })
             .collect();
         if let Some(running) = style_preprocessing.take() {
+            let (answers, mut inputs) = running.join();
+            consulted.append(&mut inputs);
             let relinted = style_preprocess::relint(
-                running.join(),
+                answers,
                 |idx| svelte_sources[idx].clone(),
                 |path| config_resolver_ref.for_path(path).preprocess_configured,
                 true,
@@ -3289,11 +3378,11 @@ fn check_project(
             // because svelte2tsx refuses it is left out by upstream too.
             for file in accepted.iter().filter(|f| parser_dropped.contains(*f)) {
                 let shown = file.strip_prefix(workspace).unwrap_or(file);
-                eprintln!(
+                svn_core::notes::say(format!(
                     "svelte-check-native: {} was not checked: svelte/compiler parses it, \
                      but svelte-check-native's parser rejects it",
                     shown.display()
-                );
+                ));
             }
             for rejection in rejections {
                 dropped_files.remove(&rejection.file);
@@ -3593,6 +3682,23 @@ fn check_project(
     } else {
         Vec::new()
     };
+    if let Some(key) = &run_cache_key
+        && !svn_core::notes::said_something_once()
+    {
+        run_cache::save(
+            workspace,
+            key,
+            started,
+            discovered_lists,
+            consulted,
+            run_cache::Results {
+                diagnostics: diagnostics.clone(),
+                entries: entries.clone(),
+                file_order: file_order.clone(),
+                notes: svn_core::notes::said_since(notes_before),
+            },
+        );
+    }
     Ok(ProjectRun {
         diagnostics,
         entries,

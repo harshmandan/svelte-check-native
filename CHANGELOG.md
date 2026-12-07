@@ -32,6 +32,17 @@ its custom renderers.
   `{#each rows as row: { b?: number }, i}` declares `i` again. An arrow
   function inside a bracketed template expression no longer closes it
   at the `>` of `=>`.
+- **Script syntax errors in `<script lang="ts">`** now match what
+  svelte-check reports. We had followed acorn-typescript's unreleased
+  source; Svelte installs the 1.0.13 release. So an import that repeats
+  a name is reported in acorn's words (no trailing full stop),
+  `let a; import a from 'x'` and `'use strict'` with a default parameter
+  are syntax errors, and `import defer`, `export default abstract class`
+  and optional destructured parameters are refused as Svelte refuses
+  them (acorn-rs 0.3).
+- **Import columns.** An import written after other code on the same
+  line kept its line but not its column, so TypeScript errors on it
+  pointed at the wrong place.
 - **Character references.** `&#0;` and out-of-range codes decode to
   U+FFFD, and the named references that stand for two characters decode
   to both, as in Svelte 5.60.

@@ -5,6 +5,8 @@ version = 4
 [[package]]
 name = "acorn-rs"
 version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "80b5869f855f8bba8d878001f28900751a580a17f46fd46de8eb30181579c52f"
 dependencies = [
  "stacker",
 ]

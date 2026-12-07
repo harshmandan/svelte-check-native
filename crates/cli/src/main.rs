@@ -3298,11 +3298,7 @@ fn check_project(
     // it) has none, as it has no entry upstream.
     if let Some(running) = css_checking {
         let answers = running.join();
-        if answers.not_run {
-            eprintln!(
-                "svelte-check-native: CSS diagnostics were not checked: no JavaScript runtime (node or bun) answered"
-            );
-        }
+        answers.note_if_not_run();
         for (idx, mut found) in answers.per_item {
             let path = &svelte_sources[idx].0;
             if !dropped_files.contains(path) && !broken_files.contains(path) {

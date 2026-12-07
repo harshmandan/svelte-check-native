@@ -1,0 +1,241 @@
+{
+    "errors": [
+        {
+            "file": "src/Parse.svelte",
+            "line": 1,
+            "column": 13,
+            "code": "css_expected_identifier"
+        },
+        {
+            "file": "src/Parse.svelte",
+            "line": 2,
+            "column": 16,
+            "code": "css-ruleorselectorexpected"
+        },
+        {
+            "file": "src/Parse.svelte",
+            "line": 3,
+            "column": 14,
+            "code": "css-ruleorselectorexpected"
+        },
+        {
+            "file": "src/Parse.svelte",
+            "line": 4,
+            "column": 17,
+            "code": "css-ruleorselectorexpected"
+        },
+        {
+            "file": "src/Parse.svelte",
+            "line": 8,
+            "column": 20,
+            "code": "css-ruleorselectorexpected"
+        },
+        {
+            "file": "src/Parse.svelte",
+            "line": 2,
+            "column": 2,
+            "code": "css-semicolonexpected"
+        },
+        {
+            "file": "src/Parse.svelte",
+            "line": 3,
+            "column": 7,
+            "code": "css-rcurlyexpected"
+        },
+        {
+            "file": "src/Parse.svelte",
+            "line": 4,
+            "column": 10,
+            "code": "css-lcurlyexpected"
+        },
+        {
+            "file": "src/Parse.svelte",
+            "line": 5,
+            "column": 9,
+            "code": "css-mediaqueryexpected"
+        },
+        {
+            "file": "src/Parse.svelte",
+            "line": 6,
+            "column": 25,
+            "code": "css-termexpected"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 6,
+            "column": 22,
+            "code": "css-ruleorselectorexpected"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 6,
+            "column": 14,
+            "code": "css-propertyvalueexpected"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 16,
+            "column": 12,
+            "code": "css-lcurlyexpected"
+        }
+    ],
+    "warnings": [
+        {
+            "file": "src/Less.svelte",
+            "line": 1,
+            "column": 2,
+            "code": "emptyRules"
+        },
+        {
+            "file": "src/Less.svelte",
+            "line": 2,
+            "column": 7,
+            "code": "unknownProperties"
+        },
+        {
+            "file": "src/Parse.svelte",
+            "line": 3,
+            "column": 2,
+            "code": "emptyRules"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 8,
+            "column": 2,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 10,
+            "column": 2,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 11,
+            "column": 2,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 12,
+            "column": 2,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 14,
+            "column": 2,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 15,
+            "column": 2,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 16,
+            "column": 2,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 17,
+            "column": 2,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 19,
+            "column": 2,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 21,
+            "column": 2,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 21,
+            "column": 7,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 22,
+            "column": 32,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 23,
+            "column": 16,
+            "code": "css_unused_selector"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 3,
+            "column": 2,
+            "code": "emptyRules"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 4,
+            "column": 7,
+            "code": "vendorPrefix"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 5,
+            "column": 2,
+            "code": "fontFaceProperties"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 8,
+            "column": 7,
+            "code": "unknownProperties"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 9,
+            "column": 2,
+            "code": "unknownAtRules"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 11,
+            "column": 23,
+            "code": "propertyIgnoredDueToDisplay"
+        },
+        {
+            "file": "src/Rules.svelte",
+            "line": 12,
+            "column": 7,
+            "code": "propertyIgnoredDueToDisplay"
+        },
+        {
+            "file": "src/Scss.svelte",
+            "line": 1,
+            "column": 2,
+            "code": "emptyRules"
+        },
+        {
+            "file": "src/Scss.svelte",
+            "line": 2,
+            "column": 7,
+            "code": "unknownProperties"
+        },
+        {
+            "file": "src/TextCss.svelte",
+            "line": 1,
+            "column": 2,
+            "code": "emptyRules"
+        }
+    ],
+    "_note": "svelte-check runs svelte-language-server's CSS plugin (vscode-css-languageservice) on each component's first top-level <style>, outside {#if}/{#each}/{#await}: its syntax errors (css-*) and lint warnings (emptyRules, vendorPrefix, fontFaceProperties, unknownProperties, unknownAtRules, propertyIgnoredDueToDisplay), labelled css, scss or less by the style's language (`type=\"text/css\"` is css). A postcss style and style attributes get none. Expected: svelte-check 4.7.8 --tsgo."
+}

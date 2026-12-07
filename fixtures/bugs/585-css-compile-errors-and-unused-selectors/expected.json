@@ -7,6 +7,12 @@
             "code": "css_empty_declaration"
         },
         {
+            "file": "src/EmptyDeclaration.svelte",
+            "line": 4,
+            "column": 8,
+            "code": "css-propertyvalueexpected"
+        },
+        {
             "file": "src/GlobalList.svelte",
             "line": 3,
             "column": 1,

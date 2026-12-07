@@ -440,6 +440,29 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         });
     }
 
+    // The CSS plugin's diagnostics, after the compiler's of each file
+    // (the plugin host asks the Svelte plugin first).
+    if check.sources.css {
+        let items = program_files
+            .iter()
+            .filter(|f| is_svelte(f) && should_check_file(f))
+            .enumerate()
+            .filter_map(|(idx, path)| {
+                let source = std::fs::read_to_string(path).ok()?;
+                crate::css_validate::wanted(&source).then(|| crate::css_validate::Item {
+                    idx,
+                    path: path.clone(),
+                    source: source.into(),
+                })
+            })
+            .collect();
+        let answers = crate::css_validate::start(check.workspace, items).join();
+        answers.note_if_not_run();
+        for (_, mut found) in answers.per_item {
+            diagnostics.append(&mut found);
+        }
+    }
+
     render_runs(
         check.workspace,
         vec![ProjectRun {

@@ -1,0 +1,6 @@
+{
+    "errors": [
+        { "file": "src/App.svelte", "line": 5, "column": 8, "code": 2322 }
+    ],
+    "_note": "A JavaScript component outside the tsconfig's include is in the program only through an import. Its overlay is a .js file in the cache under node_modules, and the compiler doesn't load a .js file it reaches through an import under node_modules (maxNodeModuleJsDepth 0), so the component was typed any and the wrong prop passed. svelte-check keeps its overlays outside node_modules. The component's sidecar now references its overlay when the project allows JavaScript, which loads it whenever the sidecar loads."
+}

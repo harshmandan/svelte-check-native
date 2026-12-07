@@ -2469,6 +2469,7 @@ fn check_project(
             Ok(session) => session,
             Err(err) => return Err(run_failed(&err)),
         };
+        session.set_allow_js(allow_js);
         let session_ref = &session;
         // Per-file parse → analyze → emit is pure compute with no shared
         // mutable state (each iteration owns its own oxc Allocator inside

@@ -4,7 +4,7 @@
 //! in the order the walk meets them. svelte-check prints a file's
 //! compiler warnings in the order the compiler gives them.
 //!
-//! Every expectation here is the output of svelte@5.57.3's `compile`
+//! Every expectation here is the output of svelte@5.60.2's `compile`
 //! for the same source (`code line:column`, column 1-based).
 
 use std::path::Path;
@@ -55,7 +55,6 @@ fn the_module_walk_comes_first() {
     assert_eq!(
         positions(src),
         [
-            "unknown_code 3:19",
             "unknown_code 3:19",
             "state_referenced_locally 9:10",
             "unknown_code 10:19",

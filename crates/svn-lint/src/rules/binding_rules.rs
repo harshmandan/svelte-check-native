@@ -10,7 +10,7 @@ use crate::codes::Code;
 use crate::context::LintContext;
 use crate::messages;
 use crate::scope::{
-    BindingKind, RefParentKind, Reference, ScopeTree, WriteOrigin, WriteViolation,
+    BindingKind, InitialKind, RefParentKind, Reference, ScopeTree, WriteOrigin, WriteViolation,
     WriteViolationKind, is_rune_name,
 };
 
@@ -299,26 +299,34 @@ fn store_rune_conflict(tree: &ScopeTree, ctx: &mut LintContext<'_>) {
     }
 }
 
-/// Upstream: `visitors/Identifier.js:108-151`. Fires when a runes-mode
+/// Upstream: `visitors/Identifier.js`. Fires when a runes-mode
 /// `$state` / `$state.raw` / `$derived` / `$props` rest-prop binding
 /// is read at the same `function_depth` as its declaration — i.e.
 /// outside a closure or `$derived(...)` arg. The `$state` subcase
 /// only fires when the binding is also reassigned OR its initial
 /// argument is a primitive (uses the conservative `should_proxy`
 /// analog in `scope.rs::is_primitive_expr`).
+///
+/// A declaration tag (`{const x = …}`) runs once when its fragment is
+/// created, so a read in its initializer, outside any function of its
+/// own, of a binding from its own or an enclosing scope fires too, and
+/// for more kinds: an `{#each}` item unless the block is keyed by the
+/// item itself, a keyed block's index, and a snippet parameter. The
+/// hint is `$derived(...)` for a read in a variable's initializer and
+/// a closure otherwise.
 fn state_referenced_locally(tree: &ScopeTree, pending: &mut Vec<WalkTimeWarning>) {
     for (_, binding) in tree.all_bindings() {
-        // Upstream gate (visitors/Identifier.js:110-119): fires on
-        // `state` (specific reassigned / primitive-init) /
-        // `raw_state` / `derived` / `prop` / `rest_prop`, version-
-        // gated on `state_locally_fires_on_props` (svelte@5.45.3,
-        // PR #17266) and `state_locally_rest_prop` (svelte@5.51.2,
-        // PR #17708).
-        //
-        // The whole gate is pre-computed at scope-build time into
-        // `binding.fires_state_referenced_locally` so the rule stays
-        // a simple predicate read. See `scope::populate_compat_gated_fields`.
-        if !binding.fires_state_referenced_locally {
+        // `binding.fires_state_referenced_locally` holds the gate for
+        // the kinds that fire anywhere (pre-computed in
+        // `scope::populate_compat_gated_fields`); these fire only in a
+        // declaration tag.
+        let fires_in_declaration_tag = match binding.kind {
+            BindingKind::Each => !tree.identity_keyed_each_scopes.contains(&binding.scope),
+            BindingKind::Template => matches!(binding.initial, InitialKind::EachBlock),
+            BindingKind::Snippet => true,
+            _ => false,
+        };
+        if !binding.fires_state_referenced_locally && !fires_in_declaration_tag {
             continue;
         }
         let binding_depth = tree.scope(binding.scope).function_depth;
@@ -336,6 +344,19 @@ fn state_referenced_locally(tree: &ScopeTree, pending: &mut Vec<WalkTimeWarning>
                     .iter()
                     .any(|init| init.start <= r.range.start && r.range.end <= init.end)
             };
+            // The depth of the scope a declaration tag's initializer
+            // stands in; a read there outside any function of its own
+            // is at that depth.
+            let declaration_tag_depth = (r.in_template && within(&tree.declaration_tag_inits))
+                .then(|| {
+                    tree.scope(tree.innermost_template_scope_at(r.range.start))
+                        .function_depth
+                });
+            let is_declaration_tag_read = declaration_tag_depth
+                .is_some_and(|depth| r.function_depth_at_use == depth && binding_depth <= depth);
+            if !binding.fires_state_referenced_locally && !is_declaration_tag_read {
+                continue;
+            }
             // The compiler reads a `{@const}` initializer one function
             // deeper than the template around it, which is the depth of
             // the template's outermost scope. So a read there, outside
@@ -352,22 +373,22 @@ fn state_referenced_locally(tree: &ScopeTree, pending: &mut Vec<WalkTimeWarning>
                         .is_none_or(|parent| tree.scope(parent).range.is_none());
                 outermost && r.function_depth_at_use == around.function_depth
             };
-            if !in_const_tag {
+            if !in_const_tag && !is_declaration_tag_read {
                 if r.function_depth_at_use != binding_depth {
                     continue;
                 }
                 // State declared in the template (`{let a = $state(0)}`)
                 // is read reactively everywhere in the template but in
-                // another declaration tag's initializer.
-                if r.in_template && !within(&tree.declaration_tag_inits) {
+                // a declaration tag's initializer.
+                if r.in_template {
                     continue;
                 }
             }
             if ref_ignores(r, Code::state_referenced_locally) {
                 continue;
             }
-            let type_var = if r.nested_in_state_call {
-                "derived"
+            let type_var = if r.in_declarator_init {
+                "`$derived(...)`"
             } else {
                 "closure"
             };

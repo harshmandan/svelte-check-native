@@ -135,6 +135,10 @@ pub struct ScopeTree {
     /// state a declaration tag declares in that scope counts as a read
     /// in the scope that declares it.
     pub(crate) const_tag_inits: Vec<Range>,
+    /// The scopes of `{#each}` blocks keyed by their own item
+    /// (`{#each items as item (item)}`): the compiler recreates such an
+    /// item rather than updating it in place.
+    pub(crate) identity_keyed_each_scopes: Vec<ScopeId>,
     /// The first error the compiler's scope builder raises while
     /// declaring bindings (`validate_identifier_name`): a `$` or
     /// `$`-prefixed name declared at the module / instance level.
@@ -524,22 +528,7 @@ pub fn build_with_template(
             script.open_tag_range.start,
             runes,
         );
-        let prior = crate::ignore::prior_script_ignores(
-            fragment,
-            doc.source,
-            script.content_range.start,
-            &other_script(&doc.instance_script, instance_program),
-            runes,
-        );
-        tree_builder.build_script(
-            script,
-            doc.source,
-            program,
-            module_root,
-            runes,
-            &leading,
-            prior,
-        );
+        tree_builder.build_script(script, doc.source, program, module_root, runes, &leading);
     }
 
     let instance_root = tree_builder.new_scope(Some(module_root));
@@ -552,13 +541,6 @@ pub fn build_with_template(
             script.open_tag_range.start,
             runes,
         );
-        let prior = crate::ignore::prior_script_ignores(
-            fragment,
-            doc.source,
-            script.content_range.start,
-            &other_script(&doc.module_script, module_program),
-            runes,
-        );
         tree_builder.build_script_as_instance(
             script,
             doc.source,
@@ -566,7 +548,6 @@ pub fn build_with_template(
             instance_root,
             runes,
             &leading,
-            prior,
         );
     }
 
@@ -591,18 +572,6 @@ pub fn build_with_template(
     let mut tree = tree_builder.finish(module_root, instance_root);
     tree.module_script_range = doc.module_script.as_ref().map(|s| s.content_range);
     tree
-}
-
-/// The other script section's body as `(content start, program)`, for
-/// [`crate::ignore::prior_script_ignores`].
-fn other_script<'p, 'a>(
-    script: &Option<ScriptSection<'_>>,
-    program: Option<&'p Program<'a>>,
-) -> Vec<(u32, &'p Program<'a>)> {
-    match (script, program) {
-        (Some(script), Some(program)) => vec![(script.content_range.start, program)],
-        _ => Vec::new(),
-    }
 }
 
 struct TreeBuilder {
@@ -647,6 +616,9 @@ struct TreeBuilder {
     /// declarator the way `{@const}` is not: a rune call may stand
     /// there.
     declaration_tag_init: bool,
+    /// True while walking a `{const}` / `{@const}` tag's initializer:
+    /// its reads are in a variable declarator's initializer.
+    in_tag_init: bool,
     /// Bindings our walk declares on entering a scope that the compiler
     /// declares only after walking the scope's contents (the
     /// `{:then}` / `{:catch}` values).
@@ -659,6 +631,8 @@ struct TreeBuilder {
     declaration_tag_inits: Vec<Range>,
     /// See [`ScopeTree::const_tag_inits`].
     const_tag_inits: Vec<Range>,
+    /// See [`ScopeTree::identity_keyed_each_scopes`].
+    identity_keyed_each_scopes: Vec<ScopeId>,
     /// See [`ScopeTree::declaration_error`].
     declaration_error: Option<(Code, String, Range)>,
     /// The literals the compiler's stateful bidi search reports (see
@@ -685,7 +659,7 @@ struct PendingRef {
     range: Range,
     parent_kind: RefParentKind,
     function_depth_at_use: u32,
-    nested_in_state_call: bool,
+    in_declarator_init: bool,
     in_function_closure: bool,
     in_template: bool,
     in_control_flow: bool,
@@ -796,12 +770,14 @@ impl TreeBuilder {
             export_spec_locals: Vec::new(),
             expr_alloc: None,
             declaration_tag_init: false,
+            in_tag_init: false,
             late_declared: Vec::new(),
             has_await: false,
             script_rule_events: Vec::new(),
             template_rule_events: Vec::new(),
             declaration_tag_inits: Vec::new(),
             const_tag_inits: Vec::new(),
+            identity_keyed_each_scopes: Vec::new(),
             declaration_error: None,
             runes: false,
             preprocess_ts: false,
@@ -1217,7 +1193,9 @@ impl TreeBuilder {
                         .map_or(abs, |from| {
                             Range::new((from as i32 + offset).max(0) as u32, abs.end)
                         });
+                self.in_tag_init = true;
                 self.walk_expr_range(walked, ctx, RefFlags::default());
+                self.in_tag_init = false;
                 self.declaration_tag_init = false;
             }
         }
@@ -1260,7 +1238,6 @@ impl TreeBuilder {
                 blank_before: 0,
             },
             true,
-            crate::ignore::PriorIgnores::default(),
             &crate::ignore::CompilerRead::default(),
         );
         for bad in comments.take_unreported() {
@@ -1353,6 +1330,7 @@ impl TreeBuilder {
         let parsed = parse_script_body(&alloc, effective_slice, ctx.lang);
         let start_depth = self.scopes[ctx.scope.0 as usize].function_depth;
         let runes = self.runes;
+        let in_tag_init = self.in_tag_init;
         let mut walker = ScriptWalker {
             tree: self,
             // The prepended `(` shifts every oxc span by +1; offset
@@ -1363,7 +1341,7 @@ impl TreeBuilder {
             function_depth: start_depth,
             rune_bump: 0,
             in_function_closure: false,
-            in_state_arg_nested: false,
+            in_declarator_init: in_tag_init,
             in_reactive_statement: false,
             is_instance: false,
             at_program_top: false,
@@ -1384,7 +1362,6 @@ impl TreeBuilder {
                         blank_before: 0,
                     },
                     runes,
-                    crate::ignore::PriorIgnores::default(),
                     &crate::ignore::CompilerRead {
                         queued_first: read.queued_first,
                         template_expression: true,
@@ -1597,7 +1574,7 @@ impl TreeBuilder {
             range,
             parent_kind: RefParentKind::Read,
             function_depth_at_use: depth,
-            nested_in_state_call: false,
+            in_declarator_init: self.in_tag_init,
             in_function_closure: false,
             in_template: true,
             in_control_flow: ctx.in_control_flow,
@@ -1618,7 +1595,6 @@ impl TreeBuilder {
         root_scope: ScopeId,
         runes: bool,
         leading_ignores: &[SmolStr],
-        prior_ignores: crate::ignore::PriorIgnores,
     ) {
         self.build_script_inner(
             script,
@@ -1628,7 +1604,6 @@ impl TreeBuilder {
             false,
             runes,
             leading_ignores,
-            prior_ignores,
         );
     }
 }
@@ -1671,7 +1646,7 @@ impl<'src> svn_analyze::template_scope::TemplateScopeVisitor for LintScopeVisito
                 b.range,
                 BindingKind::Template,
                 DeclarationKind::Const,
-                InitialKind::EachBlock,
+                InitialKind::None,
             );
             self.builder.bindings[bid.0 as usize].inside_rest = b.inside_rest;
         }
@@ -1778,6 +1753,13 @@ impl<'src> svn_analyze::template_scope::TemplateScopeVisitor for LintScopeVisito
         } else {
             DeclarationKind::Const
         };
+        // Among template bindings, only an each block's index has the
+        // block as its initial (upstream scope.js); that is how the
+        // compiler tells a keyed block's index from an `{:then}` value.
+        let context_initial = match kind {
+            ScopeKind::Each { .. } | ScopeKind::Snippet => InitialKind::EachBlock,
+            _ => InitialKind::None,
+        };
         for b in context_bindings {
             let bid = self.builder.declare(
                 child,
@@ -1785,7 +1767,7 @@ impl<'src> svn_analyze::template_scope::TemplateScopeVisitor for LintScopeVisito
                 b.range,
                 declare_kind,
                 declaration_kind,
-                InitialKind::EachBlock,
+                context_initial.clone(),
             );
             self.builder.bindings[bid.0 as usize].inside_rest = b.inside_rest;
             if matches!(kind, ScopeKind::AwaitThen | ScopeKind::AwaitCatch) {
@@ -1793,16 +1775,24 @@ impl<'src> svn_analyze::template_scope::TemplateScopeVisitor for LintScopeVisito
             }
         }
         if let ScopeKind::Each {
+            key_is_item: true, ..
+        } = kind
+        {
+            self.builder.identity_keyed_each_scopes.push(child);
+        }
+        if let ScopeKind::Each {
             has_index,
             is_keyed,
+            key_is_index,
+            ..
         } = kind
             && has_index
         {
-            // Index binding: last entry. Kind is `Template` when
-            // keyed, `Static` otherwise (matches upstream scope.js
-            // and the pre-Phase-4 lint walker).
+            // Index binding: last entry. Kind is `Template` when keyed
+            // by anything but the index itself, `Static` otherwise, as
+            // upstream scope.js declares it.
             let index = &bindings[bindings.len() - 1];
-            let index_kind = if is_keyed {
+            let index_kind = if is_keyed && !key_is_index {
                 BindingKind::Template
             } else {
                 BindingKind::Static
@@ -1957,7 +1947,6 @@ impl TreeBuilder {
         root_scope: ScopeId,
         runes: bool,
         leading_ignores: &[SmolStr],
-        prior_ignores: crate::ignore::PriorIgnores,
     ) {
         self.build_script_inner(
             script,
@@ -1967,7 +1956,6 @@ impl TreeBuilder {
             true,
             runes,
             leading_ignores,
-            prior_ignores,
         );
     }
 
@@ -1983,7 +1971,6 @@ impl TreeBuilder {
         is_instance: bool,
         runes: bool,
         leading_ignores: &[SmolStr],
-        prior_ignores: crate::ignore::PriorIgnores,
     ) {
         let base = script.content_range.start;
         let preprocess_ts = self.preprocess_ts;
@@ -2002,7 +1989,6 @@ impl TreeBuilder {
                 blank_before: base,
             },
             runes,
-            prior_ignores,
             &crate::ignore::CompilerRead::default(),
         );
         let mut walker = ScriptWalker {
@@ -2012,7 +1998,7 @@ impl TreeBuilder {
             function_depth: start_depth,
             rune_bump: 0,
             in_function_closure: false,
-            in_state_arg_nested: false,
+            in_declarator_init: false,
             in_reactive_statement: false,
             is_instance,
             at_program_top: false,
@@ -2162,7 +2148,7 @@ impl TreeBuilder {
                     range: r.range,
                     parent_kind: r.parent_kind,
                     function_depth_at_use: r.function_depth_at_use,
-                    nested_in_state_call: r.nested_in_state_call,
+                    in_declarator_init: r.in_declarator_init,
                     in_template: r.in_template,
                     in_control_flow: r.in_control_flow,
                     is_bind_this: r.is_bind_this,
@@ -2245,6 +2231,7 @@ impl TreeBuilder {
             reactive_assignment_targets: self.reactive_assignment_targets.into_iter().collect(),
             declaration_tag_inits: self.declaration_tag_inits,
             const_tag_inits: self.const_tag_inits,
+            identity_keyed_each_scopes: self.identity_keyed_each_scopes,
             template_rule_events: {
                 let mut events = self.template_rule_events;
                 events.sort_by_key(|e| e.range().start);
@@ -2443,7 +2430,7 @@ fn synthesize_store_subs(
                 range: r.range,
                 parent_kind: RefParentKind::Read,
                 function_depth_at_use: 0,
-                nested_in_state_call: false,
+                in_declarator_init: false,
                 in_template: false,
                 in_control_flow: false,
                 is_bind_this: false,
@@ -2733,12 +2720,10 @@ struct ScriptWalker<'b> {
     /// / ArrowFunctionExpression body. Non_reactive_update filters
     /// references by this flag.
     in_function_closure: bool,
-    /// True when we're walking under a `$state(…)` or `$state.raw(…)`
-    /// argument AT LEAST ONE level deep (i.e. the reference is nested,
-    /// not the direct arg identifier). Used by
-    /// `state_referenced_locally` to pick the "derived" vs "closure"
-    /// message.
-    in_state_arg_nested: bool,
+    /// True while walking a variable declarator's initializer, until a
+    /// function starts. The compiler's `state_referenced_locally` then
+    /// suggests `$derived(...)` instead of a closure.
+    in_declarator_init: bool,
     /// True when walking inside a top-level instance-script `$:`
     /// reactive statement (labeled with `$`). Refs recorded below
     /// here drive `reactive_declaration_module_script_dependency`.
@@ -2917,6 +2902,7 @@ impl<'b> ScriptWalker<'b> {
         let prev_closure = self.in_function_closure;
         let prev_reactive = std::mem::replace(&mut self.in_reactive_expression, false);
         let prev_constructor = std::mem::replace(&mut self.in_constructor_body, false);
+        let prev_in_init = std::mem::replace(&mut self.in_declarator_init, false);
         self.function_depth += 1;
         self.in_function_closure = true;
         // Open a fresh non-porous scope for the function body so
@@ -2937,6 +2923,7 @@ impl<'b> ScriptWalker<'b> {
         self.in_function_closure = prev_closure;
         self.in_reactive_expression = prev_reactive;
         self.in_constructor_body = prev_constructor;
+        self.in_declarator_init = prev_in_init;
     }
 
     /// The statements of a function body. Its first statement is the
@@ -4143,7 +4130,9 @@ impl<'b> ScriptWalker<'b> {
                 &mut self.declarator_binds_identifier,
                 matches!(&d.id, BindingPattern::BindingIdentifier(_)),
             );
+            let prev_in_init = std::mem::replace(&mut self.in_declarator_init, true);
             self.visit_expr(init);
+            self.in_declarator_init = prev_in_init;
             self.declarator_init_call = prev;
             self.declarator_binds_identifier = prev_ident;
         }
@@ -4391,7 +4380,7 @@ impl<'b> ScriptWalker<'b> {
                 }
                 self.visit_expr(&n.callee);
                 for a in &n.arguments {
-                    self.visit_argument(a, false, false);
+                    self.visit_argument(a, false);
                 }
             }
             Expression::ClassExpression(cls) => self.visit_class_common(cls),
@@ -4658,9 +4647,6 @@ impl<'b> ScriptWalker<'b> {
         // analyze-phase function_depth for its arguments.
         let rune = detect_rune_call_from_call(c);
         let bump = matches!(rune, Some(RuneCall::Derived) | Some(RuneCall::Inspect));
-        // Track `nested_in_state_call` for refs inside arg subtrees —
-        // used by state_referenced_locally's message discriminator.
-        let push_state = matches!(rune, Some(RuneCall::State) | Some(RuneCall::StateRaw));
         if self.hooks.is_some() {
             self.check_rune_call(c);
         }
@@ -4681,7 +4667,7 @@ impl<'b> ScriptWalker<'b> {
             self.in_reactive_expression = true;
         }
         for a in &c.arguments {
-            self.visit_argument(a, push_state, true);
+            self.visit_argument(a, true);
         }
         self.in_reactive_expression = prev_reactive;
         if bump {
@@ -5144,25 +5130,12 @@ impl<'b> ScriptWalker<'b> {
     /// `f(...props)` must record the references inside the spread
     /// argument (verified: upstream counts them, and a `$state` read
     /// inside `f(...[count])` fires `state_referenced_locally`).
-    fn visit_argument(
-        &mut self,
-        a: &oxc_ast::ast::Argument<'_>,
-        in_state_call: bool,
-        of_call: bool,
-    ) {
+    fn visit_argument(&mut self, a: &oxc_ast::ast::Argument<'_>, of_call: bool) {
         if let oxc_ast::ast::Argument::SpreadElement(s) = a {
             // Anchor leading ignores at the `...`, mirroring the
             // array-spread path.
             let pushed = self.push_leading_ignores(s.span);
-            // A spread's inner identifier is never the DIRECT rune
-            // argument, so upstream's ancestor walk always sees it as
-            // nested — flag accordingly inside `$state(…)` calls.
-            let saved = self.in_state_arg_nested;
-            if in_state_call {
-                self.in_state_arg_nested = true;
-            }
             self.visit_expr(&s.argument);
-            self.in_state_arg_nested = saved;
             if pushed {
                 self.ignore_frames.pop();
             }
@@ -5199,11 +5172,7 @@ impl<'b> ScriptWalker<'b> {
                 }
                 return;
             }
-            if in_state_call {
-                self.visit_arg_inside_state_call(e);
-            } else {
-                self.visit_expr(e);
-            }
+            self.visit_expr(e);
         }
     }
 
@@ -5222,39 +5191,6 @@ impl<'b> ScriptWalker<'b> {
         }
     }
 
-    /// Walk an expression that is a direct argument of $state(...) /
-    /// $state.raw(...). References inside it are tagged
-    /// `nested_in_state_call = true` ONLY when they are below a
-    /// further expression level — direct-arg identifiers mirror
-    /// upstream's ancestor-walk bug where path[i+1] == undefined and
-    /// "derived" is missed. See `notes/lint.md §4.4`.
-    fn visit_arg_inside_state_call(&mut self, e: &Expression<'_>) {
-        // The direct-identifier branch bypasses the visit_expr
-        // wrapper, so pick up leading ignores here.
-        let pushed = self.push_leading_ignores(e.span());
-        match e {
-            // Direct identifier / member at top level: NOT flagged
-            // (mirrors upstream bug).
-            Expression::Identifier(id) => {
-                self.check_rune_reference(e, None);
-                self.record_ref(id, RefParentKind::Read);
-            }
-            // Nested — walk with the flag ON.
-            _ => {
-                let saved = std::mem::replace(&mut self.in_state_arg_nested, true);
-                self.visit_expr(e);
-                self.in_state_arg_nested = saved;
-            }
-        }
-        if pushed {
-            self.ignore_frames.pop();
-        }
-    }
-
-    /// What an assignment inside a `$:` statement tells the compiler's
-    /// reactive-statement ordering: the identifiers it assigns (not
-    /// members), and — for a plain `=` — the target identifier or
-    /// member root, whose reference is then no dependency.
     fn note_reactive_assignment(&mut self, index: usize, a: &AssignmentExpression<'_>) {
         let mut names = Vec::new();
         assignment_target_identifiers(&a.left, &mut names);
@@ -5671,7 +5607,7 @@ impl<'b> ScriptWalker<'b> {
             range: self.abs(start, end),
             parent_kind,
             function_depth_at_use: self.function_depth + self.rune_bump,
-            nested_in_state_call: self.in_state_arg_nested,
+            in_declarator_init: self.in_declarator_init,
             in_function_closure: self.in_function_closure,
             in_template: false,
             in_control_flow: false,

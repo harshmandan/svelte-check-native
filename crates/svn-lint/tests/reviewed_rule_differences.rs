@@ -1,7 +1,7 @@
 //! Components where the lint once answered differently from the
 //! compiler.
 //!
-//! Each case lists everything svelte 5.57.2's `compile()` reports for
+//! Each case lists everything svelte 5.60.2's `compile()` reports for
 //! the component: the one error it throws, or its warnings. An entry is
 //! the code, the byte range it points at, and whether it is an error.
 
@@ -169,7 +169,7 @@ const CASES: &[(&str, &[Reported])] = &[
     ("<div aria-hidden=\"&#116;rue\">x</div>", &[]),
     (
         "<img src=\"a\" alt=\"&#105;mage of x\">",
-        &[("a11y_img_redundant_alt", 0, 35, false)],
+        &[("a11y_img_redundant_alt", 13, 34, false)],
     ),
     (
         "<input type=\"&#105;mage\">",
@@ -298,10 +298,7 @@ const CASES: &[(&str, &[Reported])] = &[
     ),
     (
         "<script module>\n// svelte-ignore foo_bar\nexport const m = 1;</script><script>let a = $state(0);</script>{a}",
-        &[
-            ("unknown_code", 33, 40, false),
-            ("unknown_code", 33, 40, false),
-        ],
+        &[("unknown_code", 33, 40, false)],
     ),
     (
         "<script>\nlet a = $state(0);\n// svelte-ignore nope_nope\n</script>{a}",
@@ -322,23 +319,23 @@ const CASES: &[(&str, &[Reported])] = &[
             ("state_referenced_locally", 68, 69, false),
         ],
     ),
-    // A comment in a promise that its tag follows with then or catch is
-    // read like any other before the script.
+    // A comment before the script is not one of the script's own, so
+    // it silences nothing in it, wherever in an await tag it stands.
     (
         "{#await /* svelte-ignore state_referenced_locally */ 1 then v}{v}{/await}<script>let a = $state(0), b = a;</script>{b}<button onclick={()=>a++}>x</button>",
-        &[],
+        &[("state_referenced_locally", 104, 105, false)],
     ),
     (
         "{#await 1 /* svelte-ignore state_referenced_locally */ then v}{v}{/await}<script>let a = $state(0), b = a;</script>{b}<button onclick={()=>a++}>x</button>",
-        &[],
+        &[("state_referenced_locally", 104, 105, false)],
     ),
     (
         "{#await /* svelte-ignore state_referenced_locally */ 1 catch e}{e}{/await}<script>let a = $state(0), b = a;</script>{b}<button onclick={()=>a++}>x</button>",
-        &[],
+        &[("state_referenced_locally", 105, 106, false)],
     ),
     (
         "{#await /* svelte-ignore state_referenced_locally */ 1}x{:then v}{v}{/await}<script>let a = $state(0), b = a;</script>{b}<button onclick={()=>a++}>x</button>",
-        &[],
+        &[("state_referenced_locally", 107, 108, false)],
     ),
     (
         "{#await 1 then v}{v}{/await}<script>let a = $state(0), b = a;</script>{b}<button onclick={()=>a++}>x</button>",

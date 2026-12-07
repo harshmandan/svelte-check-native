@@ -618,23 +618,19 @@ fn check_element(
     // check on its attributes, roles and handlers.
 
     // a11y_img_redundant_alt: <img alt> with alt containing
-    // "image"/"picture"/"photo" (word-boundary, case-insensitive).
-    // Skipped when aria-hidden="true".
+    // "image"/"picture"/"photo" (word-boundary, case-insensitive),
+    // reported on the `alt` attribute. Upstream skips it when
+    // `aria-hidden` is the bare attribute or exactly `"true"`, and when
+    // a spread may set either.
     if !is_dynamic && name == "img" {
-        // Upstream: `if (alt && !aria_hidden && !has_spread)` where
-        // `aria_hidden = get_static_value(...)` is TRUE for the bare form
-        // and for ANY non-empty static string (so `aria-hidden="false"`
-        // and `aria-hidden` both suppress), and falsy only for absent /
-        // empty / dynamic. The `!has_spread` gate (a spread may inject
-        // aria-hidden) was also missing.
-        if !aria_hidden_is_truthy(attribute_map.get("aria-hidden").copied(), source)
+        if !aria_hidden_is_true(attribute_map.get("aria-hidden").copied(), source)
             && !has_spread
             && let Some(Attribute::Plain(p)) = attribute_map.get("alt")
             && let Some(alt) = get_static_text_value(p, source)
             && contains_redundant_img_word(&alt)
         {
             let msg = messages::a11y_img_redundant_alt();
-            ctx.emit(Code::a11y_img_redundant_alt, msg, range);
+            ctx.emit(Code::a11y_img_redundant_alt, msg, p.range);
         }
     }
 
@@ -1533,21 +1529,13 @@ fn video_has_caption_track(frag: &Fragment, source: &str) -> bool {
     })
 }
 
-/// Pulls the first plain-text value off an attribute. Returns None if
-/// the attribute is expression-valued or contains interpolations.
-/// For quoted empty values (`href=""`) the attribute value has zero
-/// parts — those resolve to `Some("")`.
-/// Mirror upstream's `!!get_static_value(attribute)` truthiness for an
-/// `aria-hidden` attribute: TRUE for the bare form (`aria-hidden`) and
-/// for any NON-EMPTY static string (including `"false"`), FALSE for an
-/// absent attribute, an empty string, or a dynamic `{expr}` value.
-fn aria_hidden_is_truthy(attr: Option<&Attribute>, source: &str) -> bool {
+/// Mirrors upstream's `aria_hidden === true || aria_hidden === 'true'`
+/// over `get_static_value`: the bare attribute, or a static text value
+/// of exactly `true`. An absent, empty, other or dynamic value is not.
+fn aria_hidden_is_true(attr: Option<&Attribute>, source: &str) -> bool {
     match attr {
         Some(Attribute::Plain(p)) => {
-            if p.value.is_none() {
-                return true; // bare `aria-hidden` == `true`
-            }
-            matches!(get_static_text_value(p, source), Some(s) if !s.is_empty())
+            p.value.is_none() || get_static_text_value(p, source).as_deref() == Some("true")
         }
         _ => false,
     }

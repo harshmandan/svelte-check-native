@@ -297,17 +297,12 @@ impl ScriptComments {
 
     /// Attach the comments of `program` the way acorn's comment
     /// handler does and keep the `svelte-ignore` codes of every
-    /// leading comment.
-    ///
-    /// `prior` holds the codes of the comments the compiler read before
-    /// this script (see [`prior_script_ignores`]); they lead the
-    /// script's first node. `read` says how the compiler's tree differs
+    /// leading comment. `read` says how the compiler's tree differs
     /// from the one `program` shows.
     pub(crate) fn build(
         program: &Program<'_>,
         from: &CommentSource<'_>,
         runes: bool,
-        prior: PriorIgnores,
         read: &CompilerRead<'_>,
     ) -> Self {
         let file = from.file;
@@ -334,7 +329,7 @@ impl ScriptComments {
             .collect();
         let nothing =
             |(codes, bad): &(Vec<SmolStr>, Vec<BadIgnoreCode>)| codes.is_empty() && bad.is_empty();
-        if prior.codes.is_empty() && prior.bad_codes.is_empty() && codes.iter().all(nothing) {
+        if codes.iter().all(nothing) {
             return Self::empty();
         }
         let content = file.get(from.base as usize..).unwrap_or_default();
@@ -363,35 +358,21 @@ impl ScriptComments {
             frames: Vec::new(),
             skipped: Vec::new(),
             leading: Vec::new(),
-            first_node: None,
         };
         attacher.visit_program(program);
         let mut leading: Vec<LeadingIgnores> = Vec::new();
-        if let Some(first) = attacher.first_node
-            && !(prior.codes.is_empty() && prior.bad_codes.is_empty())
-        {
-            leading.push(LeadingIgnores {
-                start: first.start,
-                end: first.end,
-                codes: prior.codes,
-                bad: prior.bad_codes,
-            });
-        }
         // Whether the compiler, by the time its analysis walks the tree,
         // has thrown away the node the comment leads or never visits it.
         let leads_nothing = |led: &Led| {
             let node = Range::new(from.base + led.node.start, from.base + led.node.end);
             let comment_start = from.base + led.comment_start;
-            led.removed_parens
-                || read.dropped_nodes.iter().any(|dropped| {
-                    comment_start < dropped.start
-                        && (dropped.start..=dropped.end).contains(&node.start)
-                })
-                || read.visited.is_some_and(|visited| {
-                    !visited
-                        .iter()
-                        .any(|v| v.start <= node.start && node.end <= v.end)
-                })
+            read.dropped_nodes.iter().any(|dropped| {
+                comment_start < dropped.start && (dropped.start..=dropped.end).contains(&node.start)
+            }) || read.visited.is_some_and(|visited| {
+                !visited
+                    .iter()
+                    .any(|v| v.start <= node.start && node.end <= v.end)
+            })
         };
         leading.extend(attacher.leading.into_iter().filter_map(|led| {
             if leads_nothing(&led) {
@@ -462,15 +443,6 @@ pub(crate) struct BadIgnoreCode {
     pub(crate) code: Code,
     pub(crate) message: String,
     pub(crate) range: Range,
-}
-
-/// What a script walk is told about the comments the compiler read
-/// before the script: their `svelte-ignore` codes, and the codes among
-/// them that name no warning.
-#[derive(Default)]
-pub(crate) struct PriorIgnores {
-    pub(crate) codes: Vec<SmolStr>,
-    pub(crate) bad_codes: Vec<BadIgnoreCode>,
 }
 
 /// The codes that name no warning in a JavaScript `svelte-ignore`
@@ -672,70 +644,6 @@ fn comment_ignore_codes(text: &str, runes: bool) -> Vec<SmolStr> {
 /// The `svelte-ignore` codes of every JavaScript comment the compiler
 /// has read when it reaches a script whose body starts at `before`.
 ///
-/// The compiler's parser keeps one list of the JavaScript comments it
-/// meets — in template expressions, in start tags and in script bodies
-/// — and parses each `<script>` with the whole list
-/// (`phases/1-parse/read/script.js`), so every comment read earlier is
-/// attached as a leading comment of the script's first node. HTML
-/// comments, text and `<style>` are not JavaScript and add nothing.
-/// `scripts` are the other script bodies as `(content start, program)`.
-pub(crate) fn prior_script_ignores(
-    fragment: Option<&Fragment>,
-    source: &str,
-    before: u32,
-    scripts: &[(u32, &Program<'_>)],
-    runes: bool,
-) -> PriorIgnores {
-    // Cheap gate: no ignore comment can precede the script.
-    if !source
-        .get(..before as usize)
-        .is_some_and(|head| head.contains("svelte-ignore"))
-    {
-        return PriorIgnores::default();
-    }
-    // Each comment with where the text it was lexed from stops being
-    // blanked (see `CommentSource::blank_before`).
-    let mut comments: Vec<(Range, u32)> = Vec::new();
-    for &(content_start, program) in scripts {
-        if content_start < before {
-            comments.extend(program.comments.iter().map(|c| {
-                (
-                    Range::new(content_start + c.span.start, content_start + c.span.end),
-                    content_start,
-                )
-            }));
-        }
-    }
-    if let Some(fragment) = fragment {
-        comments.extend(
-            fragment
-                .comments
-                .iter()
-                .filter(|c| c.start < before)
-                .map(|&range| (range, 0)),
-        );
-    }
-    comments.sort_by_key(|(range, _)| range.start);
-    let mut prior = PriorIgnores::default();
-    for (range, blank_before) in comments {
-        for code in comment_ignore_codes(range.slice(source), runes) {
-            if !prior.codes.contains(&code) {
-                prior.codes.push(code);
-            }
-        }
-        // Read again as a leading comment of this script's first node,
-        // a code that names no warning is warned about again.
-        prior.bad_codes.extend(comment_bad_codes(
-            source,
-            range.slice(source),
-            range.start,
-            runes,
-            &comment_indentation(source, range.start, blank_before),
-        ));
-    }
-    prior
-}
-
 /// Replays acorn.js's `add_comments` over an oxc tree. The estree acorn
 /// builds differs from oxc's in a few nodes, which are passed over:
 /// parentheses (scripts are parsed without `preserveParens`), array
@@ -752,8 +660,6 @@ struct CommentAttacher<'s> {
     skipped: Vec<bool>,
     /// Every leading comment.
     leading: Vec<Led>,
-    /// The first node inside the program.
-    first_node: Option<Span>,
 }
 
 /// A comment leading a node.
@@ -761,8 +667,6 @@ struct Led {
     node: Span,
     comment: usize,
     comment_start: u32,
-    /// The node is parentheses the compiler removes.
-    removed_parens: bool,
 }
 
 struct Frame {
@@ -856,9 +760,6 @@ impl<'a> Visit<'a> for CommentAttacher<'_> {
             return;
         }
         let span = kind.span();
-        if self.first_node.is_none() && !matches!(kind, AstKind::Program(_)) {
-            self.first_node = Some(span);
-        }
         while let Some(&(start, _, index)) = self.queue.front()
             && start < span.start
         {
@@ -867,7 +768,6 @@ impl<'a> Visit<'a> for CommentAttacher<'_> {
                 node: span,
                 comment: index,
                 comment_start: start,
-                removed_parens: matches!(kind, AstKind::ParenthesizedExpression(_)),
             });
         }
         self.frames.push(Frame {

@@ -417,8 +417,17 @@ pub enum ScopeKind {
     /// `is_keyed` flag (for the index binding's `Static` vs
     /// `Template` kind in lint) and `has_index` (which tells the
     /// visitor whether the LAST entry in the bindings array passed
-    /// to `enter_scope` is the index).
-    Each { is_keyed: bool, has_index: bool },
+    /// to `enter_scope` is the index). `key_is_index` and
+    /// `key_is_item` say whether the key is a bare identifier naming
+    /// the index, or naming the item when the item is a bare
+    /// identifier: the compiler keeps such an index `static`, and
+    /// recreates such an item instead of updating it in place.
+    Each {
+        is_keyed: bool,
+        has_index: bool,
+        key_is_index: bool,
+        key_is_item: bool,
+    },
     /// `{:then PAT}` branch of `{#await}`.
     AwaitThen,
     /// `{:catch PAT}` branch of `{#await}`.
@@ -667,6 +676,7 @@ fn walk_node_inner<V: TemplateScopeVisitor>(node: &Node, source: &str, visitor: 
                     is_keyed = true;
                 }
             }
+            let (key_is_index, key_is_item) = each_key_shape(source, b.as_clause.as_ref());
             // Default-value expressions walk in the PARENT scope,
             // BEFORE entering the each-block's child scope — matches
             // upstream's `{ a = b }` semantics where `b` resolves to
@@ -678,6 +688,8 @@ fn walk_node_inner<V: TemplateScopeVisitor>(node: &Node, source: &str, visitor: 
                 ScopeKind::Each {
                     is_keyed,
                     has_index,
+                    key_is_index,
+                    key_is_item,
                 },
                 &bindings,
                 b.body.range,
@@ -695,6 +707,8 @@ fn walk_node_inner<V: TemplateScopeVisitor>(node: &Node, source: &str, visitor: 
             visitor.leave_scope(ScopeKind::Each {
                 is_keyed,
                 has_index,
+                key_is_index,
+                key_is_item,
             });
             if let Some(alt) = &b.alternate {
                 // `{:else}` walks in the parent scope but stays
@@ -1017,9 +1031,12 @@ mod compiler {
                     }
                     key_range = as_clause.key_range;
                 }
+                let (key_is_index, key_is_item) = each_key_shape(source, b.as_clause.as_ref());
                 let kind = ScopeKind::Each {
                     is_keyed: key_range.is_some(),
                     has_index,
+                    key_is_index,
+                    key_is_item,
                 };
                 visitor.enter_scope(kind, &bindings, b.range);
                 for default in &defaults {
@@ -1205,6 +1222,28 @@ pub fn each_expression_name_range(source: &str, range: Range) -> Range {
 /// where `trim_offset` is the byte distance between `slice.start`
 /// and `trimmed.start` (handles leading whitespace inside the
 /// pattern slice).
+/// Whether an `{#each}` block's key is a bare identifier naming its
+/// index, and whether it is one naming its item (when the item is a
+/// bare identifier): `(key_is_index, key_is_item)`.
+fn each_key_shape(source: &str, as_clause: Option<&svn_parser::ast::EachAsClause>) -> (bool, bool) {
+    let Some(clause) = as_clause else {
+        return (false, false);
+    };
+    let identifier = |range: Option<Range>| {
+        range
+            .and_then(|r| source.get(r.start as usize..r.end as usize))
+            .map(str::trim)
+            .filter(|text| oxc_syntax::identifier::is_identifier_name(text))
+    };
+    let Some(key) = identifier(clause.key_range) else {
+        return (false, false);
+    };
+    (
+        identifier(clause.index_range) == Some(key),
+        identifier(clause.context_range) == Some(key),
+    )
+}
+
 fn collect_pattern_bindings_from_slice(source: &str, range: Range) -> PatternBindings {
     let start = range.start as usize;
     let end = range.end as usize;

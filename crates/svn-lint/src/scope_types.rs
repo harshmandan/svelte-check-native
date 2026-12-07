@@ -140,11 +140,10 @@ pub struct Reference {
     /// `binding.scope.function_depth` iff ref is "same scope" for the
     /// `state_referenced_locally` check.
     pub function_depth_at_use: u32,
-    /// True when the ref is the DIRECT callee argument of a `$state`
-    /// or `$state.raw` rune call (nested deeper than one level —
-    /// mirrors upstream's ancestor walk bug/behavior where a ref that
-    /// IS the arg itself doesn't trigger the "derived" message).
-    pub nested_in_state_call: bool,
+    /// True when the ref is in a variable declarator's initializer
+    /// (a `{const}` / `{@const}` tag's included) with no function in
+    /// between: `state_referenced_locally` then suggests `$derived(...)`.
+    pub in_declarator_init: bool,
     /// True when the ref is in a template attribute expression (i.e.
     /// not inside the `<script>` body proper).
     pub in_template: bool,

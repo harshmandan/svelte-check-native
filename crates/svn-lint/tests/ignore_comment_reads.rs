@@ -9,7 +9,7 @@
 //! out of the template. The comment right before `<style>` is read once
 //! more after the template, for `css_unused_selector`.
 //!
-//! Every expectation here is the output of svelte@5.57.3's `compile`
+//! Every expectation here is the output of svelte@5.60.2's `compile`
 //! for the same source (`code line:column`, column 1-based).
 
 use std::path::Path;
@@ -149,16 +149,14 @@ fn comments_in_template_expressions_are_read() {
 }
 
 #[test]
-fn template_comments_are_read_again_before_a_later_script() {
+fn template_comments_are_not_read_again_before_a_later_script() {
+    // A script is parsed with only the comments from its own start on.
     let src = "<svelte:options runes />\n{/* svelte-ignore foo_a */ x}\n\
                <div onclick={/* svelte-ignore foo_b */ () => {}}></div>\n\
                {#if /* svelte-ignore foo_c */ y}{/if}\n<script>\n\tlet x = 1, y = 2;\n</script>\n";
     assert_eq!(
         positions(src),
         [
-            "unknown_code 2:19",
-            "unknown_code 3:32",
-            "unknown_code 4:23",
             "unknown_code 2:19",
             "a11y_click_events_have_key_events 3:1",
             "a11y_no_static_element_interactions 3:1",
@@ -169,10 +167,10 @@ fn template_comments_are_read_again_before_a_later_script() {
 }
 
 #[test]
-fn a_comment_leading_parentheses_is_not_read() {
+fn a_comment_leading_parentheses_leads_the_expression_inside() {
     // A template expression is read with its parentheses as nodes, and
-    // they are removed after the comments are attached: a comment that
-    // led `(…)` leads nothing.
+    // when they are removed, their comments move to the expression
+    // inside.
     let src = "<svelte:options runes />\n\
                <script lang=\"ts\">let a = 1; let b = 2; let items = [1]; function f(v: number) { return v; }</script>\n\
                {/* svelte-ignore p1 */ (a)}\n\
@@ -187,7 +185,23 @@ fn a_comment_leading_parentheses_is_not_read() {
                {#key /* svelte-ignore p10 */ (a)}{/key}\n\
                {@html /* svelte-ignore p11 */ (a)}\n\
                {#each items as i}{@const c = /* svelte-ignore p12 */ (i)}{c}{/each}\n";
-    assert_eq!(positions(src), ["unknown_code 4:20", "unknown_code 6:24"]);
+    assert_eq!(
+        positions(src),
+        [
+            "unknown_code 3:19",
+            "unknown_code 4:20",
+            "unknown_code 5:23",
+            "unknown_code 6:24",
+            "unknown_code 7:30",
+            "unknown_code 8:23",
+            "unknown_code 9:37",
+            "unknown_code 10:21",
+            "unknown_code 11:21",
+            "unknown_code 12:24",
+            "unknown_code 13:25",
+            "unknown_code 14:48"
+        ]
+    );
 }
 
 /// `{#each}` heads with a comment before the iterable, then three
@@ -228,7 +242,7 @@ fn each_iterable_comments_lead_the_nodes_the_compiler_drops() {
         ]
     );
     // As JavaScript, the reads stop before `as`: nothing is dropped but
-    // the sequence and the parentheses.
+    // the sequence, and the comment on parentheses moves inside them.
     assert_eq!(
         positions(&each_heads_and_bind_pairs("")),
         [
@@ -236,17 +250,19 @@ fn each_iterable_comments_lead_the_nodes_the_compiler_drops() {
             "unknown_code 4:25",
             "unknown_code 6:25",
             "unknown_code 7:27",
+            "unknown_code 8:25",
             "unknown_code 11:53"
         ]
     );
 }
 
 #[test]
-fn a_retried_each_read_queues_its_comment_twice_for_a_later_script() {
+fn a_retried_each_read_queues_its_comment_twice() {
+    // Twice for the block, and not again for the script after it.
     let src = "<svelte:options runes />\n\
                {#each /* svelte-ignore b4 */ items as { a = 1 }}{a}{/each}\n\
                <script lang=\"ts\">let items = [{a: 1}];</script>\n";
-    assert_eq!(positions(src), ["unknown_code 2:25"; 4]);
+    assert_eq!(positions(src), ["unknown_code 2:25"; 2]);
 }
 
 // ----------------------------------------------------------------

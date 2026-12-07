@@ -361,6 +361,102 @@ pub struct CheckSession {
     /// The cache held no overlays when the session began, so each one
     /// is written without first reading what is there.
     fresh: bool,
+    /// The cache files of the inputs prepared so far, being written.
+    writes: OverlayWrites,
+}
+
+/// Writes of the inputs' cache files, done by a few threads of their
+/// own while the caller goes on. Creating thousands of files takes the
+/// filesystem longer than generating their text takes the CPU, and
+/// nothing reads them before the compiler starts: [`OverlayWrites::finish`]
+/// waits for the last one right before that.
+struct OverlayWrites {
+    /// `None` when no thread could be started: files are then written
+    /// as they are queued.
+    queue: Option<std::sync::mpsc::Sender<(PathBuf, String)>>,
+    workers: Vec<std::thread::JoinHandle<std::io::Result<()>>>,
+    fresh: bool,
+}
+
+impl OverlayWrites {
+    fn start(fresh: bool) -> Self {
+        let (queue, queued) = std::sync::mpsc::channel::<(PathBuf, String)>();
+        let queued = std::sync::Arc::new(std::sync::Mutex::new(queued));
+        let count = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(2, 4));
+        let workers: Vec<_> = (0..count)
+            .filter_map(|_| {
+                let queued = std::sync::Arc::clone(&queued);
+                std::thread::Builder::new()
+                    .name("svn-overlay-write".into())
+                    .spawn(move || {
+                        // The first failure is the one reported; the rest
+                        // of the queue is still drained.
+                        let mut outcome = Ok(());
+                        loop {
+                            let next = match queued.lock() {
+                                Ok(queued) => queued.recv(),
+                                Err(_) => break,
+                            };
+                            let Ok((path, text)) = next else { break };
+                            let written = Self::write(fresh, &path, &text);
+                            if outcome.is_ok() {
+                                outcome = written;
+                            }
+                        }
+                        outcome
+                    })
+                    .ok()
+            })
+            .collect();
+        Self {
+            queue: (!workers.is_empty()).then_some(queue),
+            workers,
+            fresh,
+        }
+    }
+
+    /// Unconditionally into a cache that began empty, and only when the
+    /// text differs otherwise, so an unchanged file keeps its
+    /// modification time.
+    fn write(fresh: bool, path: &Path, text: &str) -> std::io::Result<()> {
+        if fresh {
+            cache::write_new(path, text)
+        } else {
+            write_if_changed(path, text).map(|_| ())
+        }
+    }
+
+    /// Hand a file over to be written.
+    fn add(&self, path: PathBuf, text: String) -> std::io::Result<()> {
+        match &self.queue {
+            Some(queue) => match queue.send((path, text)) {
+                Ok(()) => Ok(()),
+                // Every worker is gone: write it here.
+                Err(std::sync::mpsc::SendError((path, text))) => {
+                    Self::write(self.fresh, &path, &text)
+                }
+            },
+            None => Self::write(self.fresh, &path, &text),
+        }
+    }
+
+    /// Wait until every file handed over is on disk; the first write
+    /// that failed is the error.
+    fn finish(self) -> std::io::Result<()> {
+        drop(self.queue);
+        let mut outcome = Ok(());
+        for worker in self.workers {
+            match worker.join() {
+                Ok(written) => {
+                    if outcome.is_ok() {
+                        outcome = written;
+                    }
+                }
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+        outcome
+    }
 }
 
 /// TSGO-ENHANCEMENT: a declaration standing in for a module that does
@@ -424,18 +520,8 @@ impl CheckSession {
             external_package_files: std::sync::OnceLock::new(),
             allow_js: false,
             fresh,
+            writes: OverlayWrites::start(fresh),
         })
-    }
-
-    /// Write one of an input's cache files: unconditionally into a cache
-    /// that began empty, and only when its text differs otherwise, so an
-    /// unchanged file keeps its modification time.
-    fn write(&self, path: &Path, text: &str) -> std::io::Result<()> {
-        if self.fresh {
-            cache::write_new(path, text)
-        } else {
-            write_if_changed(path, text).map(|_| ())
-        }
     }
 
     /// Extra `paths` entries — pattern and absolute target, `*` kept —
@@ -650,16 +736,12 @@ impl CheckSession {
             }
             input.overlay_line_starts = svn_emit::compute_line_starts(&input.generated_ts);
         }
-        self.write(
-            &gen_path,
-            disk_text.as_deref().unwrap_or(&input.generated_ts),
-        )?;
-        // Scanned from the emit text before it moves below.
-        let overlay_text = emit_space_overlay_text(
+        let (overlay_text, on_disk) = emit_space_overlay_text(
             std::mem::take(&mut input.generated_ts),
             disk_text,
             &gen_path,
         );
+        self.writes.add(gen_path.clone(), on_disk)?;
         let ambient_path: Option<PathBuf> = match input.kind {
             InputKind::Svelte | InputKind::SvelteAuxiliary => {
                 // Ambient `.d.svelte.ts` sidecar next to the overlay.
@@ -712,7 +794,7 @@ impl CheckSession {
                      export {{ default }} from './{overlay_file_name}';\n\
                      export * from './{overlay_file_name}';\n"
                 );
-                self.write(&ambient_path, &ambient_text)?;
+                self.writes.add(ambient_path.clone(), ambient_text)?;
                 Some(ambient_path)
             }
             InputKind::KitFile => {
@@ -817,6 +899,9 @@ impl CheckSession {
         extended_diagnostics: bool,
         include_suggestions: bool,
     ) -> Result<CheckOutput, CheckError> {
+        // Everything below reads the cache: the orphan sweep, the replay
+        // fingerprint's walk, the compiler.
+        self.writes.finish()?;
         let layout = &self.layout;
         let mut generated_paths: Vec<PathBuf> = Vec::with_capacity(prepared.len());
         let mut kit_overlay_sources: Vec<PathBuf> = Vec::new();
@@ -1363,14 +1448,16 @@ fn add_kit_splices(
 ///   and reloading it would desynchronize every offset-based probe
 ///   (see the invariant on [`overlay_disk_text`]) — the emit text is
 ///   retained in memory for just those files.
+///
+/// Returns that handle with the text to write to `gen_path`.
 fn emit_space_overlay_text(
     emit_text: String,
     disk_text: Option<String>,
     gen_path: &Path,
-) -> LazyText {
+) -> (LazyText, String) {
     match disk_text {
-        Some(rewritten) if rewritten != emit_text => LazyText::eager(emit_text),
-        _ => LazyText::on_disk(gen_path.to_path_buf()),
+        Some(rewritten) if rewritten != emit_text => (LazyText::eager(emit_text), rewritten),
+        _ => (LazyText::on_disk(gen_path.to_path_buf()), emit_text),
     }
 }
 
@@ -3533,16 +3620,17 @@ mod tests {
         let gen_path = Path::new("/nonexistent/Foo.svelte.svn.ts");
         // No rewrite ran (the kit kind): disk copy IS the emit
         // text, so lazy reload is emit-space-correct.
-        let t = emit_space_overlay_text("emit".to_string(), None, gen_path);
-        assert_eq!(t.get(), "");
+        let (t, on_disk) = emit_space_overlay_text("emit".to_string(), None, gen_path);
+        assert_eq!((t.get(), on_disk.as_str()), ("", "emit"));
         // No-op rewrite: identical bytes, lazy reload still correct.
-        let t = emit_space_overlay_text("emit".to_string(), Some("emit".to_string()), gen_path);
-        assert_eq!(t.get(), "");
+        let (t, on_disk) =
+            emit_space_overlay_text("emit".to_string(), Some("emit".to_string()), gen_path);
+        assert_eq!((t.get(), on_disk.as_str()), ("", "emit"));
         // Rewrite changed bytes: the disk copy is rewrite-space, so
         // the emit text must be retained in memory.
-        let t =
+        let (t, on_disk) =
             emit_space_overlay_text("emit".to_string(), Some("rewritten".to_string()), gen_path);
-        assert_eq!(t.get(), "emit");
+        assert_eq!((t.get(), on_disk.as_str()), ("emit", "rewritten"));
     }
 
     #[test]

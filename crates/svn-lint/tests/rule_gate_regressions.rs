@@ -1881,3 +1881,35 @@ fn self_closed_mathml_3_only_element_warns() {
         assert!(codes(&warnings).is_empty(), "<{tag} />: {warnings:?}");
     }
 }
+
+// ----------------------------------------------------------------
+// state_referenced_locally: a tag's own constant is not an each index
+// ----------------------------------------------------------------
+
+/// Inside a keyed-or-not `{#each}`, a declaration tag reading the item
+/// captures its initial value and warns. A later tag reading the first
+/// tag's plain constant does not: that constant is an ordinary variable,
+/// not the block's index, whatever block it was declared in.
+#[test]
+fn a_declaration_tags_constant_is_not_read_as_an_each_index() {
+    let src = "<script lang=\"ts\">\n  let boxes = [{ w: 1, h: 2 }];\n</script>\n\
+               {#each boxes as box}\n  {const area = box.w * box.h}\n  \
+               {const doubled = area * 2}\n  <p>{doubled}</p>\n{/each}\n";
+    let warnings = lint(src, CompatFeatures::MODERN);
+    let found: Vec<(&str, &str)> = warnings
+        .iter()
+        .map(|w| {
+            (
+                w.code.as_str(),
+                &src[w.range.start as usize..w.range.end as usize],
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("state_referenced_locally", "box"),
+            ("state_referenced_locally", "box"),
+        ]
+    );
+}

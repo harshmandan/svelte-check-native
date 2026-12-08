@@ -1153,6 +1153,17 @@ impl TreeBuilder {
                 }
                 if matches!(self.bindings[idx as usize].kind, BindingKind::Each) {
                     self.bindings[idx as usize].kind = BindingKind::Template;
+                    // The pattern helper marks what it declares as coming
+                    // from an `{#each}` block, which on a template binding
+                    // means the block's index. A tag's name is initialised
+                    // by its own expression: a declaration tag's as any
+                    // variable's is, a `{@const}`'s by the tag itself.
+                    self.bindings[idx as usize].initial = match &d.init {
+                        Some(init) if is_declaration_tag => InitialKind::Expression {
+                            primitive: is_primitive_expr(init),
+                        },
+                        _ => InitialKind::None,
+                    };
                     if let Some((kind, initial)) = &rune_kind {
                         self.bindings[idx as usize].kind = *kind;
                         self.bindings[idx as usize].initial = initial.clone();

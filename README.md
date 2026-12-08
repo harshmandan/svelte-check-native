@@ -11,7 +11,7 @@
 
 Fast CLI type checking and linting for **Svelte 4, Svelte 5, and SvelteKit**, written in Rust and powered by TypeScript 7's native compiler.
 
-It reports everything `svelte-check` reports: TypeScript errors, Svelte compiler errors and warnings (accessibility, runes, unused CSS selectors and the rest), and CSS diagnostics for `<style>` blocks.
+It reports everything `svelte-check` reports: TypeScript errors, Svelte compiler errors and warnings (accessibility, runes, style blocks and the rest).
 
 Use it in place of `svelte-check` in check scripts, CI, and pre-commit hooks. It supports familiar flags and output formats, with [compatibility differences](#compatibility) documented below.
 

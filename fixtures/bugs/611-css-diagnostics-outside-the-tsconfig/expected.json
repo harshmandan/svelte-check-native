@@ -1,0 +1,17 @@
+{
+    "errors": [],
+    "warnings": [
+        {
+            "file": "input.svelte",
+            "line": 4,
+            "column": 0,
+            "code": "a11y_missing_attribute"
+        },
+        {
+            "file": "input.svelte",
+            "line": 8,
+            "column": 4,
+            "code": "emptyRules"
+        }
+    ]
+}

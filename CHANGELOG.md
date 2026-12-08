@@ -106,6 +106,10 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   mistakes on it were missed. svelte-check types it from the default.
   A default that names a script variable (`typeof defaultValue`) also
   no longer draws "Cannot find name".
+- **CSS diagnostics cover components outside the tsconfig.** A
+  component the tsconfig's `include` leaves out is not type-checked,
+  but svelte-check still reports its compiler warnings and its CSS
+  diagnostics. We reported only the compiler warnings.
 - **`// @ts-nocheck` at the top of a module script no longer turns off
   checking** when the component also has an instance script. Only the
   instance script's comment decides, as in svelte-check.
@@ -143,7 +147,7 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   transpiled, and `typescript_invalid_feature` errors (enums, parameter
   properties) were missed.
 - Every bug fixture is now compared with svelte-check's own TypeScript
-  7 mode: 452 match, 6 differ for recorded reasons.
+  7 mode: 453 match, 6 differ for recorded reasons.
 
 ## [1.16.0]
 

@@ -2641,9 +2641,11 @@ fn check_project(
         svn_typecheck::CheckDiagnostic,
     > = std::collections::HashMap::new();
     // svelte-check's CSS plugin, run on its own thread beside the emit and
-    // tsgo phases; it reads only the components' text.
+    // tsgo phases; it reads only the components' text. Like the
+    // compiler's warnings, its diagnostics are reported for every
+    // component of the workspace, the ones outside the tsconfig too.
     let css_checking = sources.css.then(|| {
-        let items = svelte_sources[..svelte_sources_in_scope_end]
+        let items = svelte_sources
             .iter()
             .enumerate()
             .filter(|(_, (_, source))| css_validate::wanted(source))

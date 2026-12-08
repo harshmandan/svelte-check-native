@@ -317,6 +317,36 @@ fn imports_inside_another_package_resolve_from_that_package() {
 }
 
 #[test]
+fn a_relative_import_in_another_package_is_not_taken_from_the_app() {
+    // Both the app and the package have `src/kinds.ts`. The package's
+    // component imports its own `./kinds.js`; the app's file at the
+    // same relative path must not stand in for it.
+    let dir = monorepo(&[
+        (
+            "packages/ui/src/kinds.ts",
+            "export type Kind = 'info' | 'error';\n",
+        ),
+        (
+            "packages/ui/src/LinkList.svelte",
+            "<script lang=\"ts\">\n\timport type { Kind } from './kinds.js';\n\
+             \tlet { kind }: { kind: Kind } = $props();\n</script>\n\n<p>{kind}</p>\n",
+        ),
+        ("apps/web/src/kinds.ts", "export type Other = number;\n"),
+        (
+            "apps/web/src/routes/Page.svelte",
+            "<script lang=\"ts\">\n\timport Exported from '@repro/ui/link-list';\n</script>\n\n\
+             <Exported kind=\"info\" />\n<Exported kind=\"nope\" />\n",
+        ),
+    ]);
+    let (diagnostics, completed) = check(dir.path(), &[]);
+    assert_eq!(diagnostics, vec![at(5, 10, "2322")]);
+    assert_eq!(
+        completed,
+        "COMPLETED 1 FILES 1 ERRORS 0 WARNINGS 1 FILES_WITH_PROBLEMS"
+    );
+}
+
+#[test]
 fn a_component_the_tsconfig_lists_from_another_package_is_checked() {
     // Nothing imports `LinkList.svelte`; the app's tsconfig names it in
     // `files`. The default engine checks it like the project's own files

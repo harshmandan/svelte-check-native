@@ -267,16 +267,38 @@ pub fn external_components_sharing(
     let roots = roots_of(workspace, &components);
     let import_rewrites = components
         .iter()
-        .filter(|c| !c.starts_with(workspace) && !in_node_modules(c))
+        .filter(|c| !c.starts_with(workspace))
         .filter_map(|component| {
-            let root = roots.iter().find(|r| component.starts_with(r))?;
+            let root = roots.iter().find(|r| component.starts_with(r));
             let dir = component.parent()?;
             let rewrites: Vec<(String, String)> = specifiers_of(component)
                 .into_iter()
-                .filter(|spec| !names_path(spec))
                 .filter_map(|spec| {
                     let key = resolve_key(dir, &spec, &scopes);
                     let target = resolved.get(&key)?.as_ref()?;
+                    if spec.starts_with('.') {
+                        // A relative import of a module is found from
+                        // the overlay through `rootDirs`, which joins
+                        // every root into one tree: the same relative
+                        // path under an earlier root (the app's own
+                        // `src/lib/types.d.ts`, say) would win. The
+                        // file's full path names it alone.
+                        // Anything else (a component, an asset matched
+                        // by an ambient `*.css` or `*?raw` module) stays
+                        // as written.
+                        let is_script = matches!(
+                            target.extension().and_then(|e| e.to_str()),
+                            Some("ts" | "tsx" | "mts" | "cts" | "js" | "jsx" | "mjs" | "cjs")
+                        ) && !spec.contains(['?', '#']);
+                        return is_script
+                            .then(|| absolute_import(target))
+                            .flatten()
+                            .map(|path| (spec, path));
+                    }
+                    if names_path(&spec) || in_node_modules(component) {
+                        return None;
+                    }
+                    let root = root?;
                     (target.starts_with(root) && !in_node_modules(target))
                         .then(|| relative_import(dir, target))
                         .flatten()
@@ -302,23 +324,38 @@ pub fn external_components_sharing(
     }
 }
 
+/// `target`'s full path as a specifier, under the name the compiler
+/// maps back to it (see [`js_name`]).
+fn absolute_import(target: &Path) -> Option<String> {
+    let dir = target.parent()?.to_str()?.replace('\\', "/");
+    Some(format!("{dir}/{}", js_name(target)?))
+}
+
+/// The file name an import names `target` by: a TypeScript source by
+/// the JavaScript file it compiles to, anything else by its own name.
+fn js_name(target: &Path) -> Option<String> {
+    let name = target.file_name()?.to_str()?;
+    Some(
+        [
+            (".d.ts", ".js"),
+            (".d.mts", ".mjs"),
+            (".d.cts", ".cjs"),
+            (".ts", ".js"),
+            (".tsx", ".jsx"),
+            (".mts", ".mjs"),
+            (".cts", ".cjs"),
+        ]
+        .iter()
+        .find_map(|(from, to)| name.strip_suffix(from).map(|stem| format!("{stem}{to}")))
+        .unwrap_or_else(|| name.to_string()),
+    )
+}
+
 /// The relative specifier from `dir` that names `target` the way the
 /// compiler maps it back: a TypeScript source by the JavaScript file it
 /// compiles to, anything else by its own name.
 fn relative_import(dir: &Path, target: &Path) -> Option<String> {
-    let name = target.file_name()?.to_str()?;
-    let js_name = [
-        (".d.ts", ".js"),
-        (".d.mts", ".mjs"),
-        (".d.cts", ".cjs"),
-        (".ts", ".js"),
-        (".tsx", ".jsx"),
-        (".mts", ".mjs"),
-        (".cts", ".cjs"),
-    ]
-    .iter()
-    .find_map(|(from, to)| name.strip_suffix(from).map(|stem| format!("{stem}{to}")))
-    .unwrap_or_else(|| name.to_string());
+    let js_name = js_name(target)?;
     let target_dir = target.parent()?;
     let common = dir.ancestors().find(|a| target_dir.starts_with(a))?;
     let ups = dir.strip_prefix(common).ok()?.components().count();

@@ -2666,7 +2666,9 @@ fn check_project(
         // all the same: a preprocessor's error replaces the compile's.
         // Components svelte2tsx rejects included (TSGO-ENHANCEMENT):
         // the default engine reports a preprocessor's error for them.
-        let items: Vec<style_preprocess::Item> = (0..svelte_sources_in_scope_end)
+        // Every component of the workspace, the ones outside the
+        // tsconfig too: their compiler diagnostics are reported as well.
+        let items: Vec<style_preprocess::Item> = (0..svelte_sources.len())
             .map(|idx| {
                 let (path, source) = &svelte_sources[idx];
                 style_preprocess::Item {

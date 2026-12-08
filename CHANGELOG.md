@@ -115,6 +115,11 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   mistakes on it were missed. svelte-check types it from the default.
   A default that names a script variable (`typeof defaultValue`) also
   no longer draws "Cannot find name".
+- **A config error is reported for components outside the tsconfig.**
+  When a nested directory's `vite.config` or `svelte.config.js` fails
+  to load, svelte-check reports "Error in vite.config" on every
+  component under it, whether or not the tsconfig includes them. We
+  reported it only for included ones.
 - **CSS diagnostics cover components outside the tsconfig.** A
   component the tsconfig's `include` leaves out is not type-checked,
   but svelte-check still reports its compiler warnings and its CSS

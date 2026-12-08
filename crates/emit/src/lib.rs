@@ -1154,10 +1154,26 @@ fn emit_document_with_render_name(
     // tsgo fires TS2300 ("Duplicate identifier") on each one. Mirrors
     // upstream svelte2tsx's `Generics.ts` strip pass at
     // `language-tools/packages/svelte2tsx/src/svelte2tsx/nodes/Generics.ts`.
-    // JS route component with a synthesised `$$ComponentProps`
-    // typedef: the destructured locals read their types through a
-    // JSDoc cast on the `$props()` call.
-    let js_route_props_typed = !is_ts && matches!(route_props_synth, Some(Some(_)));
+    let synthesised_js_props_typedef = if let (false, Some(route)) = (is_ts, &route_props_synth) {
+        route.clone().or_else(|| props_info.type_text.clone())
+    } else if !is_ts {
+        if matches!(
+            props_info.source,
+            svn_analyze::PropsSource::SynthesisedFromDestructure
+        ) {
+            props_info.type_text.clone()
+        } else if should_synthesise_js_props(&props_info) {
+            synthesise_js_props_typedef_body(&props_info)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    // A JavaScript component with a synthesised typedef reads its
+    // destructured props through it, as svelte2tsx's `@type` on the
+    // declaration makes them.
+    let js_route_props_typed = !is_ts && synthesised_js_props_typedef.is_some();
     let strip_dollar_generic = doc
         .instance_script
         .as_ref()
@@ -1283,39 +1299,6 @@ fn emit_document_with_render_name(
     // shape on the synth path.
     // A `$props()` with no prop to name still gets the typedef
     // (`Record<string, any>` / `Record<string, never>`), unannotated.
-    let synthesised_js_props_typedef = if let (false, Some(route)) = (is_ts, &route_props_synth) {
-        route.clone().or_else(|| props_info.type_text.clone())
-    } else if !is_ts {
-        if matches!(
-            props_info.source,
-            svn_analyze::PropsSource::SynthesisedFromDestructure
-        ) {
-            props_info.type_text.clone()
-        } else if should_synthesise_js_props(&props_info) {
-            synthesise_js_props_typedef_body(&props_info)
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-    if let Some(body) = synthesised_js_props_typedef.as_deref() {
-        // JSDoc `@typedef {<typespec>} Name` — body already includes
-        // the outer `{}` for object-literal types, so the JSDoc
-        // wrapping pair gives `{{...}}` in the final output.
-        let typedef = format!("/** @typedef {{{body}}} $$ComponentProps */");
-        // Upstream writes the typedef in front of the `$props()`
-        // declarator, so an error inside it (a `$types` member the
-        // route doesn't export) is reported at that point.
-        match (props_info.props_decl_anchor, doc.instance_script.as_ref()) {
-            (Some(anchor), Some(script)) => {
-                let at = script.content_range.start + anchor;
-                buf.append_with_source(&typedef, svn_core::Range::new(at, at + 1));
-            }
-            _ => buf.push_str(&typedef),
-        }
-        buf.push_str("\n");
-    }
 
     // TS overlay: wrap synthesised and inline-literal Props types in a
     // `type $$ComponentProps = …;` alias and swap the literal for the
@@ -1438,6 +1421,25 @@ fn emit_document_with_render_name(
         None => {
             let _ = writeln!(buf, "{render_async}function {render_name}() {{");
         }
+    }
+    if let Some(body) = synthesised_js_props_typedef.as_deref() {
+        // JSDoc `@typedef {<typespec>} Name` — body already includes
+        // the outer `{}` for object-literal types, so the JSDoc
+        // wrapping pair gives `{{...}}` in the final output.
+        let typedef = format!("/** @typedef {{{body}}} $$ComponentProps */");
+        // Upstream writes the typedef in front of the `$props()`
+        // declarator, inside the render function: a default's
+        // `typeof name` reads a name of the instance script, and an
+        // error inside the typedef (a `$types` member the route doesn't
+        // export) is reported at the declarator.
+        match (props_info.props_decl_anchor, doc.instance_script.as_ref()) {
+            (Some(anchor), Some(script)) => {
+                let at = script.content_range.start + anchor;
+                buf.append_with_source(&typedef, svn_core::Range::new(at, at + 1));
+            }
+            _ => buf.push_str(&typedef),
+        }
+        buf.push_str("\n");
     }
     if let Some(script) = doc.instance_script.as_ref() {
         let tag_start = script.open_tag_range.start;

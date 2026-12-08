@@ -13,13 +13,35 @@
 # with plain cargo on a macOS runner, as on the release machine. The dev
 # profile is enough to run every build script and link the binary; the
 # release profile's thin LTO would only make the job slower.
+#
+# It runs only when something that can break one target alone changes:
+# dependencies, build scripts, the cargo and toolchain config, the target
+# list, or this workflow. Source changes build the same on every target,
+# and the release builds all five again before publishing. Run it by hand
+# from the Actions tab to check any other commit.
 
 name: cross-build
 
 on:
   push:
     branches: [main]
+    paths:
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - "**/build.rs"
+      - .cargo/**
+      - rust-toolchain.toml
+      - scripts/targets.mjs
+      - .github/workflows/cross-build.yml
   pull_request:
+    paths:
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - "**/build.rs"
+      - .cargo/**
+      - rust-toolchain.toml
+      - scripts/targets.mjs
+      - .github/workflows/cross-build.yml
   workflow_dispatch:
 
 concurrency:

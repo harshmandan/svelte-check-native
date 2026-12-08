@@ -11,9 +11,9 @@ function $$render_e40e2c10() {
         void __svn_bind_pair_2;
         /** @type {[() => any, (v: any) => void]} */ let __svn_bind_pair_3 = [() => undefined, () => {}];
         void __svn_bind_pair_3;
-        { svelteHTML.createElement("div", {});             ( set)(null as any as HTMLElementTagNameMap['div']);
+        { svelteHTML.createElement("div", {});             ( set)(/** @type {HTMLElementTagNameMap['div']} */ (/** @type {any} */ (null)));
         }
-        { svelteHTML.createElement("div", {});             ( new_v => v = new_v)(null as any as HTMLElementTagNameMap['div']);
+        { svelteHTML.createElement("div", {});             ( new_v => v = new_v)(/** @type {HTMLElementTagNameMap['div']} */ (/** @type {any} */ (null)));
         }
         {
             const __svn_C_54 = __svn_ensure_component(Input);

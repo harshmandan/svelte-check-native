@@ -1,29 +1,7 @@
 //! Shared helpers for rule modules.
 
-/// Void HTML elements (no closing tag needed).
-///
-/// Reference: https://html.spec.whatwg.org/multipage/syntax.html#void-elements
-pub fn is_void_element(tag: &str) -> bool {
-    matches!(
-        tag,
-        "area"
-            | "base"
-            | "br"
-            | "col"
-            | "command"
-            | "embed"
-            | "hr"
-            | "img"
-            | "input"
-            | "keygen"
-            | "link"
-            | "meta"
-            | "param"
-            | "source"
-            | "track"
-            | "wbr"
-    )
-}
+/// The parser's list, which is the compiler's `is_void`.
+pub use svn_parser::is_void_element;
 
 /// SVG element names — mirrors upstream `is_svg` (`SVG_ELEMENTS` in
 /// `utils.js`) verbatim. Used by the self-closing-tag rule: a tag that is

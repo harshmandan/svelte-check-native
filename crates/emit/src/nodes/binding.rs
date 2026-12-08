@@ -208,7 +208,16 @@ pub(crate) fn emit_element_bind_checks_inline(
                     buf.push_str(&indent);
                     buf.push_str("(");
                     buf.append_with_source(setter, *setter_range);
-                    let _ = writeln!(buf, ")(null as any as {ty});");
+                    // `as` is TypeScript syntax: a JavaScript overlay
+                    // casts with a JSDoc comment instead.
+                    if emit_is_ts() {
+                        let _ = writeln!(buf, ")(null as any as {ty});");
+                    } else {
+                        let _ = writeln!(
+                            buf,
+                            ")(/** @type {{{ty}}} */ (/** @type {{any}} */ (null)));"
+                        );
+                    }
                     continue;
                 }
                 _ => continue,

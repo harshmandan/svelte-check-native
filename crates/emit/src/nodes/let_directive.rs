@@ -87,6 +87,10 @@ pub(crate) struct LetDestructure {
     /// Spliced verbatim into the destructure literal — the leading
     /// `name_byte_len` bytes get a TokenMap entry, the rest is plain.
     pattern_text: String,
+    /// Where the text after `NAME: ` sits in the source, for an alias
+    /// or a nested pattern: upstream moves that text into the
+    /// destructure, so a problem inside it is reported there.
+    expression_range: Option<Range>,
 }
 
 /// Walk the children of an element that carries `let:NAME` directives.
@@ -141,6 +145,7 @@ pub(crate) fn collect_let_destructures(
         else {
             continue;
         };
+        let mut expression_source = None;
         let pattern_text = match value {
             Some(DirectiveValue::Expression {
                 expression_range, ..
@@ -153,6 +158,9 @@ pub(crate) fn collect_let_destructures(
                     name.to_string()
                 } else {
                     // `let:foo={alias}` or `let:foo={{a, b}}`.
+                    let raw = &source[start..end];
+                    let from = start + (raw.len() - raw.trim_start().len());
+                    expression_source = Some(Range::new(from as u32, (from + slice.len()) as u32));
                     format!("{}: {}", name.as_str(), slice)
                 }
             }
@@ -182,6 +190,7 @@ pub(crate) fn collect_let_destructures(
             name_range: Range::new(name_start, name_end),
             tail_anchor,
             pattern_text,
+            expression_range: expression_source,
         });
     }
     out
@@ -258,8 +267,12 @@ pub(crate) fn emit_let_slot_destructure(
         // a slot typed `{a: boolean, b: string}`).
         crate::nodes::comment::write_leading_comments(buf, source, &d.comments);
         buf.append_with_source(&d.pattern_text[..d.name_byte_len], d.name_range);
-        if d.name_byte_len < d.pattern_text.len() {
-            buf.push_str(&d.pattern_text[d.name_byte_len..]);
+        match d.expression_range {
+            Some(range) => {
+                buf.push_str(": ");
+                buf.append_with_source(&d.pattern_text[d.name_byte_len + 2..], range);
+            }
+            None => buf.push_str(&d.pattern_text[d.name_byte_len..]),
         }
         crate::nodes::comment::write_trailing_comments(buf, source, &d.comments);
     }

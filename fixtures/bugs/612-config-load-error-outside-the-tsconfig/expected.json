@@ -1,0 +1,10 @@
+{
+    "errors": [
+        {
+            "file": "nested/Outside.svelte",
+            "line": 0,
+            "column": 0
+        }
+    ],
+    "_note": "A directory outside the tsconfig's include has a svelte.config.js of its own that throws. svelte-check loads the config for every component of the workspace, so the component there gets 'Error in svelte.config.js' although it is not type-checked; the component inside the include, whose directory has no config, gets nothing."
+}

@@ -44,7 +44,7 @@ function $$render_e40e2c10() {
 __svn_inst_20b.$on("click", (handler));
             __svn_inst_20b.$$bindings = 'prop';
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, 
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, 
 // let comment
 item } = __svn_inst_20b.$$slot_def.default; $$_$$;
             }

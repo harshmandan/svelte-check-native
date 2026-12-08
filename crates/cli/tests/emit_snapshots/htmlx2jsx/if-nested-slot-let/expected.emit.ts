@@ -6,7 +6,7 @@ function $$render_e40e2c10() {
         if ((hello)) {
             {                 const __svn_C_10 = __svn_ensure_component(Comp);                 const __svn_inst_10 = new __svn_C_10({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                 {
-                    const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo } = __svn_inst_10.$$slot_def.default; $$_$$;
+                    const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, foo } = __svn_inst_10.$$slot_def.default; $$_$$;
                     foo;
                 }
                 Comp;
@@ -14,7 +14,7 @@ function $$render_e40e2c10() {
             if ((hi && bye)) {
                 {                     const __svn_C_55 = __svn_ensure_component(Comp);                     const __svn_inst_55 = new __svn_C_55({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                     {
-                        const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo: bar } = __svn_inst_55.$$slot_def.default; $$_$$;
+                        const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, foo: bar } = __svn_inst_55.$$slot_def.default; $$_$$;
                         bar;
                     }
                     Comp;
@@ -22,7 +22,7 @@ function $$render_e40e2c10() {
             } else if ((cool)) {
                 {                     const __svn_C_a8 = __svn_ensure_component(Comp);                     const __svn_inst_a8 = new __svn_C_a8({ target: __svn_any(), props: {} });
                     {
-                        const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo, foo1 } = __svn_inst_a8.$$slot_def["named"]; $$_$$;
+                        const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, foo, foo1 } = __svn_inst_a8.$$slot_def["named"]; $$_$$;
                         { svelteHTML.createElement("div", {});                             foo;
                         }
                     }
@@ -31,7 +31,7 @@ function $$render_e40e2c10() {
             } else {
                 {                     const __svn_C_12c = __svn_ensure_component(Comp);                     const __svn_inst_12c = new __svn_C_12c({ target: __svn_any(), props: {} });
                     {
-                        const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo: bar } = __svn_inst_12c.$$slot_def["named"]; $$_$$;
+                        const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, foo: bar } = __svn_inst_12c.$$slot_def["named"]; $$_$$;
                         { svelteHTML.createElement("div", {});                             bar;
                         }
                     }

@@ -581,6 +581,29 @@ pub fn build(
         }
     }
 
+    // Declaration files the user's `include` names outright (SvelteKit's
+    // `ambient.d.ts` and its neighbours) are loaded before the generated
+    // files. svelte-check lists its generated files through `include`,
+    // after the user's entries, so those declarations are the first the
+    // compiler sees; listing ours in `files` would otherwise put every
+    // overlay ahead of them. The order decides which copy of a package
+    // an ambient module such as `$app/state` comes from when two
+    // versions of it are in the program.
+    let leading: Vec<String> = user_includes
+        .iter()
+        .filter(|entry| {
+            !entry.contains(['*', '?'])
+                && entry.ends_with(".d.ts")
+                && !Path::new(entry.as_str()).starts_with(&layout.root)
+                && !files.contains(entry)
+                && Path::new(entry.as_str()).is_file()
+        })
+        .cloned()
+        .collect();
+    if !leading.is_empty() {
+        files.splice(0..0, leading);
+    }
+
     let mut overlay = serde_json::Map::new();
     overlay.insert("extends".into(), Value::String(extends_rel));
     overlay.insert("compilerOptions".into(), Value::Object(compiler_options));
@@ -1357,5 +1380,48 @@ mod tests {
         let inherited = ws.join("src/**/*").to_string_lossy().into_owned();
         assert_eq!(include.first(), Some(&inherited));
         assert!(!include.contains(&ws.join("**/*").to_string_lossy().into_owned()));
+    }
+
+    #[test]
+    fn build_overlay_loads_included_declaration_files_before_generated_ones() {
+        // The declaration files `include` names outright come first in
+        // `files`, in their order; a pattern, a missing file and a
+        // source file do not.
+        let tmp = tempdir().unwrap();
+        let ws = tmp.path().canonicalize().unwrap();
+        write_file(
+            &ws.join("tsconfig.json"),
+            r#"{ "include": ["src/**/*.ts", "ambient.d.ts", "gone.d.ts", "env.d.ts", "main.ts"] }"#,
+        );
+        write_file(&ws.join("ambient.d.ts"), "");
+        write_file(&ws.join("env.d.ts"), "");
+        write_file(&ws.join("main.ts"), "");
+        let layout = CacheLayout::for_workspace(&ws);
+        let generated = vec![layout.root.join("svelte/A.svelte.svn.ts")];
+        let overlay = build(
+            &layout,
+            &ws.join("tsconfig.json"),
+            &generated,
+            &[],
+            &[],
+            None,
+            &[],
+            &[],
+            &[],
+        );
+        let files: Vec<&str> = overlay["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f.as_str().unwrap())
+            .collect();
+        assert_eq!(files[0], ws.join("ambient.d.ts").to_str().unwrap());
+        assert_eq!(files[1], ws.join("env.d.ts").to_str().unwrap());
+        assert!(files[2].ends_with("A.svelte.svn.ts"));
+        assert!(
+            !files
+                .iter()
+                .any(|f| f.ends_with("gone.d.ts") || f.ends_with("main.ts"))
+        );
     }
 }

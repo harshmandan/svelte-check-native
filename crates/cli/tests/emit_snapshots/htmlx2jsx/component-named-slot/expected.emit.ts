@@ -5,9 +5,9 @@ function $$render_e40e2c10() {
         // template type-check body (incremental)
         {             const __svn_C_0 = __svn_ensure_component(Parent);             const __svn_inst_0 = new __svn_C_0({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo, bar: baz } = __svn_inst_0.$$slot_def.default; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, foo, bar: baz } = __svn_inst_0.$$slot_def.default; $$_$$;
                 {
-                    const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, bla } = __svn_inst_0.$$slot_def["named"]; $$_$$;
+                    const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, bla } = __svn_inst_0.$$slot_def["named"]; $$_$$;
                     {                         const __svn_C_23 = __svn_ensure_component(Component);                         new __svn_C_23({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                         foo;
                         baz;
@@ -17,7 +17,7 @@ function $$render_e40e2c10() {
                 }
                 {                     const __svn_C_73 = __svn_ensure_component(Component);                     const __svn_inst_73 = new __svn_C_73({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                     {
-                        const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, blubb } = __svn_inst_73.$$slot_def.default; $$_$$;
+                        const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, blubb } = __svn_inst_73.$$slot_def.default; $$_$$;
                         blubb;
                     }
                     Component;

@@ -94,7 +94,7 @@ function $$render_9fdb7408() {
         {             const __svn_C_44 = __svn_ensure_component(Legacy);             new __svn_C_44({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
             { svelteHTML.createElement("div", {});                 {                     const __svn_C_51 = __svn_ensure_component(Legacy);                     const __svn_inst_51 = new __svn_C_51({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "slot": "badge"} });
                     {
-                        const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, item } = __svn_inst_51.$$slot_def.default; $$_$$;
+                        const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, item } = __svn_inst_51.$$slot_def.default; $$_$$;
                         item.toFixed();
                     }
                     Legacy;
@@ -104,7 +104,7 @@ function $$render_9fdb7408() {
         }
         {             const __svn_C_98 = __svn_ensure_component(Legacy);             const __svn_inst_98 = new __svn_C_98({ target: __svn_any(), props: {} });
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/ } = __svn_inst_98.$$slot_def["badge"]; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/ } = __svn_inst_98.$$slot_def["badge"]; $$_$$;
                 { svelteHTML.createElement("svelte:fragment", {});                     {                         const __svn_C_be = __svn_ensure_component(Legacy);                         new __svn_C_be({ target: __svn_any(), props: {"slot": "other", "label": "a"} });
                     }
                 }
@@ -113,7 +113,7 @@ function $$render_9fdb7408() {
         }
         {             const __svn_C_fb = __svn_ensure_component(Legacy);             const __svn_inst_fb = new __svn_C_fb({ target: __svn_any(), props: {} });
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, item } = __svn_inst_fb.$$slot_def["badge"]; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, item } = __svn_inst_fb.$$slot_def["badge"]; $$_$$;
                 {                     const __svn_C_103 = __svn_ensure_component(Legacy);                     new __svn_C_103({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                     item.toUpperCase();
                     Legacy;
@@ -239,7 +239,7 @@ function $$render_e40e2c10() {
         {             const __svn_C_1ae = __svn_ensure_component(Parent);             const __svn_inst_1ae = new __svn_C_1ae({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
             if ((show)) {
                 {
-                    const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/ } = __svn_inst_1ae.$$slot_def["badge"]; $$_$$;
+                    const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/ } = __svn_inst_1ae.$$slot_def["badge"]; $$_$$;
                     {                         const __svn_C_1c0 = __svn_ensure_component(Badge);                         new __svn_C_1c0({ target: __svn_any(), props: {} });
                     }
                 }

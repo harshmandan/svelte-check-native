@@ -205,12 +205,10 @@ pub(crate) fn collect_let_destructures(
 /// The `$$_$$` dummy + immediate void usage is upstream's trick to
 /// suppress TS6133 ("declared but never read") on the whole
 /// destructure list when all let-bindings happen to be unused.
-/// The `/*Ωignore_startΩ*/.../*Ωignore_endΩ*/` wrapper around the dummy
-/// name is emit-shape parity with upstream svelte2tsx and nothing more.
-/// It does NOT suppress anything: our diagnostic mapper scans for the
-/// ASCII `IGNORE_START_MARKER` pair, not this one. What keeps a
-/// diagnostic on `$$_$$` from surfacing is that the position has no
-/// token-map entry, so the mapper drops it as generated code.
+/// The dummy sits in an ignore region, as svelte2tsx's does: the slot's
+/// type has no such property, and that error is not the user's. Being
+/// unmapped is not enough to drop it, since an enclosing component's
+/// call maps everything inside it to that component's tag.
 ///
 /// `slot_anchor` is set for a `slot="X"` child: the start of that child
 /// and the range of the `X` text. A diagnostic on `$$slot_def["X"]`
@@ -228,11 +226,7 @@ pub(crate) fn emit_let_slot_destructure(
     let (_, inst_local) = crate::nodes::inline_component::instance_names(inst);
     let indent = "    ".repeat(depth);
     // Upstream's `$$_$$` dummy keeps TS6133 quiet on unused
-    // destructure lists; the omega markers are decorative (matched
-    // upstream svelte2tsx's marker style for symmetry — our scanner
-    // tolerates the missing TokenMap on `$$_$$` because the
-    // diagnostic mapper drops unmapped synthesised positions
-    // anyway).
+    // destructure lists.
     // For the content mapper svelte2tsx writes no dummy (`{const {`
     // and `;;` after the access): with a span map, unused names are
     // reported on their own.
@@ -240,7 +234,7 @@ pub(crate) fn emit_let_slot_destructure(
     if dummy {
         let _ = write!(
             buf,
-            "{indent}const {{ /*\u{03A9}ignore_start\u{03A9}*/$$_$$/*\u{03A9}ignore_end\u{03A9}*/"
+            "{indent}const {{ /*svn:ignore_start*/$$_$$/*svn:ignore_end*/"
         );
     } else if let Some((child_start, _)) = slot_anchor {
         // svelte2tsx ties the text just before the block to the child's

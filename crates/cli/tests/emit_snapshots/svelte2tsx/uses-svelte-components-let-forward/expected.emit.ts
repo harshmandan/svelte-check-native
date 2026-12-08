@@ -7,7 +7,7 @@ function $$render_e40e2c10() {
         if ((true)) {
             {                 const __svn_inst_b = __svn_create_component_any({});
                 {
-                    const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, prop } = __svn_inst_b.$$slot_def.default; $$_$$;
+                    const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, prop } = __svn_inst_b.$$slot_def.default; $$_$$;
                     {
                         __svn_create_slot("default", { prop });
                     }
@@ -16,7 +16,7 @@ function $$render_e40e2c10() {
         }
         {             const __svn_C_4b = __svn_ensure_component(testComponent);             const __svn_inst_4b = new __svn_C_4b({ target: __svn_any(), props: {} });
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, prop } = __svn_inst_4b.$$slot_def.default; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, prop } = __svn_inst_4b.$$slot_def.default; $$_$$;
                 {
                     __svn_create_slot("default", { prop });
                 }

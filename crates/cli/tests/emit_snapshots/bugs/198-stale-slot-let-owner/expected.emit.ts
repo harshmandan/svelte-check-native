@@ -72,7 +72,7 @@ function $$render_e40e2c10() {
             {                 const __svn_C_1db = __svn_ensure_component(Foo);                 new __svn_C_1db({ target: __svn_any(), props: {} });
             }
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, thing } = __svn_inst_1cd.$$slot_def["x"]; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, thing } = __svn_inst_1cd.$$slot_def["x"]; $$_$$;
                 {                     const __svn_C_1e7 = __svn_ensure_component(Bar);                     new __svn_C_1e7({ target: __svn_any(), props: {} });
                     {
                         __svn_create_slot("default", { a: (thing) });

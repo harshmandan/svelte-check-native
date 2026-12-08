@@ -61,6 +61,20 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   in place and called the comment unused. A tag's generated call is now
   one line, whatever lines its attributes are on, as svelte2tsx writes
   it.
+- **No false error on a `let:` component inside a snippet.** A
+  component using `let:` inside another component's `{#snippet}`
+  reported "Property '$$_$$' does not exist" at the outer component's
+  tag. The name is one the generated code uses.
+- **With two versions of SvelteKit in the program, the app's own
+  wins.** When a dependency's types pull in another SvelteKit, modules
+  like `$app/state` could come from that copy, and `page.url` was
+  reported as not assignable to `URL`. The declaration files the
+  tsconfig's `include` names are now loaded first, as svelte-check
+  loads them.
+- **A sibling package's `./file.js` import is its own file.** In a
+  monorepo, a component of another package that imports `./types.js`
+  got the app's file at the same relative path, and was reported for a
+  missing export.
 - **`// @ts-nocheck` at the top of a module script no longer turns off
   checking** when the component also has an instance script. Only the
   instance script's comment decides, as in svelte-check.
@@ -98,7 +112,7 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   transpiled, and `typescript_invalid_feature` errors (enums, parameter
   properties) were missed.
 - Every bug fixture is now compared with svelte-check's own TypeScript
-  7 mode: 444 match, 6 differ for recorded reasons.
+  7 mode: 445 match, 6 differ for recorded reasons.
 
 ## [1.16.0]
 

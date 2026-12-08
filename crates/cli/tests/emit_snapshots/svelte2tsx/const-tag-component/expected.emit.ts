@@ -14,7 +14,7 @@ function $$render_e40e2c10() {
         // template type-check body (incremental)
         {             const __svn_C_fe = __svn_ensure_component(Component);             const __svn_inst_fe = new __svn_C_fe({ target: __svn_any(), props: {children: () => __svn_snippet_return(), box} });
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, box } = __svn_inst_fe.$$slot_def["box1"]; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, box } = __svn_inst_fe.$$slot_def["box1"]; $$_$$;
                 { svelteHTML.createElement("svelte:fragment", {});                     const {area, volume} = calculate(box.width, box.height, constant);
                     const perimeter = (box.width + box.height) * constant;
                     const [width, height, sum] = [box.width * constant, box.height, box.width * constant + box.height];
@@ -28,7 +28,7 @@ function $$render_e40e2c10() {
                 }
             }
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, width, height } = __svn_inst_fe.$$slot_def["box2"]; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, width, height } = __svn_inst_fe.$$slot_def["box2"]; $$_$$;
                 { svelteHTML.createElement("svelte:fragment", {});                     const {area, volume} = calculate(width, height, constant);
                     const perimeter = (width + height) * constant;
                     const [_width, _height, sum] = [width * constant, height, width * constant + height];
@@ -42,7 +42,7 @@ function $$render_e40e2c10() {
                 }
             }
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, box: {width, height} } = __svn_inst_fe.$$slot_def.default; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, box: {width, height} } = __svn_inst_fe.$$slot_def.default; $$_$$;
                 { svelteHTML.createElement("svelte:fragment", {});                     const {area, volume} = calculate(width, height, constant);
                     const perimeter = (width + height) * constant;
                     const [_width, _height, sum] = [width * constant, height, width * constant + height];
@@ -59,9 +59,9 @@ function $$render_e40e2c10() {
         }
         {             const __svn_C_530 = __svn_ensure_component(Component);             const __svn_inst_530 = new __svn_C_530({ target: __svn_any(), props: {children: () => __svn_snippet_return(), box} });
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, box } = __svn_inst_530.$$slot_def.default; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, box } = __svn_inst_530.$$slot_def.default; $$_$$;
                 {
-                    const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, box } = __svn_inst_530.$$slot_def["box1"]; $$_$$;
+                    const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, box } = __svn_inst_530.$$slot_def["box1"]; $$_$$;
                     { svelteHTML.createElement("div", {});                         const {area, volume} = calculate(box.width, box.height, constant);
                         const perimeter = (box.width + box.height) * constant;
                         const [width, height, sum] = [box.width * constant, box.height, box.width * constant + box.height];
@@ -75,7 +75,7 @@ function $$render_e40e2c10() {
                     }
                 }
                 {
-                    const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, width, height } = __svn_inst_530.$$slot_def["box2"]; $$_$$;
+                    const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, width, height } = __svn_inst_530.$$slot_def["box2"]; $$_$$;
                     { svelteHTML.createElement("div", {});                         const {area, volume} = calculate(width, height, constant);
                         const perimeter = (width + height) * constant;
                         const [_width, _height, sum] = [width * constant, height, width * constant + height];
@@ -103,7 +103,7 @@ function $$render_e40e2c10() {
         }
         {             const __svn_C_911 = __svn_ensure_component(Component);             const __svn_inst_911 = new __svn_C_911({ target: __svn_any(), props: {children: () => __svn_snippet_return(), box} });
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, box: {width, height} } = __svn_inst_911.$$slot_def.default; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, box: {width, height} } = __svn_inst_911.$$slot_def.default; $$_$$;
                 const {area, volume} = calculate(width, height, constant);
                 const perimeter = (width + height) * constant;
                 const [_width, _height, sum] = [width * constant, height, width * constant + height];

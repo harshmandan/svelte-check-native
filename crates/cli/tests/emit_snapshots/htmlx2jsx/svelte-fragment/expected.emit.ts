@@ -7,7 +7,7 @@ function $$render_e40e2c10() {
             { svelteHTML.createElement("svelte:fragment", {});                 { svelteHTML.createElement("p", {});                 }
             }
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/ } = __svn_inst_0.$$slot_def["named"]; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/ } = __svn_inst_0.$$slot_def["named"]; $$_$$;
                 { svelteHTML.createElement("svelte:fragment", {});                     { svelteHTML.createElement("p", {});                     }
                 }
             }
@@ -15,14 +15,14 @@ function $$render_e40e2c10() {
         }
         {             const __svn_C_a6 = __svn_ensure_component(Component);             const __svn_inst_a6 = new __svn_C_a6({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo, bar: baz } = __svn_inst_a6.$$slot_def.default; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, foo, bar: baz } = __svn_inst_a6.$$slot_def.default; $$_$$;
                 { svelteHTML.createElement("svelte:fragment", {});                     { svelteHTML.createElement("p", {});                         foo;
                         baz;
                     }
                 }
             }
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo, bar: baz } = __svn_inst_a6.$$slot_def["named"]; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, foo, bar: baz } = __svn_inst_a6.$$slot_def["named"]; $$_$$;
                 { svelteHTML.createElement("svelte:fragment", {});                     { svelteHTML.createElement("p", {});                         foo;
                         baz;
                     }

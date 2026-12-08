@@ -16,7 +16,7 @@ function $$render_e40e2c10() {
         }
         {             const __svn_C_89 = __svn_ensure_component(Component);             const __svn_inst_89 = new __svn_C_89({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
             {
-                const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, c } = __svn_inst_89.$$slot_def.default; $$_$$;
+                const { /*svn:ignore_start*/$$_$$/*svn:ignore_end*/, c } = __svn_inst_89.$$slot_def.default; $$_$$;
                 c;
             }
             Component;

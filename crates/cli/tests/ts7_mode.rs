@@ -171,3 +171,38 @@ fn problems_emitting_would_have_stop_the_check() {
         "{out:?}"
     );
 }
+
+/// Outside the TypeScript 7 mode the compiler is never told to run
+/// external code, whatever the tsconfig declares: the components are
+/// checked through generated files, and a mapper running beside those
+/// would check each one a second time. The compiler then says the
+/// declared mappers need the flag, on the tsconfig, as it does for
+/// `svelte-check --tsgo` (4.7.9).
+#[test]
+fn the_default_mode_does_not_run_a_declared_content_mapper() {
+    let tmp = tempfile::tempdir().unwrap();
+    if workspace(tmp.path(), true).is_none() {
+        return;
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+        .args(["--workspace", tmp.path().to_str().unwrap()])
+        .args(["--output", "machine"])
+        .env_remove("TSGO_BIN")
+        .env("CLAUDECODE", "")
+        .output()
+        .expect("binary should run");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let on_component = stdout
+        .lines()
+        .filter(|l| l.contains(r#"ERROR "src/App.svelte""#))
+        .count();
+    assert_eq!(on_component, 1, "{stdout}");
+    assert!(
+        stdout.contains(r#"ERROR "tsconfig.json" 1:"#)
+            && stdout.contains(
+                "Content mappers require the '--runExternalCode' command line flag to be enabled."
+            ),
+        "{stdout}"
+    );
+    assert!(stdout.contains("COMPLETED 2 FILES 2 ERRORS"), "{stdout}");
+}

@@ -34,9 +34,7 @@ function $$render_e40e2c10() {
     }
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_d3 = __svn_ensure_component(Child);
-            new __svn_C_d3({ target: __svn_any(), props: {} });
+        {             const __svn_C_d3 = __svn_ensure_component(Child);             new __svn_C_d3({ target: __svn_any(), props: {} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

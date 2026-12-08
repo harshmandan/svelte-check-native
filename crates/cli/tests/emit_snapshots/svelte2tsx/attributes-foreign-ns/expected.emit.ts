@@ -3,14 +3,9 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("element", {
-            "someattr": `hi`,
-            "someotherattribute": `there`,
-        });
+        { svelteHTML.createElement("element", {             "someattr": `hi`,             "someotherattribute": `there`,         });
         }
-        {
-            const __svn_C_42 = __svn_ensure_component(Component);
-            new __svn_C_42({ target: __svn_any(), props: {"someAttr": "5", "otherAttr": (6)} });
+        {             const __svn_C_42 = __svn_ensure_component(Component);             new __svn_C_42({ target: __svn_any(), props: {"someAttr": "5", "otherAttr": (6)} });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

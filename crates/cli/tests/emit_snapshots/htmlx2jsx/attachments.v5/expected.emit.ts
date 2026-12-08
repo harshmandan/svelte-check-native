@@ -3,22 +3,14 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            [Symbol("@attach")]: x,
-        });
+        { svelteHTML.createElement("div", {             [Symbol("@attach")]: x,         });
         }
-        { svelteHTML.createElement("div", {
-            [Symbol("@attach")]: (node) => {},
-        });
+        { svelteHTML.createElement("div", {             [Symbol("@attach")]: (node) => {},         });
         }
-        {
-            const __svn_C_3c = __svn_ensure_component(Comp);
-            new __svn_C_3c({ target: __svn_any(), props: {[Symbol("@attach")]: x} });
+        {             const __svn_C_3c = __svn_ensure_component(Comp);             new __svn_C_3c({ target: __svn_any(), props: {[Symbol("@attach")]: x} });
             Comp;
         }
-        {
-            const __svn_C_56 = __svn_ensure_component(Comp);
-            new __svn_C_56({ target: __svn_any(), props: {[Symbol("@attach")]: (node) => {}} });
+        {             const __svn_C_56 = __svn_ensure_component(Comp);             new __svn_C_56({ target: __svn_any(), props: {[Symbol("@attach")]: (node) => {}} });
             Comp;
         }
     });

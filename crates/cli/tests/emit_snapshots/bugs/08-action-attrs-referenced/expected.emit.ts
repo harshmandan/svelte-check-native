@@ -11,9 +11,7 @@ function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
             const __svn_action_0 = __svn_ensure_action(myAction(__svn_map_element_tag('div')));
-        { svelteHTML.createElement("div", __svn_union(__svn_action_0), {
-            "on:custom": ((e) => console.log(e.detail)),
-        });
+        { svelteHTML.createElement("div", __svn_union(__svn_action_0), {             "on:custom": ((e) => console.log(e.detail)),         });
             void __svn_action_0;
         }
     });

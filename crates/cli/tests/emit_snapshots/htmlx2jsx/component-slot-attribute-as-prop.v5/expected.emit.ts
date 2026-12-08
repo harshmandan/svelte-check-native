@@ -3,24 +3,13 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_0 = __svn_ensure_component(Parent);
-            const __svn_inst_0 = new __svn_C_0({
-                target: __svn_any(),
-                props: {
-                    badge: () => { async () => {
-                        {
-                            const __svn_C_28 = __svn_ensure_component(ButtonBadge);
-                            new __svn_C_28({ target: __svn_any(), props: {"slot": "badge"} });
+        {             const __svn_C_0 = __svn_ensure_component(Parent);             const __svn_inst_0 = new __svn_C_0({                 target: __svn_any(),                 props: {                     badge: () => { async () => {
+                        {                             const __svn_C_28 = __svn_ensure_component(ButtonBadge);                             new __svn_C_28({ target: __svn_any(), props: {"slot": "badge"} });
                         }
-                        {
-                            const __svn_C_4d = __svn_ensure_component(Component);
-                            const __svn_inst_4d = new __svn_C_4d({ target: __svn_any(), props: {} });
+                        {                             const __svn_C_4d = __svn_ensure_component(Component);                             const __svn_inst_4d = new __svn_C_4d({ target: __svn_any(), props: {} });
                             {
                                 const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, value } = __svn_inst_4d.$$slot_def["named"]; $$_$$;
-                                {
-                                    const __svn_C_65 = __svn_ensure_component(Slotted);
-                                    new __svn_C_65({ target: __svn_any(), props: {} });
+                                {                                     const __svn_C_65 = __svn_ensure_component(Slotted);                                     new __svn_C_65({ target: __svn_any(), props: {} });
                                 }
                             }
                             Component;

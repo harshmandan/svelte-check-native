@@ -5,19 +5,13 @@ function $$render_e40e2c10() {
   const ui = {} as { Known: any };
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_41 = __svn_ensure_component(Missing);
-            new __svn_C_41({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+        {             const __svn_C_41 = __svn_ensure_component(Missing);             new __svn_C_41({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
             Missing;
         }
-        {
-            const __svn_C_59 = __svn_ensure_component(ui.Nope);
-            new __svn_C_59({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+        {             const __svn_C_59 = __svn_ensure_component(ui.Nope);             new __svn_C_59({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
             ui.Nope;
         }
-        {
-            const __svn_C_71 = __svn_ensure_component(Missing);
-            new __svn_C_71({ target: __svn_any(), props: {} });
+        {             const __svn_C_71 = __svn_ensure_component(Missing);             new __svn_C_71({ target: __svn_any(), props: {} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

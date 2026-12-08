@@ -24,9 +24,7 @@ function handle() {
 }
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "onclick": (handle),
-        });
+        { svelteHTML.createElement("button", {             "onclick": (handle),         });
             value;
         }
     });

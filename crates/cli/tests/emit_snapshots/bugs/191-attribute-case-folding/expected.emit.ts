@@ -6,25 +6,13 @@ function $$render_e40e2c10() {
   let v = 0;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "classname": `x`,
-            "tabindex": (1),
-            contentEditable,
-        });
+        { svelteHTML.createElement("div", {             "classname": `x`,             "tabindex": (1),             contentEditable,         });
         }
-        { svelteHTML.createElement("svg", {
-            "viewBox": `0 0 10 10`,
-            "preserveAspectRatio": `xMidYMid`,
-        });
+        { svelteHTML.createElement("svg", {             "viewBox": `0 0 10 10`,             "preserveAspectRatio": `xMidYMid`,         });
         }
-        { svelteHTML.createElement("my-widget", {
-            "dataValue": `x`,
-        });
+        { svelteHTML.createElement("my-widget", {             "dataValue": `x`,         });
         }
-        { svelteHTML.createElement("div", {
-            "is": `my-thing`,
-            "dataValue": (v),
-        });
+        { svelteHTML.createElement("div", {             "is": `my-thing`,             "dataValue": (v),         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

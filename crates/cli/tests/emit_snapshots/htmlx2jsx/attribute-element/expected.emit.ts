@@ -3,17 +3,11 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "contenteditable": true,
-        });
+        { svelteHTML.createElement("div", {             "contenteditable": true,         });
         }
-        { svelteHTML.createElement("div", {
-            contentEditable,
-        });
+        { svelteHTML.createElement("div", {             contentEditable,         });
         }
-        { svelteHTML.createElement("div", {
-            "contenteditable": (contenteditable),
-        });
+        { svelteHTML.createElement("div", {             "contenteditable": (contenteditable),         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

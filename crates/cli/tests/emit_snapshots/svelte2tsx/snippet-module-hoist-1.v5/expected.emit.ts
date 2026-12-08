@@ -27,9 +27,7 @@ const hoistable4 = (foo): ReturnType<import('svelte').Snippet> => { async () => 
     return __svn_any(0);
 };
 const hoistable5 = (): ReturnType<import('svelte').Snippet> => { async () => {
-    { svelteHTML.createElement("button", {
-        "onclick": (e => e),
-    });
+    { svelteHTML.createElement("button", {         "onclick": (e => e),     });
     }
     };
     return __svn_any(0);

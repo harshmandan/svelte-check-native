@@ -10,12 +10,8 @@ function $$render_e40e2c10() {
   function fade(_n: Node, _o?: object) { return {}; }
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            // a line comment
-            "class": `foo`,
-            /* a block comment */
-            ...__svn_empty({"data-x": (x)}),
-        });
+        { svelteHTML.createElement("div", {             // a line comment
+            "class": `foo`,             /* a block comment */             ...__svn_empty({"data-x": (x)}),         });
             __svn_ensure_transition(fade(__svn_map_element_tag('div')));
         }
     });

@@ -6,14 +6,10 @@ function $$render_e40e2c10() {
     let wide = true;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {});             { svelteHTML.createElement("style", {
-                "media": (level),
-            });
+        { svelteHTML.createElement("div", {});             { svelteHTML.createElement("style", {                 "media": (level),             });
             }
         }
-        { svelteHTML.createElement("div", {});             { svelteHTML.createElement("style", {
-                "media": (wide ? 'screen' : 1),
-            });
+        { svelteHTML.createElement("div", {});             { svelteHTML.createElement("style", {                 "media": (wide ? 'screen' : 1),             });
             }
         }
     });

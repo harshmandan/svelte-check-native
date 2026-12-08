@@ -50,6 +50,8 @@ pub(crate) struct EmitBuffer {
     overlay_line: u32,
     line_map: Vec<LineMapEntry>,
     token_map: Vec<TokenMapEntry>,
+    /// Byte ranges of literal text that holds line breaks.
+    literal_text: Vec<(usize, usize)>,
 }
 
 impl EmitBuffer {
@@ -62,6 +64,7 @@ impl EmitBuffer {
             overlay_line: 1,
             line_map: Vec::new(),
             token_map: Vec::new(),
+            literal_text: Vec::new(),
         }
     }
 
@@ -190,6 +193,13 @@ impl EmitBuffer {
                 overlay_end_line: entry.overlay_end_line + line_shift,
                 ..entry
             }));
+        let shift = byte_shift as usize;
+        self.literal_text.extend(
+            other
+                .literal_text
+                .into_iter()
+                .map(|(start, stop)| (start + shift, stop + shift)),
+        );
         self.token_map
             .extend(other.token_map.into_iter().map(|entry| TokenMapEntry {
                 overlay_byte_start: entry.overlay_byte_start + byte_shift,
@@ -222,6 +232,75 @@ impl EmitBuffer {
     /// the line-map-tracking path.
     pub fn raw_string_mut(&mut self) -> &mut String {
         &mut self.out
+    }
+
+    /// Append text of a string or template literal whose line breaks
+    /// are part of its value: [`Self::join_lines_from`] leaves them.
+    pub fn push_literal_text(&mut self, text: &str) {
+        let start = self.out.len();
+        self.push_str(text);
+        if text.contains('\n') {
+            self.literal_text.push((start, self.out.len()));
+        }
+    }
+
+    /// Join the lines written since `from` into one: a line break from
+    /// there on becomes a space. Three kinds stay: one that ends the
+    /// buffer (unless `through_end`), one inside source text written
+    /// with its position or as literal text (a value that spans lines
+    /// keeps them), and one
+    /// that ends a line holding a `//` comment from the source, which
+    /// would swallow what follows. No byte moves, so the token map
+    /// still holds.
+    pub fn join_lines_from(&mut self, from: usize, through_end: bool) {
+        let end = self.out.len() - usize::from(!through_end && self.out.ends_with('\n'));
+        if from >= end {
+            return;
+        }
+        let mut inside: Vec<(usize, usize)> = self
+            .literal_text
+            .iter()
+            .rev()
+            .take_while(|(_, stop)| *stop > from)
+            .copied()
+            .collect();
+        let mut line_comments: Vec<usize> = Vec::new();
+        for t in self
+            .token_map
+            .iter()
+            .rev()
+            .take_while(|t| t.overlay_byte_end as usize > from)
+        {
+            let (start, stop) = (t.overlay_byte_start as usize, t.overlay_byte_end as usize);
+            if stop - start > 1 {
+                inside.push((start, stop));
+            }
+            if self
+                .out
+                .get(start..stop)
+                .is_some_and(|text| text.starts_with("//"))
+            {
+                line_comments.push(stop);
+            }
+        }
+        let breaks: Vec<usize> = self.out[from..end]
+            .match_indices('\n')
+            .map(|(at, _)| from + at)
+            .filter(|at| {
+                !inside
+                    .iter()
+                    .any(|(start, stop)| (*start..*stop).contains(at))
+            })
+            .filter(|at| {
+                !line_comments
+                    .iter()
+                    .any(|stop| stop <= at && !self.out[*stop..*at].contains('\n'))
+            })
+            .collect();
+        for at in &breaks {
+            self.out.replace_range(*at..*at + 1, " ");
+        }
+        self.overlay_line -= breaks.len() as u32;
     }
 
     /// Refresh `current_line` by scanning the whole buffer. Used by

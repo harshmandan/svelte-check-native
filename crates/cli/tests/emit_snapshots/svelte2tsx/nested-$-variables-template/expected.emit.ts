@@ -3,8 +3,7 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("h1", {
-            "on:click": (() => {
+        { svelteHTML.createElement("h1", {             "on:click": (() => {
 
     // TODO: this is invalid Svelte right now, stores have to be top level 
     // it's therefore okay to not append "let top1$/top2$ = __svelte_store_get(..)"
@@ -28,8 +27,7 @@ function $$render_e40e2c10() {
 
     const test4 = ({a,  b: { $top1: $top2 }}) => $top2 && $top1
 
-}),
-        });
+}),         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

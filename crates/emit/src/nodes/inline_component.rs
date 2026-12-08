@@ -293,6 +293,11 @@ pub(crate) fn emit_component_call(
         String::new()
     };
 
+    // svelte2tsx writes everything up to the first snippet's body over
+    // the start tag as one line, so a `@ts-ignore` or
+    // `@ts-expect-error` comment on the line above the tag covers the
+    // component's name and all of its props.
+    let block_start = buf.len();
     let _ = writeln!(buf, "{indent}{{");
     // The component value goes in with its source range, so TS2304
     // ("Cannot find name 'Component'") maps back to the user's
@@ -336,6 +341,7 @@ pub(crate) fn emit_component_call(
         write_props_close(buf, inst);
         push_component_call_token_map(buf, call_start, inst.node_start);
         buf.push_str(";\n");
+        buf.join_lines_from(block_start, false);
         emit_component_bind_widen_trailers(buf, inst, &inner);
         emit_bind_this_assignment(buf, source, inst, &inst_local, &inner);
         emit_component_element_directives(buf, source, inst, &inner);
@@ -366,6 +372,7 @@ pub(crate) fn emit_component_call(
         write_props_close(buf, inst);
         push_component_call_token_map(buf, call_start, inst.node_start);
         buf.push_str(";\n");
+        buf.join_lines_from(block_start, false);
         emit_component_bind_widen_trailers(buf, inst, &inner);
         emit_bind_this_assignment(buf, source, inst, &inst_local, &inner);
         emit_component_element_directives(buf, source, inst, &inner);
@@ -412,6 +419,7 @@ pub(crate) fn emit_component_call(
             let _ = writeln!(buf, ",");
         }
     }
+    buf.join_lines_from(block_start, true);
     for s in snippet_children {
         if !separated {
             buf.push_str(&props_inner);
@@ -1024,6 +1032,7 @@ fn write_prop_shape_value(
                                 '`' => buf.push_str("\\`"),
                                 '\\' => buf.push_str("\\\\"),
                                 '$' => buf.push_str("\\$"),
+                                '\n' => buf.push_literal_text("\n"),
                                 _ => buf.push(ch),
                             }
                         }

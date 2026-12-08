@@ -5,9 +5,7 @@ function $$render_e40e2c10() {
 	       let foo: number = undefined/*svn:ignore_start*/;foo = __svn_any(foo);/*svn:ignore_end*/;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("svelte:options", {
-            "accessors": (false),
-        });
+        { svelteHTML.createElement("svelte:options", {             "accessors": (false),         });
         }
     });
     void foo;

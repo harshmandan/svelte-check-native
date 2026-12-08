@@ -3,17 +3,13 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "type": `text`,
-        });
+        { svelteHTML.createElement("div", {             "type": `text`,         });
             width = (() => { const __svn_el = svelteHTML.createElement("div", {}); return __svn_el.clientWidth; })();
             height = (() => { const __svn_el = svelteHTML.createElement("div", {}); return __svn_el.clientHeight; })();
             offsetWidth = (() => { const __svn_el = svelteHTML.createElement("div", {}); return __svn_el.offsetWidth; })();
             offsetHeight = (() => { const __svn_el = svelteHTML.createElement("div", {}); return __svn_el.offsetHeight; })();
         }
-        { svelteHTML.createElement("video", {
-            "src": (clip),
-        });
+        { svelteHTML.createElement("video", {             "src": (clip),         });
             duration = (() => { const __svn_el = svelteHTML.createElement("video", {}); return __svn_el.duration; })();
             buffered = /*svn:ignore_start*//** @type {import('svelte/elements').SvelteMediaTimeRange[]} */ (null)/*svn:ignore_end*/;
             seekable = /*svn:ignore_start*//** @type {import('svelte/elements').SvelteMediaTimeRange[]} */ (null)/*svn:ignore_end*/;

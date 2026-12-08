@@ -9,9 +9,7 @@ function $$render_e40e2c10() {
     dispatch('foo');
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "on:click": undefined,
-        });
+        { svelteHTML.createElement("button", {             "on:click": undefined,         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {(Omit<({ "click": HTMLElementEventMap["click"] }), keyof ({ "foo": CustomEvent<any> })> & ({ "foo": CustomEvent<any> }))} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

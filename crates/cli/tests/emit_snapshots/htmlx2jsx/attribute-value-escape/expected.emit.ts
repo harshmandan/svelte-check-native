@@ -3,25 +3,15 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "class": `a\\00a0`,
-        });
+        { svelteHTML.createElement("div", {             "class": `a\\00a0`,         });
         }
-        { svelteHTML.createElement("div", {
-            "class": `a\\xz`,
-        });
+        { svelteHTML.createElement("div", {             "class": `a\\xz`,         });
         }
-        { svelteHTML.createElement("div", {
-            "class": `a\\uz`,
-        });
+        { svelteHTML.createElement("div", {             "class": `a\\uz`,         });
         }
-        { svelteHTML.createElement("div", {
-            "class": `a\\`,
-        });
+        { svelteHTML.createElement("div", {             "class": `a\\`,         });
         }
-        { svelteHTML.createElement("div", {
-            "class": `\\x0000`,
-        });
+        { svelteHTML.createElement("div", {             "class": `\\x0000`,         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

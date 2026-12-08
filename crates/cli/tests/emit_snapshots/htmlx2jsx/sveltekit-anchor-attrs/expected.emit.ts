@@ -3,33 +3,19 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("a", {
-            "data-sveltekit-keepfocus": true,
-        });
+        { svelteHTML.createElement("a", {             "data-sveltekit-keepfocus": true,         });
         }
-        { svelteHTML.createElement("a", {
-            "data-sveltekit-noscroll": true,
-        });
+        { svelteHTML.createElement("a", {             "data-sveltekit-noscroll": true,         });
         }
-        { svelteHTML.createElement("a", {
-            "data-sveltekit-preload-code": true,
-        });
+        { svelteHTML.createElement("a", {             "data-sveltekit-preload-code": true,         });
         }
-        { svelteHTML.createElement("a", {
-            "data-sveltekit-preload-data": true,
-        });
+        { svelteHTML.createElement("a", {             "data-sveltekit-preload-data": true,         });
         }
-        { svelteHTML.createElement("a", {
-            "data-sveltekit-reload": true,
-        });
+        { svelteHTML.createElement("a", {             "data-sveltekit-reload": true,         });
         }
-        { svelteHTML.createElement("a", {
-            "data-sveltekit-replacestate": true,
-        });
+        { svelteHTML.createElement("a", {             "data-sveltekit-replacestate": true,         });
         }
-        { svelteHTML.createElement("a", {
-            "data-sveltekit-preload-data": true,
-        });
+        { svelteHTML.createElement("a", {             "data-sveltekit-preload-data": true,         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

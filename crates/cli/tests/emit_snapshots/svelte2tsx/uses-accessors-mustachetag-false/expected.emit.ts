@@ -6,9 +6,7 @@ function $$render_e40e2c10() {
 	       const bar: string = ''
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("svelte:options", {
-            "accessors": (false),
-        });
+        { svelteHTML.createElement("svelte:options", {             "accessors": (false),         });
         }
     });
     void foo;

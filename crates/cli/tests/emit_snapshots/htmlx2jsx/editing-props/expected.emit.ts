@@ -3,13 +3,9 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("label", {
-            "id": (''.),
-        });
+        { svelteHTML.createElement("label", {             "id": (''.),         });
         }
-        {
-            const __svn_C_1a = __svn_ensure_component(Component);
-            new __svn_C_1a({ target: __svn_any(), props: {"hi": (''?.)} });
+        {             const __svn_C_1a = __svn_ensure_component(Component);             new __svn_C_1a({ target: __svn_any(), props: {"hi": (''?.)} });
             Component;
         }
     });

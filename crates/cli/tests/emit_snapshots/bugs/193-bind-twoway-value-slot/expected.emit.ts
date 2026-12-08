@@ -10,16 +10,10 @@ function $$render_e40e2c10() {
   let nullableOk: boolean | null = null;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("input", {
-            "type": `checkbox`,
-            "bind:checked": (widened),
-        });
+        { svelteHTML.createElement("input", {             "type": `checkbox`,             "bind:checked": (widened),         });
             /*svn:ignore_start*/void (() => { widened = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("input", {
-            "type": `checkbox`,
-            "bind:checked": (nullableOk),
-        });
+        { svelteHTML.createElement("input", {             "type": `checkbox`,             "bind:checked": (nullableOk),         });
             /*svn:ignore_start*/void (() => { nullableOk = __svn_any(null); });/*svn:ignore_end*/
         }
     });

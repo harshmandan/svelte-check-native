@@ -12,9 +12,7 @@ function $$render_e40e2c10() {
                 return __svn_snippet_return();
             },
         });
-            {
-                const __svn_C_27 = __svn_ensure_component(ComponentThatFails);
-                new __svn_C_27({ target: __svn_any(), props: {} });
+            {                 const __svn_C_27 = __svn_ensure_component(ComponentThatFails);                 new __svn_C_27({ target: __svn_any(), props: {} });
             }
         }
     });

@@ -75,25 +75,19 @@ function $$render_e40e2c10() {
     let x = $state("");
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_be = __svn_ensure_component(ChildJs);
-            const __svn_inst_be = new __svn_C_be({ target: __svn_any(), props: {"a": (x), "j": (x)} });
+        {             const __svn_C_be = __svn_ensure_component(ChildJs);             const __svn_inst_be = new __svn_C_be({ target: __svn_any(), props: {"a": (x), "j": (x)} });
             /*svn:ignore_start*/void (() => { x = __svn_any(null); });/*svn:ignore_end*/
             /*svn:ignore_start*/void (() => { x = __svn_any(null); });/*svn:ignore_end*/
             __svn_inst_be.$$bindings = 'a';
             __svn_inst_be.$$bindings = 'j';
         }
-        {
-            const __svn_C_e0 = __svn_ensure_component(ChildTs);
-            const __svn_inst_e0 = new __svn_C_e0({ target: __svn_any(), props: {"a": (x), "j": (x)} });
+        {             const __svn_C_e0 = __svn_ensure_component(ChildTs);             const __svn_inst_e0 = new __svn_C_e0({ target: __svn_any(), props: {"a": (x), "j": (x)} });
             /*svn:ignore_start*/void (() => { x = __svn_any(null); });/*svn:ignore_end*/
             /*svn:ignore_start*/void (() => { x = __svn_any(null); });/*svn:ignore_end*/
             __svn_inst_e0.$$bindings = 'a';
             __svn_inst_e0.$$bindings = 'j';
         }
-        {
-            const __svn_C_102 = __svn_ensure_component(ChildNone);
-            const __svn_inst_102 = new __svn_C_102({ target: __svn_any(), props: {"a": (x)} });
+        {             const __svn_C_102 = __svn_ensure_component(ChildNone);             const __svn_inst_102 = new __svn_C_102({ target: __svn_any(), props: {"a": (x)} });
             /*svn:ignore_start*/void (() => { x = __svn_any(null); });/*svn:ignore_end*/
             __svn_inst_102.$$bindings = 'a';
         }

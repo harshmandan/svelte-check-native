@@ -4,8 +4,7 @@ function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
         if ((false)) {
-            {
-                const __svn_inst_10 = __svn_create_component_any({});
+            {                 const __svn_inst_10 = __svn_create_component_any({});
                 element = __svn_inst_10;
             }
         }

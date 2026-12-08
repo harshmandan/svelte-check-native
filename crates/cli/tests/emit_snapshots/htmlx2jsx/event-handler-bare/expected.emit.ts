@@ -3,9 +3,7 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("h1", {
-            "on:click": undefined,
-        });
+        { svelteHTML.createElement("h1", {             "on:click": undefined,         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {(({ "click": HTMLElementEventMap["click"] })) & { [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

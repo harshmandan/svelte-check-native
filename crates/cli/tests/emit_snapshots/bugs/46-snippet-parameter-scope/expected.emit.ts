@@ -6,9 +6,7 @@ function $$render_ebbf9128() {
     let { open, onToggle }: /*Ωignore_startΩ*/$$ComponentProps/*Ωignore_endΩ*/ = $props();
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "onclick": (onToggle),
-        });
+        { svelteHTML.createElement("button", {             "onclick": (onToggle),         });
             open ? 'close' : 'open';
         }
     });
@@ -56,15 +54,8 @@ function $$render_e40e2c10() {
                                        
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_72 = __svn_ensure_component(Wrapper);
-            const __svn_inst_72 = new __svn_C_72({
-                target: __svn_any(),
-                props: {
-                    children: (isOpen, toggle) => { async () => {
-                        {
-                            const __svn_C_ac = __svn_ensure_component(Inner);
-                            new __svn_C_ac({ target: __svn_any(), props: {"open": (isOpen), "onToggle": (toggle)} });
+        {             const __svn_C_72 = __svn_ensure_component(Wrapper);             const __svn_inst_72 = new __svn_C_72({                 target: __svn_any(),                 props: {                     children: (isOpen, toggle) => { async () => {
+                        {                             const __svn_C_ac = __svn_ensure_component(Inner);                             new __svn_C_ac({ target: __svn_any(), props: {"open": (isOpen), "onToggle": (toggle)} });
                         }
                         };
                         return __svn_snippet_return();

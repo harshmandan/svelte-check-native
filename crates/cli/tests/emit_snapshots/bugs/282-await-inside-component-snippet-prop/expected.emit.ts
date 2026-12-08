@@ -56,12 +56,7 @@ function $$render_e40e2c10() {
     let page: Promise<string> = Promise.resolve('x');
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_a5 = __svn_ensure_component(Wrapper);
-            const __svn_inst_a5 = new __svn_C_a5({
-                target: __svn_any(),
-                props: {
-                    children: () => { async () => {
+        {             const __svn_C_a5 = __svn_ensure_component(Wrapper);             const __svn_inst_a5 = new __svn_C_a5({                 target: __svn_any(),                 props: {                     children: () => { async () => {
                         {
                             try { const $$_value = await (page);
                             { const text = $$_value;
@@ -82,12 +77,7 @@ function $$render_e40e2c10() {
             /*svn:ignore_start*/void children;/*svn:ignore_end*/
             Wrapper;
         }
-        {
-            const __svn_C_164 = __svn_ensure_component(Row);
-            const __svn_inst_164 = new __svn_C_164({
-                target: __svn_any(),
-                props: {
-                    row: (label) => { async () => {
+        {             const __svn_C_164 = __svn_ensure_component(Row);             const __svn_inst_164 = new __svn_C_164({                 target: __svn_any(),                 props: {                     row: (label) => { async () => {
                         {
                             const $$_value = await (page);
                             { const text = $$_value;

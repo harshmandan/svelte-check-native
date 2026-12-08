@@ -5,9 +5,7 @@ function $$render_f883cdb2() {
   let title: string = "Hi";
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("svelte:head", {});             { svelteHTML.createElement("script", {
-                "type": `application/ld+json`,
-            });
+        { svelteHTML.createElement("svelte:head", {});             { svelteHTML.createElement("script", {                 "type": `application/ld+json`,             });
             }
         }
         { svelteHTML.createElement("h1", {});             title;

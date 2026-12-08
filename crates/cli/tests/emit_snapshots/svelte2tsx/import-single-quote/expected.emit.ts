@@ -6,9 +6,7 @@ function $$render_e40e2c10() {
                                       
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_0 = __svn_ensure_component(Test);
-            new __svn_C_0({ target: __svn_any(), props: {"b": "6"} });
+        {             const __svn_C_0 = __svn_ensure_component(Test);             new __svn_C_0({ target: __svn_any(), props: {"b": "6"} });
             Test;
         }
     });

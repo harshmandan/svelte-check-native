@@ -66,13 +66,7 @@ function $$render_e40e2c10() {
                 __svn_ensure_snippet(foo());
             }
         }
-        {
-            const __svn_C_1f7 = __svn_ensure_component(Component);
-            const __svn_inst_1f7 = new __svn_C_1f7({
-                target: __svn_any(),
-                props: {
-                    children: () => __svn_snippet_return(),
-                    foo: () => { async () => {
+        {             const __svn_C_1f7 = __svn_ensure_component(Component);             const __svn_inst_1f7 = new __svn_C_1f7({                 target: __svn_any(),                 props: {                     children: () => __svn_snippet_return(),                     foo: () => { async () => {
                         };
                         return __svn_snippet_return();
                     },

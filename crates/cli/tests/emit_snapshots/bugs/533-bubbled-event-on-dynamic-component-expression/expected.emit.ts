@@ -10,14 +10,10 @@ function $$render_e40e2c10() {
            let wide = false/*svn:ignore_start*/;wide = __svn_any(wide);/*svn:ignore_end*/;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_ab = __svn_ensure_component(wide ? First : Second);
-            const __svn_inst_ab = new __svn_C_ab({ target: __svn_any(), props: {} });
+        {             const __svn_C_ab = __svn_ensure_component(wide ? First : Second);             const __svn_inst_ab = new __svn_C_ab({ target: __svn_any(), props: {} });
             __svn_inst_ab.$on("change", () => {});
         }
-        {
-            const __svn_C_e7 = __svn_ensure_component(First);
-            const __svn_inst_e7 = new __svn_C_e7({ target: __svn_any(), props: {} });
+        {             const __svn_C_e7 = __svn_ensure_component(First);             const __svn_inst_e7 = new __svn_C_e7({ target: __svn_any(), props: {} });
             __svn_inst_e7.$on("change", () => {});
         }
     });

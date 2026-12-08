@@ -4,9 +4,7 @@ function $$render_e40e2c10() {
 $b=$b.concat(5)
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("h1", {
-            "on:click": (() => $b=$b.concat(5)),
-        });
+        { svelteHTML.createElement("h1", {             "on:click": (() => $b=$b.concat(5)),         });
             $b;
         }
     });

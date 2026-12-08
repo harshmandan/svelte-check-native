@@ -50,9 +50,7 @@ function $$render_e40e2c10() {
     }
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "on:click": (() => dispatch('btn', '')),
-        });
+        { svelteHTML.createElement("button", {             "on:click": (() => dispatch('btn', '')),         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {({ [__svn_K in keyof (({

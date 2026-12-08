@@ -27,43 +27,23 @@ function $$render_e40e2c10() {
         void __svn_bind_pair_7;
         let __svn_bind_pair_8: [() => any, (v: any) => void] = [() => undefined as any, () => {}];
         void __svn_bind_pair_8;
-        { svelteHTML.createElement("div", {
-            "bind:clientWidth": (__svn_get_set_binding(null,  setNum)),
-        });
+        { svelteHTML.createElement("div", {             "bind:clientWidth": (__svn_get_set_binding(null,  setNum)),         });
         }
-        { svelteHTML.createElement("div", {
-            "bind:clientWidth": (__svn_get_set_binding(null,  setMaybe)),
-        });
+        { svelteHTML.createElement("div", {             "bind:clientWidth": (__svn_get_set_binding(null,  setMaybe)),         });
         }
-        { svelteHTML.createElement("div", {
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement("div", {
-            "bind:contentRect": (__svn_get_set_binding(null,  setRect)),
-        });
+        { svelteHTML.createElement("div", {             "bind:contentRect": (__svn_get_set_binding(null,  setRect)),         });
         }
-        { svelteHTML.createElement("div", {
-            "bind:contentRect": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "bind:contentRect": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement("img", {
-            "alt": "",
-            "bind:naturalWidth": (__svn_get_set_binding(null,  setNum)),
-        });
+        { svelteHTML.createElement("img", {             "alt": "",             "bind:naturalWidth": (__svn_get_set_binding(null,  setNum)),         });
         }
-        { svelteHTML.createElement("video", {
-            "bind:duration": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("video", {             "bind:duration": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement("div", {
-            "bind:offsetHeight": (__svn_get_set_binding(() => width,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "bind:offsetHeight": (__svn_get_set_binding(() => width,  setStr)),         });
         }
-        { svelteHTML.createElement("div", {
-            "contenteditable": true,
-            "bind:clientHeight": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "contenteditable": true,             "bind:clientHeight": (__svn_get_set_binding(null,  setStr)),         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

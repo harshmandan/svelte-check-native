@@ -8,22 +8,13 @@ function $$render_e40e2c10() {
 
 // action comment
             const __svn_action_0 = __svn_ensure_action(action(__svn_map_element_tag('div'), (params)));
-        { svelteHTML.createElement("div", __svn_union(__svn_action_0), {
-            // comment
-            "foo": `bar`,
-            "x": true,
-            // comment same line
-            /* another comment */
-            "baz": `qux`,
-            // event handler comment
-            "on:click": (handler),
-            // attachment comment
-            [Symbol("@attach")]: attachment,
-            // binding comment
+        { svelteHTML.createElement("div", __svn_union(__svn_action_0), {             // comment
+            "foo": `bar`,             "x": true,             // comment same line
+            /* another comment */             "baz": `qux`,             // event handler comment
+            "on:click": (handler),             // attachment comment
+            [Symbol("@attach")]: attachment,             // binding comment
             // spread comment
-            ...spread_props,
-            "trailing": true,
-            // trailing comment same line
+            ...spread_props,             "trailing": true,             // trailing comment same line
         });
 
 // transition comment
@@ -34,9 +25,7 @@ function $$render_e40e2c10() {
             element = svelteHTML.createElement("div", {});
             void __svn_action_0;
         }
-        {
-            const __svn_C_20b = __svn_ensure_component(Component);
-            const __svn_inst_20b = new __svn_C_20b({ target: __svn_any(), props: {
+        {             const __svn_C_20b = __svn_ensure_component(Component);             const __svn_inst_20b = new __svn_C_20b({ target: __svn_any(), props: {
 // comment
 "foo": "bar", 
 /* another comment */

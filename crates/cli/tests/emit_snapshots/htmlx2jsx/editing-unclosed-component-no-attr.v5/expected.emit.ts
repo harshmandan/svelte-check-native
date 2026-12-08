@@ -3,9 +3,7 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {});             {
-                const __svn_C_90 = __svn_ensure_component(Comp);
-                new __svn_C_90({ target: __svn_any(), props: {} });
+        { svelteHTML.createElement("div", {});             {                 const __svn_C_90 = __svn_ensure_component(Comp);                 new __svn_C_90({ target: __svn_any(), props: {} });
             }
         }
     });

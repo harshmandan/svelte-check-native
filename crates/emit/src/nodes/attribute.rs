@@ -385,7 +385,7 @@ pub(crate) fn emit_plain_value(
             let content = range.slice(source);
             let escaped = content.replace('\\', "\\\\").replace('`', "\\`");
             buf.push('`');
-            buf.push_str(&escaped);
+            buf.push_literal_text(&escaped);
             buf.push('`');
         }
         [
@@ -414,7 +414,7 @@ pub(crate) fn emit_plain_value(
                     svn_parser::AttrValuePart::Text { range } => {
                         let content = range.slice(source);
                         let escaped = content.replace('\\', "\\\\").replace('`', "\\`");
-                        buf.push_str(&escaped);
+                        buf.push_literal_text(&escaped);
                     }
                     svn_parser::AttrValuePart::Expression {
                         expression_range, ..

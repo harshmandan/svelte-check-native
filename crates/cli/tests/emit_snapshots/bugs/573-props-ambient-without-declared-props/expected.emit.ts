@@ -51,17 +51,11 @@ function $$render_e40e2c10() {
                                          
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_6d = __svn_ensure_component(Child);
-            new __svn_C_6d({ target: __svn_any(), props: {"name": "x", "n": (1)} });
+        {             const __svn_C_6d = __svn_ensure_component(Child);             new __svn_C_6d({ target: __svn_any(), props: {"name": "x", "n": (1)} });
         }
-        {
-            const __svn_C_86 = __svn_ensure_component(ChildJs);
-            new __svn_C_86({ target: __svn_any(), props: {"name": "x", "n": (1)} });
+        {             const __svn_C_86 = __svn_ensure_component(ChildJs);             new __svn_C_86({ target: __svn_any(), props: {"name": "x", "n": (1)} });
         }
-        {
-            const __svn_C_a1 = __svn_ensure_component(Child);
-            new __svn_C_a1({ target: __svn_any(), props: {} });
+        {             const __svn_C_a1 = __svn_ensure_component(Child);             new __svn_C_a1({ target: __svn_any(), props: {} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

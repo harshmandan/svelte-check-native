@@ -6,9 +6,7 @@ function $$render_895078c7() {
                                        
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_46 = __svn_ensure_component(Input);
-            const __svn_inst_46 = new __svn_C_46({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "items": ([]), "map": ({})} });
+        {             const __svn_C_46 = __svn_ensure_component(Input);             const __svn_inst_46 = new __svn_C_46({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "items": ([]), "map": ({})} });
             {
                 const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, v, w } = __svn_inst_46.$$slot_def.default; $$_$$;
                 v.toFixed();

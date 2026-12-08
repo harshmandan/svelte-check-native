@@ -3,11 +3,7 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("input", {
-            "id": `dom-input`,
-            "type": `radio`,
-            "value": `dom`,
-        });
+        { svelteHTML.createElement("input", {             "id": `dom-input`,             "type": `radio`,             "value": `dom`,         });
             $compile_options.generate = __svn_any(null);
         }
     });

@@ -3,13 +3,9 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("svelte:body", {
-            "on:click": undefined,
-        });
+        { svelteHTML.createElement("svelte:body", {             "on:click": undefined,         });
         }
-        { svelteHTML.createElement("svelte:window", {
-            "on:resize": undefined,
-        });
+        { svelteHTML.createElement("svelte:window", {             "on:resize": undefined,         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {(({ "click": WindowEventMap["click"], "resize": HTMLBodyElementEventMap["resize"] })) & { [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

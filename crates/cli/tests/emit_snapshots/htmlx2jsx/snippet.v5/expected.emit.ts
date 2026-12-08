@@ -38,13 +38,7 @@ function $$render_e40e2c10() {
         __svn_ensure_snippet(foo(1));
         __svn_ensure_snippet(bar());
         __svn_ensure_snippet(await_inside());
-        {
-            const __svn_C_122 = __svn_ensure_component(Component);
-            const __svn_inst_122 = new __svn_C_122({
-                target: __svn_any(),
-                props: {
-                    children: () => __svn_snippet_return(),
-                    bar: (x) => { async () => {
+        {             const __svn_C_122 = __svn_ensure_component(Component);             const __svn_inst_122 = new __svn_C_122({                 target: __svn_any(),                 props: {                     children: () => __svn_snippet_return(),                     bar: (x) => { async () => {
                         { svelteHTML.createElement("div", {});                             x;
                         }
                         };
@@ -58,13 +52,7 @@ function $$render_e40e2c10() {
             }
             Component;
         }
-        {
-            const __svn_C_181 = __svn_ensure_component(List);
-            const __svn_inst_181 = new __svn_C_181({
-                target: __svn_any(),
-                props: {
-                    "data": ([1, 2, 3]),
-                    row: (item) => { async () => {
+        {             const __svn_C_181 = __svn_ensure_component(List);             const __svn_inst_181 = new __svn_C_181({                 target: __svn_any(),                 props: {                     "data": ([1, 2, 3]),                     row: (item) => { async () => {
                         item;
                         };
                         return __svn_snippet_return();
@@ -86,19 +74,10 @@ function $$render_e40e2c10() {
             /*svn:ignore_start*/void await_inside;/*svn:ignore_end*/
             List;
         }
-        {
-            const __svn_C_219 = __svn_ensure_component(List);
-            new __svn_C_219({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+        {             const __svn_C_219 = __svn_ensure_component(List);             new __svn_C_219({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
             List;
         }
-        {
-            const __svn_C_23c = __svn_ensure_component(List);
-            const __svn_inst_23c = new __svn_C_23c({
-                target: __svn_any(),
-                props: {
-                    children: () => __svn_snippet_return(),
-                    "data": ([1, 2, 3]),
-                    row1: (item) => { async () => {
+        {             const __svn_C_23c = __svn_ensure_component(List);             const __svn_inst_23c = new __svn_C_23c({                 target: __svn_any(),                 props: {                     children: () => __svn_snippet_return(),                     "data": ([1, 2, 3]),                     row1: (item) => { async () => {
                         item;
                         };
                         return __svn_snippet_return();

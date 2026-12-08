@@ -9,9 +9,7 @@ function $$render_1d364517() {
   const inner = Promise.resolve(1);
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_9a = __svn_ensure_component(Nested);
-            const __svn_inst_9a = new __svn_C_9a({ target: __svn_any(), props: {children: () => __svn_snippet_return(), outer, inner} });
+        {             const __svn_C_9a = __svn_ensure_component(Nested);             const __svn_inst_9a = new __svn_C_9a({ target: __svn_any(), props: {children: () => __svn_snippet_return(), outer, inner} });
             {
                 const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo } = __svn_inst_9a.$$slot_def.default; $$_$$;
                 foo.name.toUpperCase();

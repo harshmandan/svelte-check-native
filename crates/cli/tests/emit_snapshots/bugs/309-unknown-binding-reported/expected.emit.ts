@@ -6,10 +6,7 @@ function $$render_e40e2c10() {
     const y: number = "x";
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "bind:noAssignment": (x),
-            "foo": (1),
-        });
+        { svelteHTML.createElement("div", {             "bind:noAssignment": (x),             "foo": (1),         });
             /*svn:ignore_start*/void (() => { x = __svn_any(null); });/*svn:ignore_end*/
         }
         { svelteHTML.createElement("p", {});             x;

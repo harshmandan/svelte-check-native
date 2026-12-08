@@ -3,17 +3,11 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_0 = __svn_ensure_component(SomeComponent);
-            new __svn_C_0({ target: __svn_any(), props: {"relaxed": true} });
+        {             const __svn_C_0 = __svn_ensure_component(SomeComponent);             new __svn_C_0({ target: __svn_any(), props: {"relaxed": true} });
         }
-        { svelteHTML.createElement("input", {
-            "disabled": true,
-        });
+        { svelteHTML.createElement("input", {             "disabled": true,         });
         }
-        { svelteHTML.createElement("div", {
-            "popover": "",
-        });
+        { svelteHTML.createElement("div", {             "popover": "",         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

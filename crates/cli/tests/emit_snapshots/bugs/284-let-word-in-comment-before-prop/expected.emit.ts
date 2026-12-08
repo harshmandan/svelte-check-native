@@ -8,9 +8,7 @@ function $$render_6a78bc66() {
     const __svn_create_slot = __svn_create_create_slot();
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("span", {
-            "class": (xyz),
-        });
+        { svelteHTML.createElement("span", {             "class": (xyz),         });
             {
                 __svn_create_slot("default", {  });
             }
@@ -37,9 +35,7 @@ function $$render_e40e2c10() {
                                        
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_46 = __svn_ensure_component(Badge);
-            new __svn_C_46({ target: __svn_any(), props: {"xyz": "my-css-class"} });
+        {             const __svn_C_46 = __svn_ensure_component(Badge);             new __svn_C_46({ target: __svn_any(), props: {"xyz": "my-css-class"} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

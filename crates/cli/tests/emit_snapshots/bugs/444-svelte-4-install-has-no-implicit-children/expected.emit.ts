@@ -7,9 +7,7 @@ function $$render_e40e2c10() {
          let search: () => unknown[]/*svn:ignore_start*/;search = __svn_any(search);/*svn:ignore_end*/;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_69 = __svn_ensure_component(Select);
-            new __svn_C_69({ target: __svn_any(), props: {"loadOptions": (search)} });
+        {             const __svn_C_69 = __svn_ensure_component(Select);             new __svn_C_69({ target: __svn_any(), props: {"loadOptions": (search)} });
             { svelteHTML.createElement("span", {});             }
             Select;
         }

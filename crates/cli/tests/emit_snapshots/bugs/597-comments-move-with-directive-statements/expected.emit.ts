@@ -20,10 +20,8 @@ function $$render_e40e2c10() {
 // @ts-expect-error
             __svn_ensure_animation(fade(__svn_map_element_tag('div'), __svn_AnimationMove, ({ duration: 'x' })));
         }
-        { svelteHTML.createElement("input", {
-            // @ts-expect-error
-            "bind:value": (v),
-        });
+        { svelteHTML.createElement("input", {             // @ts-expect-error
+            "bind:value": (v),         });
             /*svn:ignore_start*/void (() => { v = __svn_any(null); });/*svn:ignore_end*/
         }
         { svelteHTML.createElement("div", {}); 

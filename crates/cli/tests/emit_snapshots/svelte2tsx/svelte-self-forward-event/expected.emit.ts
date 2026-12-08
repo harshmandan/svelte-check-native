@@ -17,8 +17,7 @@ function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
         for (let item of __svn_each_items(a)) {
-            {
-                const __svn_inst_c6 = __svn_create_component_any({});
+            {                 const __svn_inst_c6 = __svn_create_component_any({});
                 __svn_inst_c6.$on("foo", () => {});
             }
         }

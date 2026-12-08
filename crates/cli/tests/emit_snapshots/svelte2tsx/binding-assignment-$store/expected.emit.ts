@@ -11,14 +11,10 @@ function $$render_e40e2c10() {
         }
         { svelteHTML.createElement("div", {});             $compile_options.foo = svelteHTML.createElement("div", {});
         }
-        { svelteHTML.createElement("div", {
-            "bind:noAssignment": ($compile_options),
-        });
+        { svelteHTML.createElement("div", {             "bind:noAssignment": ($compile_options),         });
             /*svn:ignore_start*/void (() => { $compile_options = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "bind:noAssignment": ($compile_options.foo),
-        });
+        { svelteHTML.createElement("div", {             "bind:noAssignment": ($compile_options.foo),         });
             /*svn:ignore_start*/void (() => { $compile_options.foo = __svn_any(null); });/*svn:ignore_end*/
         }
     });

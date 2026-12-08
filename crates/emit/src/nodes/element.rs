@@ -488,6 +488,7 @@ pub(crate) fn emit_dom_element_open_with_snippet_props(
     action_counter: &mut usize,
 ) {
     let indent = "    ".repeat(depth);
+    let call_start = buf.len();
     // Build the `__svn_union(__svn_action_0, __svn_action_1, …)`
     // second arg when any `use:` directives are present. Matches
     // upstream `svelte2tsx`'s 3-arg overload emit — the `attrs`
@@ -781,6 +782,13 @@ pub(crate) fn emit_dom_element_open_with_snippet_props(
     }
     if any {
         let _ = writeln!(buf, "{indent}}});");
+        // svelte2tsx writes the call over the start tag as one line,
+        // whatever lines the tag's attributes are on, so a `@ts-ignore`
+        // or `@ts-expect-error` comment on the line above covers all of
+        // it.
+        if snippet_props.is_empty() {
+            buf.join_lines_from(call_start, false);
+        }
     } else {
         buf.push_str("}); ");
     }

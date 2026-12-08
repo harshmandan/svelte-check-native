@@ -3,13 +3,9 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("h1", {
-            "on:click": (()=>console.log("click")),
-        });
+        { svelteHTML.createElement("h1", {             "on:click": (()=>console.log("click")),         });
         }
-        {
-            const __svn_C_36 = __svn_ensure_component(Component);
-            const __svn_inst_36 = new __svn_C_36({ target: __svn_any(), props: {} });
+        {             const __svn_C_36 = __svn_ensure_component(Component);             const __svn_inst_36 = new __svn_C_36({ target: __svn_any(), props: {} });
             __svn_inst_36.$on("click", (test));
         }
             const __svn_action_0 = __svn_ensure_action(action(__svn_map_element_tag('img'), (thing)));
@@ -21,9 +17,7 @@ function $$render_e40e2c10() {
         }
         { svelteHTML.createElement("img", {});             __svn_ensure_animation(thing(__svn_map_element_tag('img'), __svn_AnimationMove, (params)));
         }
-        { svelteHTML.createElement("img", {
-            "bind:thing": (binding),
-        });
+        { svelteHTML.createElement("img", {             "bind:thing": (binding),         });
             /*svn:ignore_start*/void (() => { binding = __svn_any(null); });/*svn:ignore_end*/
         }
     });

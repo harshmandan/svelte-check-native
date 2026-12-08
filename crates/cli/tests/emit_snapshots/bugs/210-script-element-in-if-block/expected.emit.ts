@@ -15,20 +15,11 @@ function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
         if ((load)) {
-            { svelteHTML.createElement("script", {
-                "defer": true,
-                "src": `https://example.com/some-script.js`,
-                "onload": (handleLoad),
-            });
+            { svelteHTML.createElement("script", {                 "defer": true,                 "src": `https://example.com/some-script.js`,                 "onload": (handleLoad),             });
             }
         }
         if ((loadNonce)) {
-            { svelteHTML.createElement("script", {
-                "defer": true,
-                "nonce": `%sveltekit.nonce%`,
-                "src": (`https://example.com/lib@${'1.0.0'}/script.js`),
-                "onload": (handleNonceLoad),
-            });
+            { svelteHTML.createElement("script", {                 "defer": true,                 "nonce": `%sveltekit.nonce%`,                 "src": (`https://example.com/lib@${'1.0.0'}/script.js`),                 "onload": (handleNonceLoad),             });
             }
         }
     });

@@ -32,9 +32,7 @@ function $$render_e40e2c10() {
     }
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "onclick": (() => select('alpha')),
-        });
+        { svelteHTML.createElement("button", {             "onclick": (() => select('alpha')),         });
             selected.has('alpha') ? 'Selected' : 'Select';
             previous?.has('alpha') ? '(previously selected)' : '';
         }

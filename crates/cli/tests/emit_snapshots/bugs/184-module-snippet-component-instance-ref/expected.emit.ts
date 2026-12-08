@@ -6,9 +6,7 @@
 function $$render_e40e2c10() {
     type $$ComponentProps = { icon: Component<{ size: number }> };
     const iconSnippet = (): ReturnType<import('svelte').Snippet> => { async () => {
-        {
-            const __svn_C_10f = __svn_ensure_component(Icon);
-            new __svn_C_10f({ target: __svn_any(), props: {"size": (16)} });
+        {             const __svn_C_10f = __svn_ensure_component(Icon);             new __svn_C_10f({ target: __svn_any(), props: {"size": (16)} });
         }
         };
         return __svn_any(0);

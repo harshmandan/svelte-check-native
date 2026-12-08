@@ -27,9 +27,7 @@ function $$render_e40e2c10() {
 	);
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "onclick": (() => count++),
-        });
+        { svelteHTML.createElement("button", {             "onclick": (() => count++),         });
             sections[0].open;
             thing.key;
             count;

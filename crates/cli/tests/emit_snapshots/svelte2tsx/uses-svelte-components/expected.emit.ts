@@ -4,31 +4,21 @@ function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
         if ((true)) {
-            {
-                __svn_create_component_any({"prop1": (1)});
+            {                 __svn_create_component_any({"prop1": (1)});
             }
         }
-        {
-            const __svn_C_2b = __svn_ensure_component(testComponent);
-            new __svn_C_2b({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "propa": (5)} });
+        {             const __svn_C_2b = __svn_ensure_component(testComponent);             new __svn_C_2b({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "propa": (5)} });
             { svelteHTML.createElement("h1", {});             }
         }
-        { svelteHTML.createElement("svelte:window", {
-            "on:click": (e => {}),
-        });
+        { svelteHTML.createElement("svelte:window", {             "on:click": (e => {}),         });
         }
-        { svelteHTML.createElement("svelte:body", {
-            "on:click": (e => {}),
-        });
+        { svelteHTML.createElement("svelte:body", {             "on:click": (e => {}),         });
         }
         { svelteHTML.createElement("svelte:head", {});             { svelteHTML.createElement("h1", {});             }
         }
         { svelteHTML.createElement("svelte:options", {});         }
         { svelteHTML.createElement("svelte:fragment", {});         }
-        { svelteHTML.createElement("svelte:document", {
-            "foo": `bar`,
-            "on:click": (e => {}),
-        });
+        { svelteHTML.createElement("svelte:document", {             "foo": `bar`,             "on:click": (e => {}),         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

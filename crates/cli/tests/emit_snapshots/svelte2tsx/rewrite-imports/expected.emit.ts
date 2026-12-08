@@ -20,15 +20,13 @@ function $$render_e40e2c10() {
     function f(mhm) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "onclick": (() => {
+        { svelteHTML.createElement("button", {             "onclick": (() => {
         import('../../bar');
         /** @type {import('../../mhm').mhm} */
         let mhm = true;
         /** @param {import('../../mhm').mhm} mhm */
         function f(mhm) {}
-    }),
-        });
+    }),         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

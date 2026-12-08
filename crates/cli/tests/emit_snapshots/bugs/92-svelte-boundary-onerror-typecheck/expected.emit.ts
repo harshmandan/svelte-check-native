@@ -17,13 +17,9 @@ function $$render_e40e2c10() {
     }
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("svelte:options", {
-            "runes": true,
-        });
+        { svelteHTML.createElement("svelte:options", {             "runes": true,         });
         }
-        { svelteHTML.createElement("svelte:boundary", {
-            "onerror": (wrongOnError),
-        });
+        { svelteHTML.createElement("svelte:boundary", {             "onerror": (wrongOnError),         });
             { svelteHTML.createElement("span", {});             }
         }
     });

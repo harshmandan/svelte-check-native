@@ -7,9 +7,7 @@ function $$render_e40e2c10() {
     let value = $state("");
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_62 = __svn_ensure_component(Child);
-            const __svn_inst_62 = new __svn_C_62({ target: __svn_any(), props: {value, "other": (value)} });
+        {             const __svn_C_62 = __svn_ensure_component(Child);             const __svn_inst_62 = new __svn_C_62({ target: __svn_any(), props: {value, "other": (value)} });
             /*svn:ignore_start*/void (() => { value = __svn_any(null); });/*svn:ignore_end*/
             /*svn:ignore_start*/void (() => { value = __svn_any(null); });/*svn:ignore_end*/
             __svn_inst_62.$$bindings = 'value';

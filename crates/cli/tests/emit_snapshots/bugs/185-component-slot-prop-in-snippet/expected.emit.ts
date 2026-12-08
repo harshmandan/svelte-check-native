@@ -8,15 +8,8 @@ function $$render_e40e2c10() {
                                                    
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_72 = __svn_ensure_component(Button);
-            const __svn_inst_72 = new __svn_C_72({
-                target: __svn_any(),
-                props: {
-                    badge: () => { async () => {
-                        {
-                            const __svn_C_9a = __svn_ensure_component(ButtonBadge);
-                            new __svn_C_9a({ target: __svn_any(), props: {"slot": "badge"} });
+        {             const __svn_C_72 = __svn_ensure_component(Button);             const __svn_inst_72 = new __svn_C_72({                 target: __svn_any(),                 props: {                     badge: () => { async () => {
+                        {                             const __svn_C_9a = __svn_ensure_component(ButtonBadge);                             new __svn_C_9a({ target: __svn_any(), props: {"slot": "badge"} });
                             ButtonBadge;
                         }
                         };

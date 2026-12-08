@@ -18,12 +18,7 @@ function $$render_e40e2c10() {
                                         
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("svelte:head", {});             { svelteHTML.createElement("script", {
-                "src": `https://example.com/script.js`,
-                "async": true,
-                "defer": true,
-                "onload": (useThing('hi')),
-            });
+        { svelteHTML.createElement("svelte:head", {});             { svelteHTML.createElement("script", {                 "src": `https://example.com/script.js`,                 "async": true,                 "defer": true,                 "onload": (useThing('hi')),             });
             }
         }
     });

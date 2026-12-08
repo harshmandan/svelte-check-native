@@ -47,185 +47,98 @@ function $$render_e40e2c10() {
         void __svn_bind_pair_15;
         let __svn_bind_pair_16: [() => any, (v: any) => void] = [() => undefined as any, () => {}];
         void __svn_bind_pair_16;
-        { svelteHTML.createElement("details", {
-            "hidden": true,
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             "hidden": true,             "bind:open": (n),         });
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "hidden": true,
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "hidden": true,             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement("details", {
-            "class": `a`,
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             "class": `a`,             "bind:open": (n),         });
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "class": `a`,
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "class": `a`,             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement("details", {
-            "class": `a`,
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             "class": `a`,             "bind:open": (n),         });
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "class": `a`,
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "class": `a`,             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement("details", {
-            "title": (s),
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             "title": (s),             "bind:open": (n),         });
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "title": (s),
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "title": (s),             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement("details", {
-            "title": (s),
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             "title": (s),             "bind:open": (n),         });
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "title": (s),
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "title": (s),             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement("details", {
-            title,
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             title,             "bind:open": (n),         });
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            title,
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             title,             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement("details", {
-            ...o,
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             ...o,             "bind:open": (n),         });
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            ...o,
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             ...o,             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement("details", {
-            "class": `a ${s}`,
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             "class": `a ${s}`,             "bind:open": (n),         });
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "class": `a ${s}`,
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "class": `a ${s}`,             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement("details", {
-            "onclick": (f),
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             "onclick": (f),             "bind:open": (n),         });
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "onclick": (f),
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "onclick": (f),             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement("details", {
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             "bind:open": (n),         });
             (true);
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
             (true);
         }
-        { svelteHTML.createElement("details", {
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             "bind:open": (n),         });
             __svn_ensure_type(String, Number, `red`);
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
             __svn_ensure_type(String, Number, `red`);
         }
             const __svn_action_0 = __svn_ensure_action(act(__svn_map_element_tag('details')));
-        { svelteHTML.createElement("details", __svn_union(__svn_action_0), {
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", __svn_union(__svn_action_0), {             "bind:open": (n),         });
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
             void __svn_action_0;
         }
             const __svn_action_1 = __svn_ensure_action(act(__svn_map_element_tag('div')));
-        { svelteHTML.createElement("div", __svn_union(__svn_action_1), {
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", __svn_union(__svn_action_1), {             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
             void __svn_action_1;
         }
-        { svelteHTML.createElement("details", {
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             "bind:open": (n),         });
             el = svelteHTML.createElement("details", {});
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
             el = svelteHTML.createElement("div", {});
         }
-        { svelteHTML.createElement("details", {
-            "class": `a`,
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             "class": `a`,             "bind:open": (n),         });
             (true);
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "class": `a`,
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "class": `a`,             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
             (true);
         }
-        { svelteHTML.createElement("details", {
-            "class": `a`,
-            "bind:open": (n),
-        });
+        { svelteHTML.createElement("details", {             "class": `a`,             "bind:open": (n),         });
             (true);
             /*svn:ignore_start*/void (() => { n = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "class": `a`,
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement("div", {             "class": `a`,             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
             (true);
         }
-        { svelteHTML.createElement((tag), {
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement((tag), {             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
         }
-        { svelteHTML.createElement((tag), {
-            "class": `a`,
-            "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),
-        });
+        { svelteHTML.createElement((tag), {             "class": `a`,             "bind:clientWidth": (__svn_get_set_binding(null,  setStr)),         });
         }
         n;
         title;

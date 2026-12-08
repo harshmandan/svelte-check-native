@@ -4,15 +4,11 @@ function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
         if ((hello && hello1)) {
-            {
-                const __svn_C_1a = __svn_ensure_component(Comp);
-                const __svn_inst_1a = new __svn_C_1a({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+            {                 const __svn_C_1a = __svn_ensure_component(Comp);                 const __svn_inst_1a = new __svn_C_1a({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                 {
                     const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, hello } = __svn_inst_1a.$$slot_def.default; $$_$$;
                     hello;
-                    {
-                        const __svn_C_43 = __svn_ensure_component(Comp);
-                        const __svn_inst_43 = new __svn_C_43({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+                    {                         const __svn_C_43 = __svn_ensure_component(Comp);                         const __svn_inst_43 = new __svn_C_43({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                         {
                             const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, hello } = __svn_inst_43.$$slot_def.default; $$_$$;
                             if ((hello)) {
@@ -21,9 +17,7 @@ function $$render_e40e2c10() {
                         }
                         Comp;
                     }
-                    {
-                        const __svn_C_ae = __svn_ensure_component(Comp);
-                        const __svn_inst_ae = new __svn_C_ae({ target: __svn_any(), props: {children: () => __svn_snippet_return(), hello} });
+                    {                         const __svn_C_ae = __svn_ensure_component(Comp);                         const __svn_inst_ae = new __svn_C_ae({ target: __svn_any(), props: {children: () => __svn_snippet_return(), hello} });
                         {
                             const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, hello } = __svn_inst_ae.$$slot_def.default; $$_$$;
                             if ((hello)) {
@@ -48,9 +42,7 @@ function $$render_e40e2c10() {
                     }
                     {
                         const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, hello } = __svn_inst_1a.$$slot_def["named3"]; $$_$$;
-                        {
-                            const __svn_C_223 = __svn_ensure_component(Comp);
-                            new __svn_C_223({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+                        {                             const __svn_C_223 = __svn_ensure_component(Comp);                             new __svn_C_223({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                             if ((hello)) {
                                 hello;
                             }
@@ -58,9 +50,7 @@ function $$render_e40e2c10() {
                         }
                     }
                     if ((hello)) {
-                        {
-                            const __svn_C_2b4 = __svn_ensure_component(Comp);
-                            const __svn_inst_2b4 = new __svn_C_2b4({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+                        {                             const __svn_C_2b4 = __svn_ensure_component(Comp);                             const __svn_inst_2b4 = new __svn_C_2b4({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                             {
                                 const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, hello } = __svn_inst_2b4.$$slot_def.default; $$_$$;
                                 if ((hello)) {
@@ -69,9 +59,7 @@ function $$render_e40e2c10() {
                             }
                             Comp;
                         }
-                        {
-                            const __svn_C_333 = __svn_ensure_component(Comp);
-                            const __svn_inst_333 = new __svn_C_333({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+                        {                             const __svn_C_333 = __svn_ensure_component(Comp);                             const __svn_inst_333 = new __svn_C_333({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                             {
                                 const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo } = __svn_inst_333.$$slot_def.default; $$_$$;
                                 const hello = foo;
@@ -86,9 +74,7 @@ function $$render_e40e2c10() {
                 Comp;
             }
             if ((hi && bye)) {
-                {
-                    const __svn_C_3ff = __svn_ensure_component(Comp);
-                    const __svn_inst_3ff = new __svn_C_3ff({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+                {                     const __svn_C_3ff = __svn_ensure_component(Comp);                     const __svn_inst_3ff = new __svn_C_3ff({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                     {
                         const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo: bye } = __svn_inst_3ff.$$slot_def.default; $$_$$;
                         bye;
@@ -96,9 +82,7 @@ function $$render_e40e2c10() {
                     Comp;
                 }
             } else if ((cool)) {
-                {
-                    const __svn_C_452 = __svn_ensure_component(Comp);
-                    const __svn_inst_452 = new __svn_C_452({ target: __svn_any(), props: {} });
+                {                     const __svn_C_452 = __svn_ensure_component(Comp);                     const __svn_inst_452 = new __svn_C_452({ target: __svn_any(), props: {} });
                     {
                         const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, cool, hello } = __svn_inst_452.$$slot_def["named"]; $$_$$;
                         { svelteHTML.createElement("div", {});                             hello;
@@ -107,9 +91,7 @@ function $$render_e40e2c10() {
                     Comp;
                 }
             } else {
-                {
-                    const __svn_C_4da = __svn_ensure_component(Comp);
-                    const __svn_inst_4da = new __svn_C_4da({ target: __svn_any(), props: {} });
+                {                     const __svn_C_4da = __svn_ensure_component(Comp);                     const __svn_inst_4da = new __svn_C_4da({ target: __svn_any(), props: {} });
                     {
                         const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo: hello, hello1: other } = __svn_inst_4da.$$slot_def["named"]; $$_$$;
                         { svelteHTML.createElement("div", {});                             hello;
@@ -119,9 +101,7 @@ function $$render_e40e2c10() {
                 }
             }
         }
-        {
-            const __svn_C_56f = __svn_ensure_component(Comp);
-            const __svn_inst_56f = new __svn_C_56f({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+        {             const __svn_C_56f = __svn_ensure_component(Comp);             const __svn_inst_56f = new __svn_C_56f({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
             {
                 const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, hello } = __svn_inst_56f.$$slot_def.default; $$_$$;
                 if ((hello && bye)) {

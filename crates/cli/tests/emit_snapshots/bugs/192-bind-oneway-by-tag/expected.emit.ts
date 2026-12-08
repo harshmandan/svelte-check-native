@@ -9,9 +9,7 @@ function $$render_e40e2c10() {
         // template type-check body (incremental)
         { svelteHTML.createElement("div", {});             w = (() => { const __svn_el = svelteHTML.createElement("div", {}); return __svn_el.clientWidth; })();
         }
-        { svelteHTML.createElement("img", {
-            "alt": `x`,
-        });
+        { svelteHTML.createElement("img", {             "alt": `x`,         });
             nat = (() => { const __svn_el = svelteHTML.createElement("img", {}); return __svn_el.naturalWidth; })();
         }
         { svelteHTML.createElement("my-el", {});             anyW = (() => { const __svn_el = svelteHTML.createElement("my-el", {}); return __svn_el.clientWidth; })();

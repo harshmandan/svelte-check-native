@@ -15,12 +15,9 @@ function $$render_e40e2c10() {
     let me: any = null
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("svelte:options", {
-            "runes": true,
-        });
+        { svelteHTML.createElement("svelte:options", {             "runes": true,         });
         }
-        {
-            const __svn_inst_2b0 = __svn_create_component_any({});
+        {             const __svn_inst_2b0 = __svn_create_component_any({});
             me = __svn_inst_2b0;
         }
     });

@@ -4,9 +4,7 @@ function $$render_e40e2c10() {
     const __svn_create_slot = __svn_create_create_slot();
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_0 = __svn_ensure_component(Component);
-            const __svn_inst_0 = new __svn_C_0({ target: __svn_any(), props: {} });
+        {             const __svn_C_0 = __svn_ensure_component(Component);             const __svn_inst_0 = new __svn_C_0({ target: __svn_any(), props: {} });
             {
                 const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, name: n, thing, whatever: { bla } } = __svn_inst_0.$$slot_def.default; $$_$$;
                 {

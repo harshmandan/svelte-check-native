@@ -3,11 +3,7 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            ...__svn_empty({"data-foo": (true)}),
-            ...__svn_empty({"data-bare": true}),
-            ...__svn_empty({"data-bar": `to`}),
-        });
+        { svelteHTML.createElement("div", {             ...__svn_empty({"data-foo": (true)}),             ...__svn_empty({"data-bare": true}),             ...__svn_empty({"data-bar": `to`}),         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

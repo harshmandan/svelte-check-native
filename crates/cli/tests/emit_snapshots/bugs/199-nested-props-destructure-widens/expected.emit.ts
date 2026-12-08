@@ -61,13 +61,9 @@ function $$render_e40e2c10() {
     const u = { name: 'ada' };
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_150 = __svn_ensure_component(Nested);
-            new __svn_C_150({ target: __svn_any(), props: {"user": (u), "age": (1), "extra": (2)} });
+        {             const __svn_C_150 = __svn_ensure_component(Nested);             new __svn_C_150({ target: __svn_any(), props: {"user": (u), "age": (1), "extra": (2)} });
         }
-        {
-            const __svn_C_176 = __svn_ensure_component(AllNested);
-            new __svn_C_176({ target: __svn_any(), props: {"user": ({ name: 'ada', age: 1 }), "whatever": "ok"} });
+        {             const __svn_C_176 = __svn_ensure_component(AllNested);             new __svn_C_176({ target: __svn_any(), props: {"user": ({ name: 'ada', age: 1 }), "whatever": "ok"} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

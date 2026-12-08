@@ -6,12 +6,7 @@ function $$render_e40e2c10() {
         { svelteHTML.createElement("div", {});             if ((foo)) {
                 { svelteHTML.createElement("div", {});                     for (let item of __svn_each_items(array)) {
                         if ((i)) {
-                            {
-                                const __svn_C_54 = __svn_ensure_component(Component);
-                                const __svn_inst_54 = new __svn_C_54({
-                                    target: __svn_any(),
-                                    props: {
-                                        f: () => { async () => {
+                            {                                 const __svn_C_54 = __svn_ensure_component(Component);                                 const __svn_inst_54 = new __svn_C_54({                                     target: __svn_any(),                                     props: {                                         f: () => { async () => {
                                             };
                                             return __svn_snippet_return();
                                         },

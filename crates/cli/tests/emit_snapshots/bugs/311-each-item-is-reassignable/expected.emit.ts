@@ -6,14 +6,10 @@ function $$render_e40e2c10() {
         // template type-check body (incremental)
         for (let name of __svn_each_items(names)) {
             let i = 1;
-            { svelteHTML.createElement("input", {
-                "bind:value": (name),
-            });
+            { svelteHTML.createElement("input", {                 "bind:value": (name),             });
                 /*svn:ignore_start*/void (() => { name = __svn_any(null); });/*svn:ignore_end*/
             }
-            { svelteHTML.createElement("button", {
-                "on:click": (() => (name = '')),
-            });
+            { svelteHTML.createElement("button", {                 "on:click": (() => (name = '')),             });
                 i;
             }
         }

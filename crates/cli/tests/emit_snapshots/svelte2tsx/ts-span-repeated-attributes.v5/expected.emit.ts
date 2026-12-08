@@ -6,22 +6,11 @@ function $$render_e40e2c10() {
     let n = 1;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "on:click": (() => n++),
-            "on:click": ((e) => e.button),
-            "class": `a`,
-            "title": `x`,
-        });
+        { svelteHTML.createElement("button", {             "on:click": (() => n++),             "on:click": ((e) => e.button),             "class": `a`,             "title": `x`,         });
         }
-        { svelteHTML.createElement("svelte:window", {
-            "on:keydown": ((e) => e.key),
-            "on:keydown": ((e) => e.code),
-        });
+        { svelteHTML.createElement("svelte:window", {             "on:keydown": ((e) => e.key),             "on:keydown": ((e) => e.code),         });
         }
-        { svelteHTML.createElement("p", {
-            "on:click": undefined,
-            "on:click": undefined,
-        });
+        { svelteHTML.createElement("p", {             "on:click": undefined,             "on:click": undefined,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as $$Events, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

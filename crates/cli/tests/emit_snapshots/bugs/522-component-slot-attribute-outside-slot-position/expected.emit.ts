@@ -30,15 +30,8 @@ function $$render_1022469d() {
 	                                  
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_68 = __svn_ensure_component(Parent);
-            const __svn_inst_68 = new __svn_C_68({
-                target: __svn_any(),
-                props: {
-                    badge: () => { async () => {
-                        {
-                            const __svn_C_82 = __svn_ensure_component(Badge);
-                            new __svn_C_82({ target: __svn_any(), props: {"slot": "badge"} });
+        {             const __svn_C_68 = __svn_ensure_component(Parent);             const __svn_inst_68 = new __svn_C_68({                 target: __svn_any(),                 props: {                     badge: () => { async () => {
+                        {                             const __svn_C_82 = __svn_ensure_component(Badge);                             new __svn_C_82({ target: __svn_any(), props: {"slot": "badge"} });
                         }
                         };
                         return __svn_snippet_return();
@@ -98,12 +91,8 @@ function $$render_9fdb7408() {
 	                                    
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_44 = __svn_ensure_component(Legacy);
-            new __svn_C_44({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
-            { svelteHTML.createElement("div", {});                 {
-                    const __svn_C_51 = __svn_ensure_component(Legacy);
-                    const __svn_inst_51 = new __svn_C_51({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "slot": "badge"} });
+        {             const __svn_C_44 = __svn_ensure_component(Legacy);             new __svn_C_44({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+            { svelteHTML.createElement("div", {});                 {                     const __svn_C_51 = __svn_ensure_component(Legacy);                     const __svn_inst_51 = new __svn_C_51({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "slot": "badge"} });
                     {
                         const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, item } = __svn_inst_51.$$slot_def.default; $$_$$;
                         item.toFixed();
@@ -113,27 +102,19 @@ function $$render_9fdb7408() {
             }
             Legacy;
         }
-        {
-            const __svn_C_98 = __svn_ensure_component(Legacy);
-            const __svn_inst_98 = new __svn_C_98({ target: __svn_any(), props: {} });
+        {             const __svn_C_98 = __svn_ensure_component(Legacy);             const __svn_inst_98 = new __svn_C_98({ target: __svn_any(), props: {} });
             {
                 const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/ } = __svn_inst_98.$$slot_def["badge"]; $$_$$;
-                { svelteHTML.createElement("svelte:fragment", {});                     {
-                        const __svn_C_be = __svn_ensure_component(Legacy);
-                        new __svn_C_be({ target: __svn_any(), props: {"slot": "other", "label": "a"} });
+                { svelteHTML.createElement("svelte:fragment", {});                     {                         const __svn_C_be = __svn_ensure_component(Legacy);                         new __svn_C_be({ target: __svn_any(), props: {"slot": "other", "label": "a"} });
                     }
                 }
             }
             Legacy;
         }
-        {
-            const __svn_C_fb = __svn_ensure_component(Legacy);
-            const __svn_inst_fb = new __svn_C_fb({ target: __svn_any(), props: {} });
+        {             const __svn_C_fb = __svn_ensure_component(Legacy);             const __svn_inst_fb = new __svn_C_fb({ target: __svn_any(), props: {} });
             {
                 const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, item } = __svn_inst_fb.$$slot_def["badge"]; $$_$$;
-                {
-                    const __svn_C_103 = __svn_ensure_component(Legacy);
-                    new __svn_C_103({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+                {                     const __svn_C_103 = __svn_ensure_component(Legacy);                     new __svn_C_103({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                     item.toUpperCase();
                     Legacy;
                 }
@@ -187,12 +168,8 @@ function $$render_3bffcff5() {
 	const name = 'badge'
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_7e = __svn_ensure_component(Parent);
-            new __svn_C_7e({ target: __svn_any(), props: {} });
-            {
-                const __svn_C_86 = __svn_ensure_component(Badge);
-                new __svn_C_86({ target: __svn_any(), props: {"slot": (name)} });
+        {             const __svn_C_7e = __svn_ensure_component(Parent);             new __svn_C_7e({ target: __svn_any(), props: {} });
+            {                 const __svn_C_86 = __svn_ensure_component(Badge);                 new __svn_C_86({ target: __svn_any(), props: {"slot": (name)} });
             }
             Parent;
         }
@@ -220,15 +197,8 @@ function $$render_e40e2c10() {
 	let show = $state(true)
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_81 = __svn_ensure_component(Parent);
-            const __svn_inst_81 = new __svn_C_81({
-                target: __svn_any(),
-                props: {
-                    badge: () => { async () => {
-                        {
-                            const __svn_C_a0 = __svn_ensure_component(Badge);
-                            new __svn_C_a0({ target: __svn_any(), props: {"slot": "badge"} });
+        {             const __svn_C_81 = __svn_ensure_component(Parent);             const __svn_inst_81 = new __svn_C_81({                 target: __svn_any(),                 props: {                     badge: () => { async () => {
+                        {                             const __svn_C_a0 = __svn_ensure_component(Badge);                             new __svn_C_a0({ target: __svn_any(), props: {"slot": "badge"} });
                         }
                         };
                         return __svn_snippet_return();
@@ -239,39 +209,22 @@ function $$render_e40e2c10() {
             /*svn:ignore_start*/void badge;/*svn:ignore_end*/
             Parent;
         }
-        {
-            const __svn_C_cd = __svn_ensure_component(Parent);
-            new __svn_C_cd({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
-            { svelteHTML.createElement("div", {});                 {
-                    const __svn_C_da = __svn_ensure_component(Badge);
-                    new __svn_C_da({ target: __svn_any(), props: {"slot": "badge"} });
+        {             const __svn_C_cd = __svn_ensure_component(Parent);             new __svn_C_cd({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+            { svelteHTML.createElement("div", {});                 {                     const __svn_C_da = __svn_ensure_component(Badge);                     new __svn_C_da({ target: __svn_any(), props: {"slot": "badge"} });
                 }
             }
             Parent;
         }
-        {
-            const __svn_C_100 = __svn_ensure_component(Badge);
-            new __svn_C_100({ target: __svn_any(), props: {"slot": "badge"} });
+        {             const __svn_C_100 = __svn_ensure_component(Badge);             new __svn_C_100({ target: __svn_any(), props: {"slot": "badge"} });
         }
-        {
-            const __svn_C_117 = __svn_ensure_component(Parent);
-            new __svn_C_117({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
-            { svelteHTML.createElement("svelte:boundary", {});                 {
-                    const __svn_C_130 = __svn_ensure_component(Badge);
-                    new __svn_C_130({ target: __svn_any(), props: {"slot": "badge"} });
+        {             const __svn_C_117 = __svn_ensure_component(Parent);             new __svn_C_117({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+            { svelteHTML.createElement("svelte:boundary", {});                 {                     const __svn_C_130 = __svn_ensure_component(Badge);                     new __svn_C_130({ target: __svn_any(), props: {"slot": "badge"} });
                 }
             }
             Parent;
         }
-        {
-            const __svn_C_162 = __svn_ensure_component(Parent);
-            const __svn_inst_162 = new __svn_C_162({
-                target: __svn_any(),
-                props: {
-                    badge: () => { async () => {
-                        {
-                            const __svn_C_17c = __svn_ensure_component(Badge);
-                            new __svn_C_17c({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "slot": "badge"} });
+        {             const __svn_C_162 = __svn_ensure_component(Parent);             const __svn_inst_162 = new __svn_C_162({                 target: __svn_any(),                 props: {                     badge: () => { async () => {
+                        {                             const __svn_C_17c = __svn_ensure_component(Badge);                             new __svn_C_17c({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "slot": "badge"} });
                             Badge;
                         }
                         };
@@ -283,15 +236,11 @@ function $$render_e40e2c10() {
             /*svn:ignore_start*/void badge;/*svn:ignore_end*/
             Parent;
         }
-        {
-            const __svn_C_1ae = __svn_ensure_component(Parent);
-            const __svn_inst_1ae = new __svn_C_1ae({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+        {             const __svn_C_1ae = __svn_ensure_component(Parent);             const __svn_inst_1ae = new __svn_C_1ae({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
             if ((show)) {
                 {
                     const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/ } = __svn_inst_1ae.$$slot_def["badge"]; $$_$$;
-                    {
-                        const __svn_C_1c0 = __svn_ensure_component(Badge);
-                        new __svn_C_1c0({ target: __svn_any(), props: {} });
+                    {                         const __svn_C_1c0 = __svn_ensure_component(Badge);                         new __svn_C_1c0({ target: __svn_any(), props: {} });
                     }
                 }
             }

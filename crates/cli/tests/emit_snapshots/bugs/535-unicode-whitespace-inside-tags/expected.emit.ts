@@ -30,23 +30,14 @@ function $$render_e40e2c10() {
     let value = "";
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "class": `x`,
-            "title": `y`,
-        });
+        { svelteHTML.createElement("div", {             "class": `x`,             "title": `y`,         });
             count;
         }
-        { svelteHTML.createElement("div", {
-            id,
-        });
+        { svelteHTML.createElement("div", {             id,         });
         }
-        { svelteHTML.createElement("div", {
-            ...props,
-        });
+        { svelteHTML.createElement("div", {             ...props,         });
         }
-        { svelteHTML.createElement("input", {
-            "bind:value": (value),
-        });
+        { svelteHTML.createElement("input", {             "bind:value": (value),         });
             /*svn:ignore_start*/void (() => { value = __svn_any(null); });/*svn:ignore_end*/
         }
     });

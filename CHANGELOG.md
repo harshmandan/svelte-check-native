@@ -55,6 +55,12 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   applies to that directive.** `// @ts-expect-error` written above one
   of these in a tag did not suppress its error, and an unused directive
   comment in a tag was not reported. Both now match svelte-check.
+- **A `@ts-expect-error` or `@ts-ignore` comment on the line above a
+  tag covers the whole tag.** `{/* @ts-expect-error */ null}` before
+  `<svelte:body {onswipe} />` or `<Child count="x" />` left the error
+  in place and called the comment unused. A tag's generated call is now
+  one line, whatever lines its attributes are on, as svelte2tsx writes
+  it.
 - **`// @ts-nocheck` at the top of a module script no longer turns off
   checking** when the component also has an instance script. Only the
   instance script's comment decides, as in svelte-check.
@@ -92,7 +98,7 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   transpiled, and `typescript_invalid_feature` errors (enums, parameter
   properties) were missed.
 - Every bug fixture is now compared with svelte-check's own TypeScript
-  7 mode: 443 match, 6 differ for recorded reasons.
+  7 mode: 444 match, 6 differ for recorded reasons.
 
 ## [1.16.0]
 

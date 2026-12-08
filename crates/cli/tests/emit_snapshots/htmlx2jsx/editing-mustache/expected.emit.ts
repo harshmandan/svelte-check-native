@@ -7,9 +7,7 @@ function $$render_e40e2c10() {
         abc?.;
         abc ?;
         a+;
-        {
-            const __svn_C_20 = __svn_ensure_component(Component);
-            new __svn_C_20({ target: __svn_any(), props: {"regex": (/.*/)} });
+        {             const __svn_C_20 = __svn_ensure_component(Component);             new __svn_C_20({ target: __svn_any(), props: {"regex": (/.*/)} });
         }
         { svelteHTML.createElement("span", {});         }
     });

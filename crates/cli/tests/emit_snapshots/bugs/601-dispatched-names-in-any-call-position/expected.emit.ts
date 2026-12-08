@@ -26,9 +26,7 @@ function $$render_d01ef561() {
     void pick;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "on:click": (() => dispatch('template')),
-        });
+        { svelteHTML.createElement("button", {             "on:click": (() => dispatch('template')),         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as $$Events, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -52,9 +50,7 @@ function $$render_e40e2c10() {
     const on = () => {};
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_5f = __svn_ensure_component(Child);
-            const __svn_inst_5f = new __svn_C_5f({ target: __svn_any(), props: {} });
+        {             const __svn_C_5f = __svn_ensure_component(Child);             const __svn_inst_5f = new __svn_C_5f({ target: __svn_any(), props: {} });
             __svn_inst_5f.$on("asserted", (on));
             __svn_inst_5f.$on("optional", (on));
             __svn_inst_5f.$on("method", (on));

@@ -60,50 +60,27 @@ function $$render_e40e2c10() {
 	}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "class": `controls`,
-        });
-            { svelteHTML.createElement("button", {
-                "on:click": (() => travel(-1)),
-                "disabled": (i === 0),
-            });
+        { svelteHTML.createElement("div", {             "class": `controls`,         });
+            { svelteHTML.createElement("button", {                 "on:click": (() => travel(-1)),                 "disabled": (i === 0),             });
             }
-            { svelteHTML.createElement("button", {
-                "on:click": (() => travel(+1)),
-                "disabled": (i === undoStack.length -1),
-            });
+            { svelteHTML.createElement("button", {                 "on:click": (() => travel(+1)),                 "disabled": (i === undoStack.length -1),             });
             }
         }
-        { svelteHTML.createElement("svg", {
-            "on:click": (handleClick),
-        });
+        { svelteHTML.createElement("svg", {             "on:click": (handleClick),         });
             for (let circle of __svn_each_items(circles)) {
-                { svelteHTML.createElement("circle", {
-                    "cx": (circle.cx),
-                    "cy": (circle.cy),
-                    "r": (circle.r),
-                    "on:click": (event => select(circle, event)),
-                    "on:contextmenu": (() => {
+                { svelteHTML.createElement("circle", {                     "cx": (circle.cx),                     "cy": (circle.cy),                     "r": (circle.r),                     "on:click": (event => select(circle, event)),                     "on:contextmenu": (() => {
 				adjusting = !adjusting;
 				if (adjusting) selected = circle;
-			}),
-                    "fill": (circle === selected ? '#ccc': 'white'),
-                });
+			}),                     "fill": (circle === selected ? '#ccc': 'white'),                 });
                 }
             }
         }
         if ((adjusting)) {
-            { svelteHTML.createElement("div", {
-                "class": `adjuster`,
-            });
+            { svelteHTML.createElement("div", {                 "class": `adjuster`,             });
                 { svelteHTML.createElement("p", {});                     selected.cx;
                     selected.cy;
                 }
-                { svelteHTML.createElement("input", {
-                    "type": `range`,
-                    "value": (selected.r),
-                    "on:input": (adjust),
-                });
+                { svelteHTML.createElement("input", {                     "type": `range`,                     "value": (selected.r),                     "on:input": (adjust),                 });
                 }
             }
         }

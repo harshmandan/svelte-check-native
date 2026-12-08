@@ -3,9 +3,7 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_0 = __svn_ensure_component(Component);
-            new __svn_C_0({ target: __svn_any(), props: {...__svn_css_prop({"--custom-css-property1": ($jo)}), ...__svn_css_prop({"--custom-css-property2": `hi${$jo}hi`}), ...__svn_css_prop({"--custom-css-property3": `hi${$jo}hi`}), ...__svn_css_prop({"--custom-css-property4": `hi${$jo}hi`})} });
+        {             const __svn_C_0 = __svn_ensure_component(Component);             new __svn_C_0({ target: __svn_any(), props: {...__svn_css_prop({"--custom-css-property1": ($jo)}), ...__svn_css_prop({"--custom-css-property2": `hi${$jo}hi`}), ...__svn_css_prop({"--custom-css-property3": `hi${$jo}hi`}), ...__svn_css_prop({"--custom-css-property4": `hi${$jo}hi`})} });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

@@ -7,14 +7,9 @@ function $$render_e40e2c10() {
         // template type-check body (incremental)
         { svelteHTML.createElement("div", {});             { svelteHTML.createElement("script", {});             }
         }
-        { svelteHTML.createElement("svelte:head", {});             { svelteHTML.createElement("link", {
-                "rel": `stylesheet`,
-                "href": `/lib/jodit.es2018.min.css`,
-            });
+        { svelteHTML.createElement("svelte:head", {});             { svelteHTML.createElement("link", {                 "rel": `stylesheet`,                 "href": `/lib/jodit.es2018.min.css`,             });
             }
-            { svelteHTML.createElement("script", {
-                "src": `/lib/jodit.es2018.min.js`,
-            });
+            { svelteHTML.createElement("script", {                 "src": `/lib/jodit.es2018.min.js`,             });
             }
         }
     });

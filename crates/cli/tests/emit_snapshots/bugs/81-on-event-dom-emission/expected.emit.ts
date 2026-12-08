@@ -16,20 +16,13 @@ function $$render_e40e2c10() {
     let processor: Processor = $state('stripe');
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "on:click": (() => (processor = 'stripe')),
-        });
+        { svelteHTML.createElement("button", {             "on:click": (() => (processor = 'stripe')),         });
             (processor === 'stripe');
         }
-        { svelteHTML.createElement("button", {
-            "on:click": (() => (processor = 'liberapay')),
-        });
+        { svelteHTML.createElement("button", {             "on:click": (() => (processor = 'liberapay')),         });
             (processor === 'liberapay');
         }
-        { svelteHTML.createElement("button", {
-            "on:click": (() => (processor = 'stripe')),
-            "on:click": undefined,
-        });
+        { svelteHTML.createElement("button", {             "on:click": (() => (processor = 'stripe')),             "on:click": undefined,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as $$Events, slots: undefined as any as {}, bindings: __svn_$$bindings(''), exports: undefined as any as ({}) };

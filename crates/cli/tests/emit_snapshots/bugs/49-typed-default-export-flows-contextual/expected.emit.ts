@@ -15,9 +15,7 @@ function $$render_2ec81c7f() {
 /*Ωignore_endΩ*/ = $props();
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "onclick": (() => onchange({ checked: !checked })),
-        });
+        { svelteHTML.createElement("button", {             "onclick": (() => onchange({ checked: !checked })),         });
             checked ? 'on' : 'off';
         }
     });
@@ -42,9 +40,7 @@ function $$render_e40e2c10() {
     let isOn = $state(false);
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_1a4 = __svn_ensure_component(Switch);
-            new __svn_C_1a4({ target: __svn_any(), props: {"checked": (isOn), "onchange": (({ checked }) => (isOn = checked))} });
+        {             const __svn_C_1a4 = __svn_ensure_component(Switch);             new __svn_C_1a4({ target: __svn_any(), props: {"checked": (isOn), "onchange": (({ checked }) => (isOn = checked))} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: __svn_$$bindings(''), exports: undefined as any as ({}) };

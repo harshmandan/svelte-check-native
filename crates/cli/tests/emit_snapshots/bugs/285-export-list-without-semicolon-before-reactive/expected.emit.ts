@@ -16,9 +16,7 @@ function $$render_e40e2c10() {
     } };
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "class": (_class),
-        });
+        { svelteHTML.createElement("div", {             "class": (_class),         });
             label;
             $selected;
         }

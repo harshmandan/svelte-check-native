@@ -24,9 +24,7 @@ function $$render_e40e2c10() {
            const out = [missingA, MissingB, MissingC, Real];
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_201 = __svn_ensure_component(Real);
-            new __svn_C_201({ target: __svn_any(), props: {} });
+        {             const __svn_C_201 = __svn_ensure_component(Real);             new __svn_C_201({ target: __svn_any(), props: {} });
         }
     });
     void out;

@@ -6,14 +6,10 @@ function $$render_e40e2c10() {
     const LIMIT = 100;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("svelte:window", {
-            "bind:innerWidth": (screenWidth),
-        });
+        { svelteHTML.createElement("svelte:window", {             "bind:innerWidth": (screenWidth),         });
             /*svn:ignore_start*/void (() => { screenWidth = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("div", {
-            "style": `width: ${(screenWidth > LIMIT ? LIMIT : screenWidth) / 2}em;`,
-        });
+        { svelteHTML.createElement("div", {             "style": `width: ${(screenWidth > LIMIT ? LIMIT : screenWidth) / 2}em;`,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

@@ -77,12 +77,7 @@ function $$render_8d7b493f() {
                                        
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_46 = __svn_ensure_component(Child);
-            const __svn_inst_46 = new __svn_C_46({
-                target: __svn_any(),
-                props: {
-                    row: (a: Map<() => void, string>) => { async () => {
+        {             const __svn_C_46 = __svn_ensure_component(Child);             const __svn_inst_46 = new __svn_C_46({                 target: __svn_any(),                 props: {                     row: (a: Map<() => void, string>) => { async () => {
                         a.size;
                         };
                         return __svn_snippet_return();

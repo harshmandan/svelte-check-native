@@ -4,18 +4,13 @@ function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
         { svelteHTML.createElement("div", {});         }
-        { svelteHTML.createElement("div", {
-        });
+        { svelteHTML.createElement("div", {         });
         }
         { svelteHTML.createElement("div", {});         }
-        {
-            const __svn_C_33 = __svn_ensure_component(Component);
-            new __svn_C_33({ target: __svn_any(), props: {"prop": ()} });
+        {             const __svn_C_33 = __svn_ensure_component(Component);             new __svn_C_33({ target: __svn_any(), props: {"prop": ()} });
             Component;
         }
-        {
-            const __svn_C_53 = __svn_ensure_component(Component);
-            new __svn_C_53({ target: __svn_any(), props: {} });
+        {             const __svn_C_53 = __svn_ensure_component(Component);             new __svn_C_53({ target: __svn_any(), props: {} });
             Component;
         }
     });

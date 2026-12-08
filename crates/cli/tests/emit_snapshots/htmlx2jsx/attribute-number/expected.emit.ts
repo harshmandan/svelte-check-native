@@ -3,17 +3,9 @@
 function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_0 = __svn_ensure_component(SomeComponent);
-            new __svn_C_0({ target: __svn_any(), props: {"tabindex": "1"} });
+        {             const __svn_C_0 = __svn_ensure_component(SomeComponent);             new __svn_C_0({ target: __svn_any(), props: {"tabindex": "1"} });
         }
-        { svelteHTML.createElement("div", {
-            "tabindex": 1,
-            "maxlength": 1,
-            "minlength": (1),
-            "span": (1),
-            "role": `none`,
-        });
+        { svelteHTML.createElement("div", {             "tabindex": 1,             "maxlength": 1,             "minlength": (1),             "span": (1),             "role": `none`,         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

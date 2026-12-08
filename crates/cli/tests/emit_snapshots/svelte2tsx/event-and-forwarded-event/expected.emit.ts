@@ -9,9 +9,7 @@ function $$render_e40e2c10() {
     dispatch("mount", { input });
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("input", {
-            "on:focus": undefined,
-        });
+        { svelteHTML.createElement("input", {             "on:focus": undefined,         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {(Omit<({ "focus": HTMLElementEventMap["focus"] }), keyof ({ "mount": CustomEvent<any> })> & ({ "mount": CustomEvent<any> })) & { [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

@@ -5,16 +5,10 @@ function $$render_e40e2c10() {
     let checked = false;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("input", {
-            "type": `checkbox`,
-            "bind:checked": (checked),
-            "disabled": true,
-        });
+        { svelteHTML.createElement("input", {             "type": `checkbox`,             "bind:checked": (checked),             "disabled": true,         });
             /*svn:ignore_start*/void (() => { checked = __svn_any(null); });/*svn:ignore_end*/
         }
-        { svelteHTML.createElement("p", {
-            "class": `note`,
-        });
+        { svelteHTML.createElement("p", {             "class": `note`,         });
             checked;
         }
     });

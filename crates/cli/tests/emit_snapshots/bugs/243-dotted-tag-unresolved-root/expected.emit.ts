@@ -5,21 +5,13 @@ function $$render_e40e2c10() {
 	// no imports — every dotted tag below is unresolved
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_56 = __svn_ensure_component(Text.Body);
-            new __svn_C_56({ target: __svn_any(), props: {} });
+        {             const __svn_C_56 = __svn_ensure_component(Text.Body);             new __svn_C_56({ target: __svn_any(), props: {} });
         }
-        {
-            const __svn_C_64 = __svn_ensure_component(Dialog.Content);
-            new __svn_C_64({ target: __svn_any(), props: {} });
+        {             const __svn_C_64 = __svn_ensure_component(Dialog.Content);             new __svn_C_64({ target: __svn_any(), props: {} });
         }
-        {
-            const __svn_C_77 = __svn_ensure_component(Select.Trigger);
-            new __svn_C_77({ target: __svn_any(), props: {} });
+        {             const __svn_C_77 = __svn_ensure_component(Select.Trigger);             new __svn_C_77({ target: __svn_any(), props: {} });
         }
-        {
-            const __svn_C_8a = __svn_ensure_component(ZzzFakeNamespace.Member);
-            new __svn_C_8a({ target: __svn_any(), props: {} });
+        {             const __svn_C_8a = __svn_ensure_component(ZzzFakeNamespace.Member);             new __svn_C_8a({ target: __svn_any(), props: {} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

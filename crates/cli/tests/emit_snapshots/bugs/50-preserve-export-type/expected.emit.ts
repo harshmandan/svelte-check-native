@@ -59,9 +59,7 @@ function $$render_e40e2c10() {
     const cfg: PanelConfig = { section: current, count: 3 };
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_1e3 = __svn_ensure_component(Panel);
-            new __svn_C_1e3({ target: __svn_any(), props: {"config": (cfg)} });
+        {             const __svn_C_1e3 = __svn_ensure_component(Panel);             new __svn_C_1e3({ target: __svn_any(), props: {"config": (cfg)} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

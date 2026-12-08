@@ -27,9 +27,7 @@ function $$render_c3e5a6ae() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            ...__svn_empty({"data-x": s, 2}),
-        });
+        { svelteHTML.createElement("div", {             ...__svn_empty({"data-x": s, 2}),         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -51,9 +49,7 @@ function $$render_ccb2df1c() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            ...__svn_empty({"data-x": s, 2}),
-        });
+        { svelteHTML.createElement("div", {             ...__svn_empty({"data-x": s, 2}),         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -75,10 +71,7 @@ function $$render_092a9ad0() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            ...__svn_empty({"data-x": s, 2}),
-            "id": `x`,
-        });
+        { svelteHTML.createElement("div", {             ...__svn_empty({"data-x": s, 2}),             "id": `x`,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -100,9 +93,7 @@ function $$render_82ed9bcf() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -127,10 +118,7 @@ function $$render_f8a433dc() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-            [Symbol("@attach")]: f,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,             [Symbol("@attach")]: f,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -155,10 +143,7 @@ function $$render_dce0f76d() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-            "id": `x`,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,             "id": `x`,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -183,10 +168,7 @@ function $$render_cbb3aca5() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-            "id": `x`,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,             "id": `x`,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -211,10 +193,7 @@ function $$render_a782978b() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-            "hidden": true,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,             "hidden": true,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -239,11 +218,7 @@ function $$render_f6b63192() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-            /* c */
-            "id": `x`,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,             /* c */             "id": `x`,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -268,10 +243,7 @@ function $$render_49f99aa1() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-            ...__svn_empty({"data-y": `1`}),
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,             ...__svn_empty({"data-y": `1`}),         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -296,10 +268,7 @@ function $$render_fd2ec6b6() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-            "id": `x`,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,             "id": `x`,         });
             (true);
         }
     });
@@ -325,10 +294,7 @@ function $$render_52d92a0c() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "title": s, 2,
-            "on:click": (() => {}),
-        });
+        { svelteHTML.createElement("button", {             "title": s, 2,             "on:click": (() => {}),         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -353,10 +319,7 @@ function $$render_08005420() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-            "id": s, 3,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,             "id": s, 3,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -381,10 +344,7 @@ function $$render_202eaabe() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-            id,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,             id,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -409,10 +369,7 @@ function $$render_386fe8f3() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-            ...r,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,             ...r,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -437,10 +394,7 @@ function $$render_13175fe8() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-            ...r,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,             ...r,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -462,9 +416,7 @@ function $$render_5d8109a1() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -486,9 +438,7 @@ function $$render_98f5bf8d() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -513,10 +463,7 @@ function $$render_aa1d9ddd() {
     function f(node: HTMLElement) {}
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("div", {
-            "title": s, 2,
-            "id": `x`,
-        });
+        { svelteHTML.createElement("div", {             "title": s, 2,             "id": `x`,         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -540,9 +487,7 @@ function $$render_928a7fe5() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_54 = __svn_ensure_component(Child);
-            new __svn_C_54({ target: __svn_any(), props: {"b": (1), "a": s, 2,} });
+        {             const __svn_C_54 = __svn_ensure_component(Child);             new __svn_C_54({ target: __svn_any(), props: {"b": (1), "a": s, 2,} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -566,9 +511,7 @@ function $$render_e2a9870e() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_54 = __svn_ensure_component(Child);
-            new __svn_C_54({ target: __svn_any(), props: {"a": s, 2,} });
+        {             const __svn_C_54 = __svn_ensure_component(Child);             new __svn_C_54({ target: __svn_any(), props: {"a": s, 2,} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -594,9 +537,7 @@ function $$render_21ee9428() {
     let b = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_73 = __svn_ensure_component(Child);
-            const __svn_inst_73 = new __svn_C_73({ target: __svn_any(), props: {"a": s, 2,} });
+        {             const __svn_C_73 = __svn_ensure_component(Child);             const __svn_inst_73 = new __svn_C_73({ target: __svn_any(), props: {"a": s, 2,} });
             __svn_inst_73.$on("click", (() => {}));
         }
     });
@@ -621,9 +562,7 @@ function $$render_5e09f7fd() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_54 = __svn_ensure_component(Child);
-            new __svn_C_54({ target: __svn_any(), props: {"a": s, 2,"b": (1)} });
+        {             const __svn_C_54 = __svn_ensure_component(Child);             new __svn_C_54({ target: __svn_any(), props: {"a": s, 2,"b": (1)} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -647,13 +586,7 @@ function $$render_c55e61a1() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_54 = __svn_ensure_component(Child);
-            const __svn_inst_54 = new __svn_C_54({
-                target: __svn_any(),
-                props: {
-                    "a": s, 2,"b": (1),
-                    foo: () => { async () => {
+        {             const __svn_C_54 = __svn_ensure_component(Child);             const __svn_inst_54 = new __svn_C_54({                 target: __svn_any(),                 props: {                     "a": s, 2,"b": (1),                     foo: () => { async () => {
                         };
                         return __svn_snippet_return();
                     },
@@ -687,9 +620,7 @@ function $$render_1ff9318a() {
     let b = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_73 = __svn_ensure_component(Child);
-            new __svn_C_73({ target: __svn_any(), props: {"a": s, 2,b} });
+        {             const __svn_C_73 = __svn_ensure_component(Child);             new __svn_C_73({ target: __svn_any(), props: {"a": s, 2,b} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -715,9 +646,7 @@ function $$render_aa6d54e1() {
     let b = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_73 = __svn_ensure_component(Child);
-            new __svn_C_73({ target: __svn_any(), props: {"a": s, 2,...(r)} });
+        {             const __svn_C_73 = __svn_ensure_component(Child);             new __svn_C_73({ target: __svn_any(), props: {"a": s, 2,...(r)} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -743,9 +672,7 @@ function $$render_33c75f78() {
     let b = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_73 = __svn_ensure_component(Child);
-            new __svn_C_73({ target: __svn_any(), props: {"a": s, 2,...(r)} });
+        {             const __svn_C_73 = __svn_ensure_component(Child);             new __svn_C_73({ target: __svn_any(), props: {"a": s, 2,...(r)} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -769,9 +696,7 @@ function $$render_aa908ac4() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_54 = __svn_ensure_component(Child);
-            new __svn_C_54({ target: __svn_any(), props: {"a": s, 2,} });
+        {             const __svn_C_54 = __svn_ensure_component(Child);             new __svn_C_54({ target: __svn_any(), props: {"a": s, 2,} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -795,9 +720,7 @@ function $$render_0f3fe450() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_54 = __svn_ensure_component(Child);
-            new __svn_C_54({ target: __svn_any(), props: {"a": s, 2,} });
+        {             const __svn_C_54 = __svn_ensure_component(Child);             new __svn_C_54({ target: __svn_any(), props: {"a": s, 2,} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -821,9 +744,7 @@ function $$render_b33117b4() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_54 = __svn_ensure_component(Child);
-            new __svn_C_54({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "a": s, 2,} });
+        {             const __svn_C_54 = __svn_ensure_component(Child);             new __svn_C_54({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "a": s, 2,} });
             Child;
         }
     });
@@ -848,12 +769,7 @@ function $$render_a51255f9() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_54 = __svn_ensure_component(Child);
-            const __svn_inst_54 = new __svn_C_54({
-                target: __svn_any(),
-                props: {
-                    "a": s, 2,foo: () => { async () => {
+        {             const __svn_C_54 = __svn_ensure_component(Child);             const __svn_inst_54 = new __svn_C_54({                 target: __svn_any(),                 props: {                     "a": s, 2,foo: () => { async () => {
                         };
                         return __svn_snippet_return();
                     },
@@ -885,9 +801,7 @@ function $$render_e40e2c10() {
     let s = 1;
     ;(async () => {
         // template type-check body (incremental)
-        {
-            const __svn_C_54 = __svn_ensure_component(Child);
-            new __svn_C_54({ target: __svn_any(), props: {"a": s, 2,} });
+        {             const __svn_C_54 = __svn_ensure_component(Child);             new __svn_C_54({ target: __svn_any(), props: {"a": s, 2,} });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

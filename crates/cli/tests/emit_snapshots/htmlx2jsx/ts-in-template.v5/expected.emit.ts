@@ -51,21 +51,13 @@ function $$render_e40e2c10() {
         {
         }
         __svn_ensure_snippet(foo(bar as string));
-        { svelteHTML.createElement("button", {
-            "onclick": ((e: Event) => {e as any}),
-        });
+        { svelteHTML.createElement("button", {             "onclick": ((e: Event) => {e as any}),         });
         }
-        {
-            const __svn_C_354 = __svn_ensure_component(Component);
-            new __svn_C_354({ target: __svn_any(), props: {"attr": (attr as boolean)} });
+        {             const __svn_C_354 = __svn_ensure_component(Component);             new __svn_C_354({ target: __svn_any(), props: {"attr": (attr as boolean)} });
         }
-        { svelteHTML.createElement("label", {
-            "id": (ok!),
-        });
+        { svelteHTML.createElement("label", {             "id": (ok!),         });
         }
-        {
-            const __svn_C_392 = __svn_ensure_component(Component);
-            const __svn_inst_392 = new __svn_C_392({ target: __svn_any(), props: {} });
+        {             const __svn_C_392 = __svn_ensure_component(Component);             const __svn_inst_392 = new __svn_C_392({ target: __svn_any(), props: {} });
             x as any = __svn_inst_392;
         }
         { svelteHTML.createElement("div", {});             x = (() => { const __svn_el = svelteHTML.createElement("div", {}); return __svn_el.clientWidth; })() as any;

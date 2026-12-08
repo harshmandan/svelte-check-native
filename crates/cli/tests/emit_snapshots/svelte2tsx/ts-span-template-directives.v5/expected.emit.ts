@@ -5,21 +5,13 @@ function $$render_e40e2c10() {
     let n: number = 1;
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("input", {
-            "value": (n.notThere),
-        });
+        { svelteHTML.createElement("input", {             "value": (n.notThere),         });
         }
-        { svelteHTML.createElement("input", {
-            "value": (n),
-        });
+        { svelteHTML.createElement("input", {             "value": (n),         });
         }
-        { svelteHTML.createElement("input", {
-            "value": (n.alsoNotThere),
-        });
+        { svelteHTML.createElement("input", {             "value": (n.alsoNotThere),         });
         }
-        { svelteHTML.createElement("input", {
-            "value": (n.reported),
-        });
+        { svelteHTML.createElement("input", {             "value": (n.reported),         });
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

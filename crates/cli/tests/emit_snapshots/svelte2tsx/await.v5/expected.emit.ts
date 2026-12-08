@@ -35,13 +35,9 @@ async function $$render_e40e2c10() {
         if ((await promise)) {
         } else if ((await promise)) {
         }
-        {
-            const __svn_C_1d8 = __svn_ensure_component(Component);
-            new __svn_C_1d8({ target: __svn_any(), props: {"prop": (await promise)} });
+        {             const __svn_C_1d8 = __svn_ensure_component(Component);             new __svn_C_1d8({ target: __svn_any(), props: {"prop": (await promise)} });
         }
-        { svelteHTML.createElement("p", {
-            "attribute": (await promise),
-        });
+        { svelteHTML.createElement("p", {             "attribute": (await promise),         });
         }
         __svn_ensure_snippet(x(await promise));
         if ((true)) {

@@ -11,21 +11,13 @@ function $$render_e40e2c10() {
   const handler4 = () => ~$count
     ;(async () => {
         // template type-check body (incremental)
-        { svelteHTML.createElement("button", {
-            "on:click": (() => !$count),
-        });
+        { svelteHTML.createElement("button", {             "on:click": (() => !$count),         });
         }
-        { svelteHTML.createElement("button", {
-            "on:click": (() => +$count),
-        });
+        { svelteHTML.createElement("button", {             "on:click": (() => +$count),         });
         }
-        { svelteHTML.createElement("button", {
-            "on:click": (() => -$count),
-        });
+        { svelteHTML.createElement("button", {             "on:click": (() => -$count),         });
         }
-        { svelteHTML.createElement("button", {
-            "on:click": (() => ~$count),
-        });
+        { svelteHTML.createElement("button", {             "on:click": (() => ~$count),         });
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

@@ -161,12 +161,13 @@ impl Worker {
         //   2. ALSO set NODE_PATH as a fallback for cases where the
         //      bridge runs under plain node and the workspace structure
         //      isn't directly under node_modules.
-        let svelte_parent_node_modules = svelte_pkg
+        // `svelte_pkg` is `<dir>/node_modules/svelte`: the `node_modules`
+        // holding it is the module-search root, and `<dir>` the cwd.
+        let node_modules_dir = svelte_pkg
             .parent()
-            .and_then(Path::parent)
             .map(Path::to_path_buf)
             .ok_or_else(|| BridgeError::SvelteNotFound(svelte_pkg.to_path_buf()))?;
-        let workspace_for_cwd = svelte_parent_node_modules
+        let workspace_for_cwd = node_modules_dir
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(|| workspace.to_path_buf());
@@ -215,7 +216,7 @@ impl Worker {
                 .unwrap_or_default(),
         );
         cmd.current_dir(&workspace_for_cwd);
-        cmd.env("NODE_PATH", &svelte_parent_node_modules);
+        cmd.env("NODE_PATH", &node_modules_dir);
         cmd.stdin(Stdio::piped());
         cmd.stdout(Stdio::piped());
         // Pipe stderr so subprocess output doesn't interleave with our

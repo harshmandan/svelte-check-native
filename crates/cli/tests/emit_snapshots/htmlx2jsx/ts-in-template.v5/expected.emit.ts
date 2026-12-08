@@ -58,7 +58,7 @@ function $$render_e40e2c10() {
         { svelteHTML.createElement("label", {             "id": (ok!),         });
         }
         {             const __svn_C_392 = __svn_ensure_component(Component);             const __svn_inst_392 = new __svn_C_392({ target: __svn_any(), props: {} });
-            x as any = __svn_inst_392;
+            x = __svn_inst_392 as any;
         }
         { svelteHTML.createElement("div", {});             x = (() => { const __svn_el = svelteHTML.createElement("div", {}); return __svn_el.clientWidth; })() as any;
         }

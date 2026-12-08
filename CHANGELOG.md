@@ -75,6 +75,13 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   monorepo, a component of another package that imports `./types.js`
   got the app's file at the same relative path, and was reported for a
   missing export.
+- **`bind:this={el as Type}` on a component no longer breaks the
+  check.** The generated code did not parse, so TypeScript reported
+  nothing else for the whole project.
+- **The global type names of svelte-check's shim file exist.** Code
+  that uses `Expand<T>` or `KeysMatching<T, V>` without importing them
+  passes under svelte-check, because its shim declares them globally.
+  We reported "Cannot find name 'Expand'".
 - **`// @ts-nocheck` at the top of a module script no longer turns off
   checking** when the component also has an instance script. Only the
   instance script's comment decides, as in svelte-check.
@@ -112,7 +119,7 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   transpiled, and `typescript_invalid_feature` errors (enums, parameter
   properties) were missed.
 - Every bug fixture is now compared with svelte-check's own TypeScript
-  7 mode: 445 match, 6 differ for recorded reasons.
+  7 mode: 447 match, 6 differ for recorded reasons.
 
 ## [1.16.0]
 

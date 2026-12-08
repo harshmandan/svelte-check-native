@@ -118,6 +118,45 @@ declare type ConstructorOfATypedSvelteComponent = new (args: {
     props?: any;
 }) => ATypedSvelteComponent;
 
+// The other global types svelte-check's shim file declares without a
+// prefix. A project's code can name them without an import (a helper
+// type called `Expand` is common), and a second global declaration of
+// one of them is a duplicate there; both hold here only if the names
+// exist with the same definitions.
+type AConstructorTypeOf<T, U extends any[] = any[]> = new (...args: U) => T;
+type SvelteActionReturnType = {
+    update?: (args: any) => void;
+    destroy?: () => void;
+} | void;
+type SvelteTransitionConfig = {
+    delay?: number;
+    duration?: number;
+    easing?: (t: number) => number;
+    css?: (t: number, u: number) => string;
+    tick?: (t: number, u: number) => void;
+};
+type SvelteTransitionReturnType = SvelteTransitionConfig | (() => SvelteTransitionConfig);
+type SvelteAnimationReturnType = {
+    delay?: number;
+    duration?: number;
+    easing?: (t: number) => number;
+    css?: (t: number, u: number) => string;
+    tick?: (t: number, u: number) => void;
+};
+type SvelteWithOptionalProps<Props, Keys extends keyof Props> = Omit<Props, Keys> & Partial<Pick<Props, Keys>>;
+type SvelteAllProps = { [index: string]: any };
+type SveltePropsAnyFallback<Props> = {
+    [K in keyof Props]: Props[K] extends never ? never : Props[K] extends undefined ? any : Props[K];
+};
+type SvelteSlotsAnyFallback<Slots> = {
+    [K in keyof Slots]: { [S in keyof Slots[K]]: Slots[K][S] extends undefined ? any : Slots[K][S] };
+};
+type SvelteRestProps = { [index: string]: any };
+type SvelteSlots = { [index: string]: any };
+type SvelteStore<T> = { subscribe: (run: (value: T) => any, invalidate?: any) => any };
+type Expand<T> = T extends infer O ? { [K in keyof O]: O[K] } : never;
+type KeysMatching<Obj, V> = { [K in keyof Obj]-?: Obj[K] extends V ? K : never }[keyof Obj];
+
 // SVELTE-4-COMPAT: additive props-type widening for Svelte-4 components.
 // A parent's `<Foo on:close={fn}>` is rewritten by our analyze pass to
 // `{onclose: fn}` on the child's props object; a parent's

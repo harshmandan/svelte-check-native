@@ -1158,7 +1158,12 @@ fn native_diagnostics_for_parsed(
         experimental_async: config.experimental_async,
         // A component already run through the preprocessor has no
         // TypeScript left to transpile.
-        ts_scripts_transpiled: config.ts_scripts_transpiled && !already_transpiled,
+        // SVELTE-4-COMPAT: Svelte 4 cannot read TypeScript itself, so a
+        // project on it always transpiles its scripts before the
+        // compiler sees them, whatever the config says of the newer
+        // preprocessors' defaults.
+        ts_scripts_transpiled: (config.ts_scripts_transpiled || !svn_emit::svelte5_plus())
+            && !already_transpiled,
         // Node's reading of the config, where it differs from the static
         // one (a `preprocess` imported from another file).
         preprocess_configured: preprocess_configured.unwrap_or(config.preprocess_configured),

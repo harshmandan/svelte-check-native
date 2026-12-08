@@ -104,7 +104,7 @@ pub fn set_svelte_major(major: Option<u32>) {
 
 /// svelte2tsx's `svelte5Plus`, which gates the conversions only a
 /// Svelte 5 install gets. Without a known install we assume Svelte 5.
-pub(crate) fn svelte5_plus() -> bool {
+pub fn svelte5_plus() -> bool {
     SVELTE_MAJOR
         .get()
         .copied()

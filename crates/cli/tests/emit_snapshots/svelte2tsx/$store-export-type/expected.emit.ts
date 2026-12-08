@@ -5,7 +5,7 @@ function $$render_e40e2c10() {
 
                                                  
     
-           let store: Writable<string[]> | null = null/*svn:ignore_start*/;let $store = __svn_store_get(store);/*svn:ignore_end*//*svn:ignore_start*/;store = __svn_any(store);/*svn:ignore_end*/;
+           let store: Writable<string[]> | null = null/*svn:ignore_start*/;store = __svn_any(store);/*svn:ignore_end*//*svn:ignore_start*/;let $store = __svn_store_get(store);/*svn:ignore_end*/;
     
     if ($store) {
         $store.length

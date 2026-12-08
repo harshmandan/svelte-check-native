@@ -4,7 +4,13 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.17.0]
+
+A round of parity fixes against svelte-check: closing-tag and
+`@ts-expect-error` placement, the shim's global types and style-file
+imports, JavaScript components' props, and components outside the
+tsconfig now get CSS diagnostics and config errors. Every bug fixture
+is now compared with svelte-check's TypeScript 7 mode too.
 
 ### Added
 
@@ -43,7 +49,6 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   component. `svelte-check --tsgo` then drops it silently; we now report
   the error the default `svelte-check` reports ("... can only be
   declared in the instance script"), unless `--disable-enhance` is set.
-
 - **A constant declared in an `{#each}` block is not taken for its
   index.** `{@const}` and declaration tags inside `{#each}` were marked
   as each-block bindings, so rules that treat the block's own item and
@@ -59,7 +64,6 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 - **The compiler bridge finds `svelte` from the directory that holds
   it.** It ran one directory too high, which only worked because the
   published `svelte/compiler` needs nothing beside it.
-
 - **A comment before `use:`, `transition:`, `in:`, `out:` or `animate:`
   applies to that directive.** `// @ts-expect-error` written above one
   of these in a tag did not suppress its error, and an unused directive
@@ -124,6 +128,18 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   component the tsconfig's `include` leaves out is not type-checked,
   but svelte-check still reports its compiler warnings and its CSS
   diagnostics. We reported only the compiler warnings.
+- **Errors after a `$:` statement whose value starts on the next
+  line are on the right line.** `$: total =⏎ a + b;` was rewritten onto
+  one line, so every diagnostic further down the script was reported
+  one line too early.
+- **A store read of an untyped `export let` is not `never`.** With
+  `export let user;` and `$user?.id` in the script, the store value was
+  declared before the prop got its type, and member access on it was
+  an error.
+- **No `typescript_invalid_feature` on a Svelte 4 project.** Svelte 4
+  cannot read TypeScript itself, so its projects always transpile
+  scripts first; enums and parameter properties there are not compiler
+  errors.
 - **`// @ts-nocheck` at the top of a module script no longer turns off
   checking** when the component also has an instance script. Only the
   instance script's comment decides, as in svelte-check.
@@ -161,7 +177,7 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   transpiled, and `typescript_invalid_feature` errors (enums, parameter
   properties) were missed.
 - Every bug fixture is now compared with svelte-check's own TypeScript
-  7 mode: 453 match, 6 differ for recorded reasons.
+  7 mode: 456 match, 6 differ for recorded reasons.
 
 ## [1.16.0]
 

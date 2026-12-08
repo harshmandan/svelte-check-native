@@ -108,7 +108,19 @@ pub(crate) fn attach_to_declarations(
         let Some(last) = decl.declarations.last() else {
             continue;
         };
-        let at = body.start + last.span.end as usize;
+        let mut at = body.start + last.span.end as usize;
+        // What an earlier pass attached to the declaration (the `any`
+        // assignment of an untyped `export let`) stays first, as
+        // upstream writes it: the store is then read from the prop
+        // with its type, not from a name nothing was assigned to.
+        const OPEN: &str = "/*svn:ignore_start*/";
+        const CLOSE: &str = "/*svn:ignore_end*/";
+        while out.get(at..).is_some_and(|rest| rest.starts_with(OPEN)) {
+            match out[at..].find(CLOSE) {
+                Some(close) => at += close + CLOSE.len(),
+                None => break,
+            }
+        }
         let text = store_declarations(stores.iter().copied());
         pending.retain(|p| !stores.contains(&p.as_str()));
         insertions.push((at, text));

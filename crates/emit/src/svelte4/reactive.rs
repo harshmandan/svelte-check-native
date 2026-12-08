@@ -236,6 +236,28 @@ fn collect_from_pattern(pat: &BindingPattern<'_>, out: &mut HashSet<SmolStr>) {
     }
 }
 
+/// The line breaks of a statement that sit before and after its
+/// right-hand side. The rewritten statement keeps them around the
+/// expression (`$: total =\n    a + b;` stays two lines), because the
+/// script maps back to the source line by line: a statement that came
+/// out shorter would move every line after it up.
+fn line_breaks_around(
+    content: &str,
+    full_start: usize,
+    full_end: usize,
+    rhs: oxc_span::Span,
+) -> (String, String) {
+    let count = |from: usize, to: usize| {
+        content
+            .get(from..to)
+            .map_or(0, |text| text.bytes().filter(|b| *b == b'\n').count())
+    };
+    (
+        "\n".repeat(count(full_start, rhs.start as usize)),
+        "\n".repeat(count(rhs.end as usize, full_end)),
+    )
+}
+
 fn classify_and_rewrite(
     labeled: &LabeledStatement<'_>,
     content: &str,
@@ -261,6 +283,7 @@ fn classify_and_rewrite(
                     let name = id.name.as_str();
                     let rhs_span = assign.right.span();
                     let rhs = &content[rhs_span.start as usize..rhs_span.end as usize];
+                    let (lead, trail) = line_breaks_around(content, full_start, full_end, rhs_span);
 
                     // `$foo` identifier (starts with `$`) — in Svelte-4
                     // this is a store auto-subscribe alias. The emit
@@ -286,7 +309,9 @@ fn classify_and_rewrite(
                         return Edit {
                             start: full_start,
                             end: full_end,
-                            replacement: format!("{name} = __svn_invalidate(() => ({rhs}));"),
+                            replacement: format!(
+                                "{name} = __svn_invalidate(() => ({lead}{rhs}{trail}));"
+                            ),
                         };
                     } else {
                         // Declaration: `$: NAME = EXPR` introduces a
@@ -308,7 +333,9 @@ fn classify_and_rewrite(
                         return Edit {
                             start: full_start,
                             end: full_end,
-                            replacement: format!("let {name} = __svn_invalidate(() => ({rhs}));"),
+                            replacement: format!(
+                                "let {name} = __svn_invalidate(() => ({lead}{rhs}{trail}));"
+                            ),
                         };
                     }
                 }
@@ -324,6 +351,7 @@ fn classify_and_rewrite(
                 if !destructure_names.is_empty() {
                     let rhs_span = assign.right.span();
                     let rhs = &content[rhs_span.start as usize..rhs_span.end as usize];
+                    let (lead, trail) = line_breaks_around(content, full_start, full_end, rhs_span);
                     let lhs_span = assign.left.span();
                     let lhs = &content[lhs_span.start as usize..lhs_span.end as usize];
                     // Strip an outer `(...)` wrap — the JS form
@@ -345,7 +373,7 @@ fn classify_and_rewrite(
                             start: full_start,
                             end: full_end,
                             replacement: format!(
-                                "let {lhs_unwrap} = __svn_invalidate(() => ({rhs}));"
+                                "let {lhs_unwrap} = __svn_invalidate(() => ({lead}{rhs}{trail}));"
                             ),
                         };
                     }
@@ -364,7 +392,7 @@ fn classify_and_rewrite(
                         start: full_start,
                         end: full_end,
                         replacement: format!(
-                            "{lets}({lhs_unwrap} = __svn_invalidate(() => ({rhs})));"
+                            "{lets}({lhs_unwrap} = __svn_invalidate(() => ({lead}{rhs}{trail})));"
                         ),
                     };
                 }

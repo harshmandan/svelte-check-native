@@ -1,0 +1,8 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR Clean.svelte:3:6 [6133]",
+    "ERROR Mismatch.svelte:3:32 [2304]",
+    "ERROR Mismatch.svelte:3:32 [bind_invalid_value]"
+  ]
+}

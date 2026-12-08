@@ -1,0 +1,14 @@
+{
+  "files": 90,
+  "diagnostics": [
+    "ERROR src/E01.svelte:4:0 [script_duplicate]",
+    "ERROR src/E02.svelte:4:0 [script_duplicate]",
+    "ERROR src/E03.svelte:0:8 [script_invalid_context]",
+    "ERROR src/E04.svelte:0:18 [script_invalid_attribute_value]",
+    "ERROR src/E05.svelte:0:18 [script_reserved_attribute]",
+    "ERROR src/E06.svelte:0:8 [script_invalid_context]",
+    "ERROR src/E07.svelte:0:8 [script_invalid_context]",
+    "ERROR src/E08.svelte:3:0 [script_duplicate]",
+    "ERROR src/E09.svelte:0:18 [script_invalid_context]"
+  ]
+}

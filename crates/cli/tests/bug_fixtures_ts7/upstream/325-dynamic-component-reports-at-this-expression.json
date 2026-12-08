@@ -1,0 +1,7 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR src/App.svelte:4:24 [2345]",
+    "WARNING src/App.svelte:4:0 [svelte_component_deprecated]"
+  ]
+}

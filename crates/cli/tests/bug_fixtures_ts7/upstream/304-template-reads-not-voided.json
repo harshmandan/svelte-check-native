@@ -1,0 +1,13 @@
+{
+  "files": 88,
+  "diagnostics": [
+    "ERROR ObjKey.svelte:1:6 [6133]",
+    "ERROR ObjKey.svelte:2:6 [6133]",
+    "ERROR Private.svelte:1:6 [6133]",
+    "ERROR RegexBody.svelte:1:6 [6133]",
+    "ERROR StoreKey.svelte:1:6 [6133]",
+    "ERROR TypeKey.svelte:1:16 [6196]",
+    "ERROR input.svelte:1:8 [6133]",
+    "WARNING Private.svelte:3:5 [perf_avoid_inline_class]"
+  ]
+}

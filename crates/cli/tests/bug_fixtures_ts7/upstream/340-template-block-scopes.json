@@ -1,0 +1,10 @@
+{
+  "files": 89,
+  "diagnostics": [
+    "WARNING src/Fallback.svelte:0:35 [non_reactive_update]",
+    "WARNING src/IfConst.svelte:0:38 [non_reactive_update]",
+    "WARNING src/Legacy.svelte:0:19 [export_let_unused]",
+    "WARNING src/NamedSlot.svelte:0:70 [non_reactive_update]",
+    "WARNING src/Sibling.svelte:0:38 [non_reactive_update]"
+  ]
+}

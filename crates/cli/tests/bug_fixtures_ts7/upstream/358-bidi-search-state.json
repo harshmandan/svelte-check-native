@@ -1,0 +1,14 @@
+{
+  "files": 85,
+  "diagnostics": [
+    "WARNING src/KeysAndAttributes.svelte:1:14 [bidirectional_control_characters]",
+    "WARNING src/KeysAndAttributes.svelte:4:12 [bidirectional_control_characters]",
+    "WARNING src/KeysAndAttributes.svelte:4:17 [bidirectional_control_characters]",
+    "WARNING src/KeysAndAttributes.svelte:4:27 [bidirectional_control_characters]",
+    "WARNING src/NumbersKeepPosition.svelte:1:12 [bidirectional_control_characters]",
+    "WARNING src/SearchResumes.svelte:1:12 [bidirectional_control_characters]",
+    "WARNING src/SearchResumes.svelte:3:12 [bidirectional_control_characters]",
+    "WARNING src/SubstitutionsFirst.svelte:1:17 [bidirectional_control_characters]",
+    "WARNING src/TaggedTemplate.svelte:1:28 [bidirectional_control_characters]"
+  ]
+}

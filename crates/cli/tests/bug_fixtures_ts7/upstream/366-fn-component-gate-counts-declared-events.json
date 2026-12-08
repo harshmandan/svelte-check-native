@@ -1,0 +1,9 @@
+{
+  "files": 85,
+  "diagnostics": [
+    "ERROR src/use.ts:10:18 [2554]",
+    "ERROR src/use.ts:10:18 [7009]",
+    "ERROR src/use.ts:11:18 [2554]",
+    "ERROR src/use.ts:11:18 [7009]"
+  ]
+}

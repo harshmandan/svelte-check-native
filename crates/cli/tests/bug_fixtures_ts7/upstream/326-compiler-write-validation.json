@@ -1,0 +1,20 @@
+{
+  "files": 100,
+  "diagnostics": [
+    "ERROR src/AwaitThen.svelte:4:9 [constant_binding]",
+    "ERROR src/Component.svelte:4:7 [constant_binding]",
+    "ERROR src/Const.svelte:3:7 [constant_binding]",
+    "ERROR src/ConstTag.svelte:5:9 [constant_binding]",
+    "ERROR src/EachIndex.svelte:4:9 [constant_binding]",
+    "ERROR src/EachRunes.svelte:4:9 [each_item_invalid_assignment]",
+    "ERROR src/Import.svelte:3:7 [constant_binding]",
+    "ERROR src/Order.svelte:3:5 [bind_invalid_name]",
+    "ERROR src/Pattern.svelte:3:2 [constant_assignment]",
+    "ERROR src/Quoted.svelte:3:7 [constant_binding]",
+    "ERROR src/ScriptAssign.svelte:3:24 [constant_assignment]",
+    "ERROR src/ScriptUpdate.svelte:2:2 [constant_assignment]",
+    "ERROR src/Shorthand.svelte:3:7 [constant_binding]",
+    "ERROR src/SnippetParam.svelte:4:9 [snippet_parameter_assignment]",
+    "ERROR src/TemplateAssign.svelte:4:23 [constant_assignment]"
+  ]
+}

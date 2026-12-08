@@ -1,0 +1,4 @@
+{
+  "fixture": "529-each-annotation-optional-member-closes-tag",
+  "reason": "svelte2tsx ends a type annotation on an {#each} item at the `?.` of an optional member access and writes broken TypeScript, which svelte-check reports as TS1128. We read the annotation as the Svelte compiler does and report nothing."
+}

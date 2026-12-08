@@ -1,0 +1,8 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "WARNING Producer.svelte:16:9 [state_referenced_locally]",
+    "WARNING Producer.svelte:19:0 [slot_element_deprecated]",
+    "WARNING Producer.svelte:20:0 [slot_element_deprecated]"
+  ]
+}

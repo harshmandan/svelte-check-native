@@ -1,0 +1,29 @@
+{
+  "files": 108,
+  "diagnostics": [
+    "ERROR src/AwaitThenSpace.svelte:0:61 [block_unexpected_character]",
+    "ERROR src/BindCall.svelte:3:7 [bind_invalid_expression]",
+    "ERROR src/BindChain.svelte:3:7 [bind_invalid_expression]",
+    "ERROR src/BodyAttr.svelte:0:13 [svelte_body_illegal_attribute]",
+    "ERROR src/ConstInSelf.svelte:0:23 [const_tag_invalid_placement]",
+    "ERROR src/EachKeyNoAs.svelte:0:50 [each_key_without_as]",
+    "ERROR src/ElseIfSpace.svelte:0:43 [block_unexpected_character]",
+    "ERROR src/Files.svelte:3:19 [bind_invalid_target]",
+    "ERROR src/FragmentDirective.svelte:0:73 [svelte_fragment_invalid_attribute]",
+    "ERROR src/FragmentRoot.svelte:0:0 [svelte_fragment_invalid_placement]",
+    "ERROR src/HeadAttr.svelte:0:13 [svelte_head_illegal_attribute]",
+    "ERROR src/HtmlSpace.svelte:0:37 [block_unexpected_character]",
+    "ERROR src/IfSpaceRunes.svelte:0:35 [block_unexpected_character]",
+    "ERROR src/LetOnWindow.svelte:0:15 [let_directive_invalid_placement]",
+    "ERROR src/RenderSpread.svelte:0:70 [render_tag_invalid_spread_argument]",
+    "ERROR src/SnippetRest.svelte:0:12 [snippet_invalid_rest_parameter]",
+    "ERROR src/StyleMod.svelte:0:5 [style_directive_invalid_modifier]",
+    "ERROR src/TextareaBoth.svelte:0:28 [textarea_invalid_content]",
+    "ERROR src/TitleAttr.svelte:0:20 [title_illegal_attribute]",
+    "ERROR src/TitleChild.svelte:0:23 [title_invalid_content]",
+    "ERROR src/Transition.svelte:3:22 [transition_conflict]",
+    "ERROR src/WindowAttr.svelte:0:15 [illegal_element_attribute]",
+    "ERROR src/WindowChild.svelte:0:15 [svelte_meta_invalid_content]",
+    "WARNING src/SnippetEmpty.svelte:0:14 [block_empty]"
+  ]
+}

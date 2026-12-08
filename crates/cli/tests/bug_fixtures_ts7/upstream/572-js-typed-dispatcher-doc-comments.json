@@ -1,0 +1,12 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR input.svelte:0:0 [1005]",
+    "ERROR input.svelte:0:0 [1109]",
+    "ERROR input.svelte:16:18 [1005]",
+    "ERROR input.svelte:18:15 [1005]",
+    "ERROR input.svelte:18:19 [1109]",
+    "ERROR input.svelte:9:15 [1005]",
+    "ERROR input.svelte:9:15 [js_parse_error]"
+  ]
+}

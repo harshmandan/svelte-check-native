@@ -1,0 +1,18 @@
+{
+  "files": 97,
+  "diagnostics": [
+    "ERROR src/B01.svelte:1:1 [derived_invalid_export]",
+    "ERROR src/B02.svelte:1:1 [state_invalid_export]",
+    "ERROR src/B03.svelte:2:10 [state_invalid_export]",
+    "ERROR src/B04.svelte:2:10 [derived_invalid_export]",
+    "ERROR src/B05.svelte:1:10 [export_undefined]",
+    "ERROR src/B06.svelte:1:10 [snippet_invalid_export]",
+    "ERROR src/B08.svelte:1:10 [snippet_invalid_export]",
+    "ERROR src/B09.svelte:1:1 [import_svelte_internal_forbidden]",
+    "ERROR src/B10.svelte:1:19 [runes_mode_invalid_import]",
+    "ERROR src/B13.svelte:1:1 [derived_invalid_export]",
+    "ERROR src/B14.svelte:1:1 [state_invalid_export]",
+    "ERROR src/B15.svelte:3:18 [bind_invalid_value]",
+    "ERROR src/B17.svelte:3:14 [snippet_shadowing_prop]"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "name": "upstream-ts7-reference",
+  "description": "Packages the TypeScript 7 mode bug-fixture suite (crates/cli/tests/bug_fixtures_ts7) links into its scratch workspace: `svelte` is the release the native lint pass follows, and `@sveltejs/kit`, `@sveltejs/vite-plugin-svelte` and `vite` are what the fixtures' Svelte and Vite configs import. `svelte-check` and `@sveltejs/ts-content-mapper` are only for recording upstream's results: npm's copies are behind the language-tools submodule (and the mapper is published without its built files), so `overlay-build.mjs` replaces svelte2tsx and the mapper with a build of the submodule's commit before recording. TypeScript 7.1 itself comes from the repository's node_modules/@typescript.",
+  "dependencies": {
+    "@sveltejs/kit": "2.57.1",
+    "@sveltejs/ts-content-mapper": "0.1.1",
+    "@sveltejs/vite-plugin-svelte": "7.0.0",
+    "svelte": "5.60.2",
+    "svelte-check": "4.7.9",
+    "typescript": "6.0.3",
+    "vite": "8.0.8"
+  }
+}

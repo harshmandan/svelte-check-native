@@ -1,0 +1,13 @@
+{
+  "files": 89,
+  "diagnostics": [
+    "ERROR src/BindThisConsumer.svelte:10:7 [2322]",
+    "ERROR src/BindThisConsumer.svelte:8:7 [2322]",
+    "ERROR src/BindThisConsumer.svelte:9:7 [2322]",
+    "ERROR src/Uaccessors_.svelte:3:20 [2454]",
+    "ERROR src/Uaccessors_.svelte:3:8 [2322]",
+    "ERROR src/Uaccessors_.svelte:3:8 [6133]",
+    "ERROR src/Uaccessors__false__.svelte:3:20 [2454]",
+    "ERROR src/Uaccessors__false__.svelte:3:8 [6133]"
+  ]
+}

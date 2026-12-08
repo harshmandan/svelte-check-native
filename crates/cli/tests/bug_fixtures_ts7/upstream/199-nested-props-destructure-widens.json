@@ -1,0 +1,7 @@
+{
+  "files": 83,
+  "diagnostics": [
+    "ERROR AllNested.svelte:3:10 [props_invalid_pattern]",
+    "ERROR Nested.svelte:6:10 [props_invalid_pattern]"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/JavaScriptModule.svelte:2:1 [1161]",
+    "ERROR src/JavaScriptModule.svelte:3:8 [1005]",
+    "ERROR src/JavaScriptModule.svelte:4:4 [1005]",
+    "ERROR src/ModuleFirst.svelte:2:1 [1161]",
+    "ERROR src/ModuleFirst.svelte:3:8 [1005]",
+    "ERROR src/ModuleFirst.svelte:4:4 [1005]"
+  ]
+}

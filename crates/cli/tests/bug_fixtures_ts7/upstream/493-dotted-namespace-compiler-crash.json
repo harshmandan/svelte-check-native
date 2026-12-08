@@ -1,0 +1,10 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/IDottedNs.svelte:0:0 [undefined]",
+    "ERROR src/IDottedNs.svelte:1:0 [1235]",
+    "ERROR src/IDottedNs.svelte:1:10 [6133]",
+    "ERROR src/MDottedNs.svelte:0:0 [undefined]",
+    "ERROR src/MDottedNs.svelte:1:10 [6133]"
+  ]
+}

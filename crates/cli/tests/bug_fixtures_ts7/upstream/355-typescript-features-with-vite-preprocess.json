@@ -1,0 +1,10 @@
+{
+  "files": 140,
+  "diagnostics": [
+    "ERROR src/InstanceDecorator.svelte:1:2 [typescript_invalid_feature]",
+    "ERROR src/InstanceStripped.svelte:1:2 [typescript_invalid_feature]",
+    "ERROR src/ModuleEnum.svelte:2:9 [typescript_invalid_feature]",
+    "ERROR src/NamespaceValue.svelte:1:2 [typescript_invalid_feature]",
+    "ERROR src/TemplateFirst.svelte:8:17 [typescript_invalid_feature]"
+  ]
+}

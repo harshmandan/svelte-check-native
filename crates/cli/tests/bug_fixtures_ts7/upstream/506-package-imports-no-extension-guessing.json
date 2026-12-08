@@ -1,0 +1,7 @@
+{
+  "files": 84,
+  "diagnostics": [
+    "ERROR src/App.svelte:3:35 [2307]",
+    "ERROR src/plain.ts:0:22 [2307]"
+  ]
+}

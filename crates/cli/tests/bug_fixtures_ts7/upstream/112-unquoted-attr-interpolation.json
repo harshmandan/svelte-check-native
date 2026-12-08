@@ -1,0 +1,8 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR Parent.svelte:24:19 [2731]",
+    "ERROR Parent.svelte:24:7 [attribute_unquoted_sequence]",
+    "WARNING Child.svelte:3:9 [state_referenced_locally]"
+  ]
+}

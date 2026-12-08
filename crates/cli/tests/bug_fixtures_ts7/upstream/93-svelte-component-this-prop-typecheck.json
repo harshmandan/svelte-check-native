@@ -1,0 +1,7 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR Parent.svelte:12:29 [2322]",
+    "WARNING Parent.svelte:12:0 [svelte_component_deprecated]"
+  ]
+}

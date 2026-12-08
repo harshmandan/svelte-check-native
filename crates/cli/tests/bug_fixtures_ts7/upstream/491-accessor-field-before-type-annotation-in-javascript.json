@@ -1,0 +1,7 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR src/AccessorTyped.svelte:1:19 [js_parse_error]",
+    "ERROR src/AccessorTyped.svelte:1:22 [8010]"
+  ]
+}

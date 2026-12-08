@@ -1,0 +1,17 @@
+{
+  "files": 97,
+  "diagnostics": [
+    "ERROR src/BadContext.svelte:0:18 [script_invalid_context]",
+    "ERROR src/BadExpr.svelte:1:7 [1109]",
+    "ERROR src/DupScript.svelte:1:0 [script_duplicate]",
+    "ERROR src/DupStyle.svelte:1:18 [style_duplicate]",
+    "ERROR src/Mismatch.svelte:1:5 [element_invalid_closing_tag]",
+    "ERROR src/OpenBlock.svelte:1:0 [block_unclosed]",
+    "ERROR src/OpenMustache.svelte:1:9 [js_parse_error]",
+    "ERROR src/RunesExpr.svelte:0:16 [svelte_options_invalid_attribute_value]",
+    "ERROR src/StrayElse.svelte:1:1 [block_invalid_continuation_placement]",
+    "ERROR src/UnclosedDiv.svelte:1:0 [element_unclosed]",
+    "ERROR src/UnknownSvelte.svelte:1:1 [svelte_meta_invalid_tag]",
+    "WARNING src/DupStyle.svelte:1:7 [emptyRules]"
+  ]
+}

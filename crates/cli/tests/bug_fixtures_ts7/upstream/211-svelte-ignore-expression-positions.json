@@ -1,0 +1,6 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR input.svelte:13:3 [typescript_invalid_feature]"
+  ]
+}

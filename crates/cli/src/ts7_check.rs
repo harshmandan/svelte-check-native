@@ -116,7 +116,24 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                     options.no_emit == Some(true)
                         && (options.declaration == Some(true) || options.composite == Some(true))
                 });
+        // svelte-check asks for the program's own problems and the global
+        // ones (a global type the code needs that no library declares,
+        // say) before the files' types, and stops there when it has any:
+        // nothing else is reported from that project. The compiler's
+        // command line prints such a problem, which has no file, beside
+        // the type errors it went on to find.
+        let stops_before_types = run
+            .output
+            .diagnostics
+            .iter()
+            .any(|d| d.file.as_os_str().is_empty() && (2000..3000).contains(&d.code));
         for raw in &run.output.diagnostics {
+            if stops_before_types
+                && !raw.file.as_os_str().is_empty()
+                && !is_mapper_failure(raw.code)
+            {
+                continue;
+            }
             // It also checks through the API's projects, which read a
             // referenced project from its source, never from its built
             // output, so "output file has not been built" can't come up.
@@ -442,6 +459,23 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                     format!("{:?}|{:?}", d.severity, d.code),
                     d.message.clone(),
                 ))
+        });
+        // The nearest Svelte config's `warningFilter` is a compile
+        // option: the compiler drops the warnings it rejects, and never
+        // shows it an error it throws.
+        diagnostics.retain(|d| {
+            let svn_typecheck::DiagnosticCode::Slug(code) = &d.code else {
+                return true;
+            };
+            if !matches!(d.source, svn_typecheck::DiagnosticSource::Svelte)
+                || !svn_lint::is_warning_code(code)
+            {
+                return true;
+            }
+            let plan = &config_resolver
+                .for_path(&d.source_path)
+                .warning_filter_plan;
+            !plan.should_drop(code, Some(&d.source_path))
         });
     }
 

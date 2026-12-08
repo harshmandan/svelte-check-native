@@ -1,0 +1,16 @@
+{
+  "files": 87,
+  "diagnostics": [
+    "ERROR Dynamic.svelte:5:57 [2353]",
+    "ERROR Legacy4.svelte:4:21 [2353]",
+    "ERROR Legacy4.svelte:5:46 [2353]",
+    "ERROR Quoted.svelte:6:15 [2353]",
+    "ERROR Quoted.svelte:6:15 [slot_attribute_invalid]",
+    "ERROR input.svelte:0:0 [18046]",
+    "ERROR input.svelte:0:0 [2353]",
+    "ERROR input.svelte:11:20 [2353]",
+    "ERROR input.svelte:12:7 [2353]",
+    "ERROR input.svelte:13:32 [2353]",
+    "ERROR input.svelte:8:9 [2353]"
+  ]
+}

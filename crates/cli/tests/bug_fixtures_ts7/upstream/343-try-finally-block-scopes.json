@@ -1,0 +1,6 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "WARNING src/Runes.svelte:0:114 [state_referenced_locally]"
+  ]
+}

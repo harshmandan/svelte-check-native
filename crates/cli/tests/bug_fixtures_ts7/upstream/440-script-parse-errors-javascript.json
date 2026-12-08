@@ -1,0 +1,17 @@
+{
+  "files": 90,
+  "diagnostics": [
+    "ERROR src/DuplicateGroup.svelte:1:18 [js_parse_error]",
+    "ERROR src/EscapedField.svelte:2:0 [js_parse_error]",
+    "ERROR src/LetUpdate.svelte:1:0 [js_parse_error]",
+    "ERROR src/MissingExpression.svelte:1:13 [1109]",
+    "ERROR src/MissingExpression.svelte:1:13 [js_parse_error]",
+    "ERROR src/ParameterClash.svelte:1:17 [js_parse_error]",
+    "ERROR src/Redeclared.svelte:2:5 [js_parse_error]",
+    "ERROR src/TypeScriptInJs.svelte:1:26 [js_parse_error]",
+    "ERROR src/TypeScriptInJs.svelte:1:29 [8016]",
+    "ERROR src/UndefinedLabel.svelte:2:9 [js_parse_error]",
+    "ERROR src/UnescapedFieldKeyword.svelte:2:3 [1109]",
+    "ERROR src/UnescapedFieldKeyword.svelte:2:3 [js_parse_error]"
+  ]
+}

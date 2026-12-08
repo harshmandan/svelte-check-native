@@ -190,6 +190,11 @@ async function loadConfig(configPath, directory) {
             file: result.configFilePath,
             options: encode(compilerOptions === undefined ? {} : compilerOptions, 0),
             preprocess: !!result.config.preprocess,
+            // Whether any of them has a step for scripts: without one,
+            // nothing takes the TypeScript out before the compiler.
+            scriptPreprocessor: [result.config.preprocess]
+                .flat(Infinity)
+                .some((p) => p && typeof p.script === 'function'),
             configFileDependencies: result.configFileDependencies ?? []
         };
         // The config itself, for the preprocessors; never serialized.

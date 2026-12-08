@@ -1,0 +1,9 @@
+{
+  "files": 84,
+  "diagnostics": [
+    "ERROR src/EmptyDeclaration.svelte:4:2 [css_empty_declaration]",
+    "ERROR src/EmptyDeclaration.svelte:4:8 [css-propertyvalueexpected]",
+    "ERROR src/GlobalList.svelte:3:1 [css_global_invalid_selector]",
+    "WARNING src/Unused.svelte:6:1 [css_unused_selector]"
+  ]
+}

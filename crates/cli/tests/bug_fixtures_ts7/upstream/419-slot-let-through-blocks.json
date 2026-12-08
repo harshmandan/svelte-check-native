@@ -1,0 +1,11 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/Use.svelte:1:32 [2339]",
+    "ERROR src/Use.svelte:2:30 [2339]",
+    "ERROR src/Use.svelte:3:18 [slot_attribute_invalid_placement]",
+    "ERROR src/Use.svelte:3:36 [2339]",
+    "ERROR src/Use.svelte:4:17 [2353]",
+    "ERROR src/Use.svelte:4:27 [2304]"
+  ]
+}

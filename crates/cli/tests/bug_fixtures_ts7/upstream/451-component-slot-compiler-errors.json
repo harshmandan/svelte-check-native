@@ -1,0 +1,13 @@
+{
+  "files": 90,
+  "diagnostics": [
+    "ERROR src/CompSeq.svelte:0:84 [attribute_invalid_sequence_expression]",
+    "ERROR src/CompUnquoted.svelte:0:81 [attribute_unquoted_sequence]",
+    "ERROR src/FragSlotDup.svelte:0:97 [slot_attribute_duplicate]",
+    "ERROR src/SlotDefaultComment.svelte:0:47 [slot_default_duplicate]",
+    "ERROR src/SlotDefaultDup.svelte:0:47 [slot_default_duplicate]",
+    "ERROR src/SlotDup.svelte:0:73 [slot_attribute_duplicate]",
+    "WARNING src/IgnoreQuirk.svelte:9:2 [a11y_click_events_have_key_events]",
+    "WARNING src/IgnoreQuirk.svelte:9:2 [a11y_no_static_element_interactions]"
+  ]
+}

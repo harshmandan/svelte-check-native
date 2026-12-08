@@ -1,0 +1,7 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR src/Input.svelte:1:20 [2304]",
+    "WARNING src/Input.svelte:1:17 [reactive_declaration_invalid_placement]"
+  ]
+}

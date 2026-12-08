@@ -1,0 +1,9 @@
+{
+  "files": 84,
+  "diagnostics": [
+    "ERROR src/Btn2.svelte:1:2 [1184]",
+    "ERROR src/Btn3.svelte:1:7 [2345]",
+    "ERROR src/Parent.svelte:8:5 [2353]",
+    "ERROR src/Parent.svelte:9:6 [2353]"
+  ]
+}

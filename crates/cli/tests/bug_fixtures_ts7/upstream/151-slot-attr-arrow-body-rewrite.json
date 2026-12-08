@@ -1,0 +1,7 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR Consumer.svelte:14:22 [2345]",
+    "WARNING Producer.svelte:20:4 [slot_element_deprecated]"
+  ]
+}

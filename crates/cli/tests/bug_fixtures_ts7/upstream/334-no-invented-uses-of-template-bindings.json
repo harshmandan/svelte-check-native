@@ -1,0 +1,10 @@
+{
+  "files": 85,
+  "diagnostics": [
+    "ERROR src/s1-10/B.svelte:2:3 [6133]",
+    "ERROR src/s2-06/A.svelte:1:5 [2774]",
+    "ERROR src/s2-13/A.svelte:1:16 [6133]",
+    "ERROR src/s2-13/A.svelte:2:19 [6133]",
+    "ERROR src/s2-13/A.svelte:3:25 [6133]"
+  ]
+}

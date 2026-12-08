@@ -1,0 +1,8 @@
+{
+  "files": 86,
+  "diagnostics": [
+    "ERROR EachQuotedKey.svelte:2:10 [6133]",
+    "ERROR EachStringDefault.svelte:2:10 [6133]",
+    "ERROR SnippetStringType.svelte:1:10 [6133]"
+  ]
+}

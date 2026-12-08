@@ -1,0 +1,8 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "WARNING src/ErrorCodes.svelte:3:19 [unknown_code]",
+    "WARNING src/ErrorCodes.svelte:5:19 [unknown_code]",
+    "WARNING src/ErrorCodes.svelte:7:43 [unknown_code]"
+  ]
+}

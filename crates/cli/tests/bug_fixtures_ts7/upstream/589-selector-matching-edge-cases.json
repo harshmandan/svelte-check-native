@@ -1,0 +1,6 @@
+{
+  "files": 84,
+  "diagnostics": [
+    "WARNING src/DynamicComponent.svelte:10:2 [css_unused_selector]"
+  ]
+}

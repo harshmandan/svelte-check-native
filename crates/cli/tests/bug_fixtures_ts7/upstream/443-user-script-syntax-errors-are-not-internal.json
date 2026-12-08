@@ -1,0 +1,23 @@
+{
+  "files": 140,
+  "diagnostics": [
+    "ERROR src/J_extra_close.svelte:0:0 [1128]",
+    "ERROR src/J_extra_close.svelte:1:11 [js_parse_error]",
+    "ERROR src/J_html_comment.svelte:1:0 [1109]",
+    "ERROR src/J_html_comment.svelte:1:0 [js_parse_error]",
+    "ERROR src/J_html_comment.svelte:1:7 [1005]",
+    "ERROR src/J_html_comment.svelte:1:9 [1109]",
+    "ERROR src/J_html_comment.svelte:2:0 [1109]",
+    "ERROR src/J_unclosed_brace.svelte:0:0 [1005]",
+    "ERROR src/J_unclosed_brace.svelte:2:0 [js_parse_error]",
+    "ERROR src/J_unterm_template.svelte:0:0 [1160]",
+    "ERROR src/J_unterm_template.svelte:1:9 [js_parse_error]",
+    "ERROR src/T_html_comment.svelte:1:1 [js_parse_error]",
+    "ERROR src/T_html_comment.svelte:1:2 [1110]",
+    "ERROR src/T_html_comment.svelte:1:7 [1005]",
+    "ERROR src/T_html_comment.svelte:1:9 [1109]",
+    "ERROR src/T_html_comment.svelte:2:0 [1109]",
+    "ERROR src/T_unclosed_brace.svelte:0:0 [1005]",
+    "ERROR src/T_unclosed_brace.svelte:2:0 [js_parse_error]"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR input.svelte:0:0 [2339]",
+    "ERROR input.svelte:1:6 [6133]",
+    "ERROR input.svelte:2:6 [6133]",
+    "ERROR input.svelte:4:23 [2322]",
+    "ERROR input.svelte:5:5 [bind_invalid_target]"
+  ]
+}

@@ -154,6 +154,9 @@ fn loaded(file: &Path, result: &serde_json::Value) -> ResolvedConfig {
         svelte_config::analyse(file)
     };
     let preprocess = result.get("preprocess").and_then(|p| p.as_bool()) == Some(true);
+    // A preprocessor is named in the file, but only one with a script
+    // step can have transpiled the TypeScript.
+    let script_step = result.get("scriptPreprocessor").and_then(|p| p.as_bool()) != Some(false);
     let options = result.get("options").map(option_value);
     let entries = match &options {
         Some(svn_lint::OptionValue::Object(entries)) => entries.as_slice(),
@@ -175,7 +178,7 @@ fn loaded(file: &Path, result: &serde_json::Value) -> ResolvedConfig {
         warning_filter_plan: summary.warning_filter_plan,
         runes,
         experimental_async,
-        ts_scripts_transpiled: preprocess && summary.ts_scripts_transpiled,
+        ts_scripts_transpiled: preprocess && script_step && summary.ts_scripts_transpiled,
         preprocess_configured: preprocess,
         compile_options: (!check.is_empty()).then(|| Arc::new(check)),
     }

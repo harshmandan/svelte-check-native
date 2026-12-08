@@ -1,0 +1,19 @@
+{
+  "files": 88,
+  "diagnostics": [
+    "ERROR src/s2-09/A.svelte:0:22 [6133]",
+    "ERROR src/s2-09/A.svelte:1:22 [2740]",
+    "ERROR src/s2-10/B.svelte:1:21 [2322]",
+    "ERROR src/s2-10/B.svelte:1:37 [2345]",
+    "ERROR src/s2-10/B.svelte:1:47 [6133]",
+    "ERROR src/s2-10/C.svelte:1:23 [2322]",
+    "ERROR src/s2-10/C.svelte:1:39 [2345]",
+    "ERROR src/s2-10/C.svelte:1:49 [6133]",
+    "ERROR src/s2-10/D.svelte:1:21 [2345]",
+    "ERROR src/s2-10/D.svelte:1:31 [6133]",
+    "ERROR src/s2-10/D.svelte:1:5 [2322]",
+    "ERROR src/s2-27/A.svelte:1:15 [2353]",
+    "ERROR src/s2-35/A.svelte:0:0 [2345]",
+    "ERROR src/s2-35/A.svelte:0:58 [6133]"
+  ]
+}

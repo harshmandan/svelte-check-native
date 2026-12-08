@@ -1,0 +1,9 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR Consumer.svelte:0:0 [2339]",
+    "ERROR Consumer.svelte:0:0 [2353]",
+    "ERROR Producer.svelte:19:10 [6133]",
+    "ERROR Producer.svelte:20:10 [slot_element_invalid_name]"
+  ]
+}

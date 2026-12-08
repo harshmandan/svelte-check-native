@@ -1,0 +1,12 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR src/CloseTagWithSuffix.svelte:0:0 [1005]",
+    "ERROR src/CloseTagWithSuffix.svelte:2:10 [1005]",
+    "ERROR src/CloseTagWithSuffix.svelte:2:17 [1381]",
+    "ERROR src/CloseTagWithSuffix.svelte:3:10 [1005]",
+    "ERROR src/CloseTagWithSuffix.svelte:3:17 [1381]",
+    "ERROR src/CloseTagWithSuffix.svelte:4:0 [css-ruleorselectorexpected]",
+    "ERROR src/CloseTagWithSuffix.svelte:5:0 [css-lcurlyexpected]"
+  ]
+}

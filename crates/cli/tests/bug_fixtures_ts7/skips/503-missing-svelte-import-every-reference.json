@@ -1,0 +1,4 @@
+{
+  "fixture": "503-missing-svelte-import-every-reference",
+  "reason": "The fixture supplies its own `svelte` package with types only and no compiler, so svelte-check's TypeScript 7 mode cannot load `svelte/compiler` and its run breaks before it reports anything. There is no upstream result to compare with."
+}

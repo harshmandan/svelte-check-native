@@ -1,0 +1,6 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "WARNING Producer.svelte:14:9 [state_referenced_locally]"
+  ]
+}

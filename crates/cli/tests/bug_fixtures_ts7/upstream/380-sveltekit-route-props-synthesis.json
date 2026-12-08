@@ -1,0 +1,15 @@
+{
+  "files": 95,
+  "diagnostics": [
+    "ERROR src/lib/Use.svelte:3:21 [2322]",
+    "ERROR src/lib/Use.svelte:3:9 [2322]",
+    "ERROR src/routes/+page.svelte:3:14 [2339]",
+    "ERROR src/routes/[slug]/+page.svelte:2:8 [2322]",
+    "ERROR src/routes/js/+page.svelte:4:6 [2339]",
+    "ERROR src/routes/legacy/+layout.svelte:1:13 [2694]",
+    "ERROR src/routes/legacy/+layout.svelte:3:17 [2339]",
+    "ERROR src/routes/noform/+page.svelte:0:0 [2694]",
+    "ERROR src/routes/snap/+page.svelte:1:15 [2741]",
+    "WARNING src/routes/[slug]/+page.svelte:2:20 [state_referenced_locally]"
+  ]
+}

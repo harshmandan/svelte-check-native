@@ -1,0 +1,7 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "WARNING src/Bindable.svelte:0:57 [store_rune_conflict]",
+    "WARNING src/Plain.svelte:0:42 [store_rune_conflict]"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "files": 83,
+  "diagnostics": [
+    "ERROR src/A.svelte:2:12 [global_reference_invalid]",
+    "ERROR src/Declared.svelte:3:6 [dollar_prefix_invalid]"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "files": 141,
+  "diagnostics": [
+    "ERROR src/OverloadThenAwait.svelte:6:14 [experimental_async]",
+    "ERROR src/ParameterModifier.svelte:1:15 [js_parse_error]",
+    "ERROR src/StaticAccessor.svelte:2:2 [typescript_invalid_feature]",
+    "ERROR src/TypeTwice.svelte:2:6 [js_parse_error]",
+    "ERROR src/Using.svelte:1:7 [js_parse_error]",
+    "ERROR src/Valid.svelte:12:14 [typescript_invalid_feature]",
+    "ERROR tsconfig.json:0:0 [2318]"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/C.svelte:0:37 [6133]",
+    "ERROR src/Trans.svelte:0:0 [2554]",
+    "ERROR src/Trans.svelte:2:16 [6133]",
+    "ERROR src/Trans.svelte:3:15 [6133]",
+    "ERROR src/Trans.svelte:5:14 [18050]",
+    "ERROR src/Trans.svelte:5:3 [component_invalid_directive]",
+    "ERROR src/Trans.svelte:6:26 [18050]",
+    "ERROR src/Trans.svelte:6:6 [18050]",
+    "ERROR src/Trans.svelte:7:31 [18050]",
+    "ERROR src/Trans.svelte:7:31 [2345]",
+    "ERROR src/Trans.svelte:8:14 [18050]"
+  ]
+}

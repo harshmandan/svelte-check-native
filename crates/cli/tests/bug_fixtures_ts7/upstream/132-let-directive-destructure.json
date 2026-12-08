@@ -1,0 +1,8 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR Wrapper.svelte:29:17 [2345]",
+    "WARNING Inner.svelte:12:0 [slot_element_deprecated]",
+    "WARNING Inner.svelte:9:9 [state_referenced_locally]"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "files": 85,
+  "diagnostics": [
+    "ERROR src/BareName.svelte:0:98 [slot_element_invalid_name]",
+    "ERROR src/BareSlotAttr.svelte:0:100 [slot_attribute_invalid]",
+    "ERROR src/EmptyName.svelte:0:0 [1135]"
+  ]
+}

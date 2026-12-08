@@ -1,0 +1,7 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "WARNING input.svelte:4:21 [bind_invalid_each_rest]",
+    "WARNING input.svelte:5:21 [bind_invalid_each_rest]"
+  ]
+}

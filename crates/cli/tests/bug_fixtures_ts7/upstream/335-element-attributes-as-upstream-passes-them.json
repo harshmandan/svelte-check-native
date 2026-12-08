@@ -1,0 +1,16 @@
+{
+  "files": 87,
+  "diagnostics": [
+    "ERROR src/s2-07/A.svelte:1:15 [2552]",
+    "ERROR src/s2-07/A.svelte:1:5 [2353]",
+    "ERROR src/s2-07/A.svelte:1:5 [attribute_invalid_name]",
+    "ERROR src/s2-07/A.svelte:2:5 [2353]",
+    "ERROR src/s2-08/A.svelte:1:6 [2561]",
+    "ERROR src/s2-20/A.svelte:1:29 [2353]",
+    "ERROR src/s2-21/A.svelte:2:13 [2353]",
+    "ERROR src/s2-25/A.svelte:1:10 [2322]",
+    "ERROR src/s2-25/A.svelte:1:10 [slot_attribute_invalid]",
+    "ERROR src/s2-25/A.svelte:2:5 [2353]",
+    "WARNING src/s2-20/A.svelte:1:16 [svelte_element_invalid_this]"
+  ]
+}

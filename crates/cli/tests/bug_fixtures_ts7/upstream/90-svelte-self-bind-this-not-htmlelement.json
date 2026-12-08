@@ -1,0 +1,7 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR input.svelte:12:8 [6133]",
+    "ERROR input.svelte:15:0 [svelte_self_invalid_placement]"
+  ]
+}

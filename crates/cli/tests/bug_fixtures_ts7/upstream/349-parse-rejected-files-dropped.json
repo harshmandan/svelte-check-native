@@ -1,0 +1,8 @@
+{
+  "files": 84,
+  "diagnostics": [
+    "ERROR src/BadExpr.svelte:1:7 [1109]",
+    "ERROR src/RunesExpr.svelte:0:16 [svelte_options_invalid_attribute_value]",
+    "ERROR src/RunesText.svelte:0:16 [svelte_options_invalid_attribute_value]"
+  ]
+}

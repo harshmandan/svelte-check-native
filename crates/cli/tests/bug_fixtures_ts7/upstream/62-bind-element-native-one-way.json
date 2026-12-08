@@ -1,0 +1,15 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR Clean.svelte:3:8 [6133]",
+    "ERROR Clean.svelte:4:8 [6133]",
+    "ERROR Clean.svelte:5:8 [6133]",
+    "ERROR Clean.svelte:6:8 [6133]",
+    "ERROR Clean.svelte:7:8 [6133]",
+    "ERROR Clean.svelte:8:8 [6133]",
+    "ERROR Mismatch.svelte:3:8 [6133]",
+    "ERROR Mismatch.svelte:4:8 [6133]",
+    "ERROR Mismatch.svelte:7:39 [2322]",
+    "ERROR Mismatch.svelte:8:22 [2322]"
+  ]
+}

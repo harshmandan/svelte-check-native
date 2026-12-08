@@ -1,0 +1,7 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/H01.svelte:3:0 [state_invalid_placement]",
+    "ERROR src/H02.svelte:3:0 [state_invalid_placement]"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "files": 84,
+  "diagnostics": [
+    "ERROR src/Parent.svelte:3:6 [2322]",
+    "ERROR src/Parent2.svelte:3:7 [2322]"
+  ]
+}

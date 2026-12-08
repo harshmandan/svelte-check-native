@@ -1,0 +1,7 @@
+{
+  "files": 83,
+  "diagnostics": [
+    "ERROR src/A.svelte:0:0 [options_invalid_value]",
+    "ERROR src/B.svelte:0:0 [options_invalid_value]"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR src/PropsDuplicate.svelte:0:46 [2339]",
+    "ERROR src/PropsDuplicate.svelte:0:52 [props_duplicate]"
+  ]
+}

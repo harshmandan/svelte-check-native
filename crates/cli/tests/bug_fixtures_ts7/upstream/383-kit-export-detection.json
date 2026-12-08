@@ -1,0 +1,7 @@
+{
+  "files": 67,
+  "diagnostics": [
+    "ERROR src/routes/+page.js:1:47 [7006]",
+    "ERROR src/routes/api/+server.ts:1:28 [7006]"
+  ]
+}

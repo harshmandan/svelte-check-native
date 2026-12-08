@@ -1,0 +1,19 @@
+{
+  "files": 90,
+  "diagnostics": [
+    "ERROR src/NsExportClass.svelte:1:0 [typescript_invalid_feature]",
+    "ERROR src/NsExportClassM.svelte:1:0 [typescript_invalid_feature]",
+    "ERROR src/NsFunctionClass.svelte:1:0 [typescript_invalid_feature]",
+    "ERROR src/ObjAccessor.svelte:1:37 [typescript_invalid_feature]",
+    "ERROR src/ObjAccessorM.svelte:1:37 [typescript_invalid_feature]",
+    "ERROR src/ReservedIdent.svelte:1:0 [1440]",
+    "ERROR src/ReservedIdent.svelte:1:10 [1005]",
+    "ERROR src/RunesEnum.svelte:2:2 [typescript_invalid_feature]",
+    "ERROR src/StaticAccessor.svelte:1:10 [typescript_invalid_feature]",
+    "ERROR src/StaticAccessorLater.svelte:4:2 [typescript_invalid_feature]",
+    "ERROR src/UnicodeIdent.svelte:1:5 [1127]",
+    "ERROR src/UnicodeIdent.svelte:1:5 [js_parse_error]",
+    "ERROR src/UnicodeIdent.svelte:1:7 [1005]",
+    "ERROR src/UnicodeIdent.svelte:1:9 [1005]"
+  ]
+}

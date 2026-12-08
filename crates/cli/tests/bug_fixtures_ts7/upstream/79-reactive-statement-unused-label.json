@@ -1,0 +1,6 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR input.svelte:17:4 [legacy_reactive_statement_invalid]"
+  ]
+}

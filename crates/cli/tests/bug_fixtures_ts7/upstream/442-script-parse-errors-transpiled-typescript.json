@@ -1,0 +1,10 @@
+{
+  "files": 85,
+  "diagnostics": [
+    "ERROR src/OctalRewritten.svelte:1:14 [1121]",
+    "ERROR src/OctalRewritten.svelte:1:14 [js_parse_error]",
+    "ERROR src/Redeclared.svelte:2:7 [js_parse_error]",
+    "ERROR src/StyleLangSuppresses.svelte:1:13 [1109]",
+    "ERROR src/SuppressedSyntaxError.svelte:1:21 [1109]"
+  ]
+}

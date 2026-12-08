@@ -1,0 +1,6 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/GlobalPlacement.svelte:3:5 [css_global_invalid_placement]"
+  ]
+}

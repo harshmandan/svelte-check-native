@@ -1,0 +1,9 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR src/AnnotatedProps.svelte:0:0 [8008]",
+    "ERROR src/AnnotatedProps.svelte:0:0 [8016]",
+    "ERROR src/AnnotatedProps.svelte:1:25 [js_parse_error]",
+    "ERROR src/AnnotatedProps.svelte:1:27 [8010]"
+  ]
+}

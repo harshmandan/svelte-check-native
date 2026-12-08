@@ -1,0 +1,6 @@
+{
+  "files": 83,
+  "diagnostics": [
+    "WARNING src/BareScriptLang.svelte:4:0 [a11y_missing_attribute]"
+  ]
+}

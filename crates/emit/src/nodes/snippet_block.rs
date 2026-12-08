@@ -37,9 +37,8 @@ pub(crate) fn emit_snippet_block(
 ) {
     // Emit the same consolidated `const NAME = (params) => { … };`
     // declaration the hoist path in `emit_template_body`
-    // produces. The old shape here was a bare `{ void ((params) => {…}) }`
-    // wrapper that never DECLARED `NAME`, so a sibling `{@render NAME()}`
-    // fired a spurious TS2304. This path is reached when a snippet is
+    // produces, so `NAME` is declared for a sibling `{@render NAME()}`.
+    // This path is reached when a snippet is
     // emitted directly via `emit_template_node` (e.g. from
     // `emit_children_with_let_bindings`) rather than through
     // `emit_template_body`'s snippet-collection hoist.

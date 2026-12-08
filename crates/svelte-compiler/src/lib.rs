@@ -2,8 +2,9 @@
 //!
 //! Spawns a persistent `bun` worker (or `node` as fallback) that imports
 //! the user's `svelte/compiler` and returns warnings + parse errors via
-//! line-delimited JSON over stdio. One worker per `svelte-check-native`
-//! run amortizes the import-once cost across every `.svelte` file.
+//! line-delimited JSON over stdio. A worker stays up for the whole
+//! run, so the import is paid once for all the `.svelte` files it is
+//! sent; a large batch is split across several workers.
 //!
 //! ### Why a JS subprocess
 //!

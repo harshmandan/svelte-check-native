@@ -1,0 +1,8 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR input.svelte:5:106 [2345]",
+    "ERROR input.svelte:5:92 [2345]",
+    "WARNING Child.svelte:0:18 [script_unknown_attribute]"
+  ]
+}

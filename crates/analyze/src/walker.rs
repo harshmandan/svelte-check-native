@@ -528,10 +528,8 @@ pub enum PropShape {
     /// Mirrors upstream's `__sveltets_2_get_set_binding`
     /// (svelte2tsx/svelte-shims-v4.d.ts:269).
     ///
-    /// Without this variant, the reverted pre-v0.3 behavior would
-    /// drop the binding entirely, which v0.3's `satisfies` trailer
-    /// surfaces as a spurious "missing required prop" on every
-    /// Svelte 5 get/set bind consumer.
+    /// The binding has to stay among the props: dropped, a required
+    /// prop bound this way would be reported as missing.
     GetSetBinding {
         name: SmolStr,
         getter_range: Range,

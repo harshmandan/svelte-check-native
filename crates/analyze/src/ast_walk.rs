@@ -220,7 +220,7 @@ pub fn collect_function_body_stmts<'a, 'b>(
     }
 }
 
-/// Round-Parity #4a: ChainExpression's `expression` is a
+/// A ChainExpression's `expression` is a
 /// `ChainElement` enum that inherits MemberExpression variants and
 /// adds CallExpression / TSNonNullExpression. Map each arm into the
 /// corresponding `Expression` descent.

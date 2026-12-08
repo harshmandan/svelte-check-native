@@ -925,22 +925,13 @@ fn collect_attribute(
                     });
                     return;
                 }
-                // Svelte 5 `bind:NAME={getter, setter}` get/set form
-                // (DirectiveValue::BindPair). Upstream svelte2tsx uses
-                // a `__sveltets_2_get_set_binding` helper to model
-                // it; we don't yet. Without this branch v0.3's
-                // satisfies trailer catches `name` / `definition`
-                // etc. as "missing required props" on consumers that
-                // correctly use the get/set form — false positives
-                // on Svelte 5 bind: idiom.
-                //
-                // Interim: push the name as Shorthand so satisfies
-                // Emit site lowers this to `name: __svn_get_set_binding(
-                // <getter>, <setter>)` — mirrors upstream's
-                // `__sveltets_2_get_set_binding` helper so TS infers `T`
-                // from the getter's return AND checks the setter's
-                // parameter against the same `T`. See
-                // `design/get_set_binding/` for the fixture-locked shape.
+                // Svelte 5 `bind:NAME={getter, setter}`. The prop is
+                // written as `name: __svn_get_set_binding(<getter>,
+                // <setter>)`, as upstream writes it with
+                // `__sveltets_2_get_set_binding`: TypeScript infers `T`
+                // from the getter's return and checks the setter's
+                // parameter against the same `T`. Keeping the prop also
+                // stops a required one from being reported as missing.
                 if d.kind == svn_parser::DirectiveKind::Bind
                     && let Some(svn_parser::DirectiveValue::BindPair {
                         getter_range,

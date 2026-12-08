@@ -247,13 +247,9 @@ impl<'src> LintContext<'src> {
         }
         let start = self.positions.position_of(range.start);
         let end = self.positions.position_of(range.end);
-        // svelte/compiler reports 1-based line + 0-based column on
-        // the Warning object but `svelte-check` itself then adds 1 to
-        // column when routing to its CheckDiagnostic envelope
-        // (crates/cli/src/main.rs:942 already does that). For
-        // byte-parity with the bridge we match the bridge's output
-        // form: 1-based line, 0-based column. CLI handles +1 column
-        // at the boundary.
+        // The compiler's own form: 1-based line, 0-based column. The
+        // caller adds one to the column when it reports the warning,
+        // as svelte-check does.
         self.warnings.push(Warning {
             code,
             is_error: false,

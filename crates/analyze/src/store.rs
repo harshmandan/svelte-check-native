@@ -442,7 +442,7 @@ enum NarrowableFilter {
 /// when assigned to a `let` binding (no `as const`). Only `null` and
 /// `undefined` initializers stick as the narrow type.
 ///
-/// This matters for v0.3 bind: contract checks: our inline emit
+/// This matters for the `bind:` checks: our inline emit
 /// `void ((): void => { EXPR = null as any as TYPE; });` sees EXPR
 /// as flow-narrowed after the previous denarrow `X = undefined as
 /// any;` rewrite. For bind targets that AREN'T `null`/`undefined`-

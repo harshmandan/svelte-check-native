@@ -999,9 +999,8 @@ fn collect_hoisted_in_stmt(stmt: &oxc_ast::ast::Statement<'_>, shadowed: &mut Ve
             }
         }
         Statement::LabeledStatement(s) => collect_hoisted_in_stmt(&s.body, shadowed),
-        // Round-Parity #4b: enumerate the remaining Statement
-        // variants explicitly. None of these introduce a hoistable
-        // `var` or `FunctionDeclaration` into the enclosing function
+        // The remaining Statement variants are listed one by one. None
+        // of these introduce a hoistable `var` or `FunctionDeclaration` into the enclosing function
         // scope — the cases that DO are handled above. Listing them
         // forces a compile error when oxc adds a new variant so the
         // hoisting pass can't silently miss new shadow-introducing

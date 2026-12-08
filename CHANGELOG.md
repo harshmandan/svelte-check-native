@@ -70,6 +70,11 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   pass.** A `<svelte:options customElement>` no longer draws
   `options_missing_custom_element`, and every component is treated as a
   custom element.
+- **Dispatched event names are found wherever the call sits.** With an
+  untyped `createEventDispatcher()` under `strictEvents`,
+  `dispatch('save') as boolean`, `dispatch?.('save')` and a call inside
+  a class method did not register `save`, and a parent listening with
+  `on:save` got a false error.
 - **`--diagnostic-sources` accepts only `js`, `svelte` and `css`,** as
   svelte-check does. `ts`, `typescript` and other letter cases used to
   enable the JavaScript source; they are now dropped like any unknown
@@ -87,7 +92,7 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   transpiled, and `typescript_invalid_feature` errors (enums, parameter
   properties) were missed.
 - Every bug fixture is now compared with svelte-check's own TypeScript
-  7 mode: 442 match, 6 differ for recorded reasons.
+  7 mode: 443 match, 6 differ for recorded reasons.
 
 ## [1.16.0]
 

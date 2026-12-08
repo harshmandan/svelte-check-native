@@ -276,617 +276,81 @@ pub fn collect_ctor_locals(
 /// cb)` resolves cb to `(e: any) => any` — narrowed from "any
 /// string" to the actual dispatched-name set.
 pub fn find_dispatched_event_names(program: &oxc_ast::ast::Program<'_>) -> Vec<String> {
-    use std::collections::{HashMap, HashSet};
-    // A single source-order walk grows `literal_vars` as it meets `NAME =
-    // 'literal'` variable bindings, so a FORWARD reference to a name
-    // declared later does not resolve.
-    //
-    // UNTYPED DISPATCHER LOCALS are tracked the same way:
-    // `dispatcher_locals_seen` grows as each untyped dispatcher
-    // declaration is met, and call-site checks consult the then-current
-    // state. A forward call `dispatch('ready'); const dispatch =
-    // createEventDispatcher();` does not register 'ready'.
-    //
-    // We register the literal binding AND the dispatcher binding
-    // BEFORE walking the init expression — matching upstream's
-    // `processInstanceScriptContent.ts:271` visit-then-recurse
-    // ordering. For `const X = 'literal'` the init has no nested
-    // calls; for `const X = (() => { dispatch(X) })()` the init's
-    // IIFE body is walked AFTER X is registered (if X had been a
-    // string literal — here it isn't, so X never registers).
-    let ctor_locals = collect_ctor_locals(program);
-    let mut literal_vars: HashMap<String, String> = HashMap::new();
-    let mut dispatcher_locals_seen: HashSet<String> = HashSet::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut out: Vec<String> = Vec::new();
-
-    let scan_var_decl = |decl: &oxc_ast::ast::VariableDeclaration<'_>,
-                         dispatcher_locals: &mut HashSet<String>,
-                         literal_vars: &mut HashMap<String, String>,
-                         seen: &mut HashSet<String>,
-                         out: &mut Vec<String>| {
-        for d in &decl.declarations {
-            // Any declaration kind counts, not only `const`. Upstream's
-            // `getVariableAtTopLevel` walks every VariableDeclaration
-            // regardless of kind, so `let EV = 'save'; dispatch(EV)`
-            // resolves the alias the same way as `const EV = 'save'`. The
-            // `let` form is technically reassignable, but upstream doesn't
-            // gate on that and we don't either.
-            if let BindingPattern::BindingIdentifier(bid) = &d.id
-                && let Some(Expression::StringLiteral(s)) = &d.init
-                && let Some(value) = s.value.as_str()
-            {
-                literal_vars.insert(bid.name.to_string(), value.to_string());
-            }
-            // Track untyped dispatcher locals incrementally. A forward
-            // call `dispatch('ready'); const dispatch =
-            // createEventDispatcher();` doesn't see `dispatch` in
-            // dispatcher_locals at the call site — so 'ready' doesn't
-            // register.
-            if let BindingPattern::BindingIdentifier(bid) = &d.id
-                && let Some(Expression::CallExpression(call)) = &d.init
-                && let Expression::Identifier(callee_id) = &call.callee
-                && ctor_locals.contains(callee_id.name.as_str())
-                && call.type_arguments.is_none()
-            {
-                dispatcher_locals.insert(bid.name.to_string());
-            }
-            if let Some(init) = &d.init {
-                scan_expression_for_dispatched_names(
-                    init,
-                    dispatcher_locals,
-                    literal_vars,
-                    seen,
-                    out,
-                );
-            }
-        }
+    // svelte2tsx looks at every node of the script once, in source
+    // order, parents before children. A dispatcher or a `NAME =
+    // 'literal'` binding counts from its declaration on, its own
+    // initializer included, so a call written before the declaration
+    // registers nothing. Every call expression is looked at, wherever it
+    // sits: behind `as`, in an optional call, in a class body.
+    let mut collector = DispatchedNames {
+        ctor_locals: collect_ctor_locals(program),
+        literal_vars: std::collections::HashMap::new(),
+        dispatcher_locals: std::collections::HashSet::new(),
+        seen: std::collections::HashSet::new(),
+        out: Vec::new(),
     };
+    oxc_ast_visit::Visit::visit_program(&mut collector, program);
+    collector.out
+}
 
-    for stmt in &program.body {
-        crate::ast_walk::walk_statement_descend(stmt, &mut |node| match node {
-            crate::ast_walk::WalkNode::Statement(Statement::VariableDeclaration(decl)) => {
-                scan_var_decl(
-                    decl,
-                    &mut dispatcher_locals_seen,
-                    &mut literal_vars,
-                    &mut seen,
-                    &mut out,
-                );
-            }
-            crate::ast_walk::WalkNode::Statement(Statement::ExportDeclaration(ed)) => {
-                if let oxc_ast::ast::Declaration::VariableDeclaration(decl) = &ed.declaration {
-                    scan_var_decl(
-                        decl,
-                        &mut dispatcher_locals_seen,
-                        &mut literal_vars,
-                        &mut seen,
-                        &mut out,
-                    );
-                }
-            }
-            crate::ast_walk::WalkNode::ForInitVarDecl(decl) => {
-                scan_var_decl(
-                    decl,
-                    &mut dispatcher_locals_seen,
-                    &mut literal_vars,
-                    &mut seen,
-                    &mut out,
-                );
-            }
-            crate::ast_walk::WalkNode::Statement(Statement::ExpressionStatement(es)) => {
-                scan_expression_for_dispatched_names(
-                    &es.expression,
-                    &dispatcher_locals_seen,
-                    &literal_vars,
-                    &mut seen,
-                    &mut out,
-                );
-            }
-            crate::ast_walk::WalkNode::Statement(Statement::ReturnStatement(rs)) => {
-                if let Some(arg) = &rs.argument {
-                    scan_expression_for_dispatched_names(
-                        arg,
-                        &dispatcher_locals_seen,
-                        &literal_vars,
-                        &mut seen,
-                        &mut out,
-                    );
-                }
-            }
-            // Loop / switch headers — `while (dispatch('e'))`, etc.
-            // The walker descends into IIFEs in these positions on its
-            // own (via collect_function_body_stmts). The closure handles
-            // the bare expression scan upstream's
-            // `processInstanceScriptContent.ts:271` does at each header.
-            crate::ast_walk::WalkNode::Statement(Statement::IfStatement(s)) => {
-                scan_expression_for_dispatched_names(
-                    &s.test,
-                    &dispatcher_locals_seen,
-                    &literal_vars,
-                    &mut seen,
-                    &mut out,
-                );
-            }
-            crate::ast_walk::WalkNode::Statement(Statement::ForStatement(s)) => {
-                if let Some(test) = &s.test {
-                    scan_expression_for_dispatched_names(
-                        test,
-                        &dispatcher_locals_seen,
-                        &literal_vars,
-                        &mut seen,
-                        &mut out,
-                    );
-                }
-                if let Some(update) = &s.update {
-                    scan_expression_for_dispatched_names(
-                        update,
-                        &dispatcher_locals_seen,
-                        &literal_vars,
-                        &mut seen,
-                        &mut out,
-                    );
-                }
-                if let Some(init) = &s.init
-                    && let Some(e) = init.as_expression()
-                {
-                    scan_expression_for_dispatched_names(
-                        e,
-                        &dispatcher_locals_seen,
-                        &literal_vars,
-                        &mut seen,
-                        &mut out,
-                    );
-                }
-            }
-            crate::ast_walk::WalkNode::Statement(Statement::ForInStatement(s)) => {
-                scan_expression_for_dispatched_names(
-                    &s.right,
-                    &dispatcher_locals_seen,
-                    &literal_vars,
-                    &mut seen,
-                    &mut out,
-                );
-            }
-            crate::ast_walk::WalkNode::Statement(Statement::ForOfStatement(s)) => {
-                scan_expression_for_dispatched_names(
-                    &s.right,
-                    &dispatcher_locals_seen,
-                    &literal_vars,
-                    &mut seen,
-                    &mut out,
-                );
-            }
-            crate::ast_walk::WalkNode::Statement(Statement::WhileStatement(s)) => {
-                scan_expression_for_dispatched_names(
-                    &s.test,
-                    &dispatcher_locals_seen,
-                    &literal_vars,
-                    &mut seen,
-                    &mut out,
-                );
-            }
-            crate::ast_walk::WalkNode::Statement(Statement::DoWhileStatement(s)) => {
-                scan_expression_for_dispatched_names(
-                    &s.test,
-                    &dispatcher_locals_seen,
-                    &literal_vars,
-                    &mut seen,
-                    &mut out,
-                );
-            }
-            crate::ast_walk::WalkNode::Statement(Statement::SwitchStatement(s)) => {
-                scan_expression_for_dispatched_names(
-                    &s.discriminant,
-                    &dispatcher_locals_seen,
-                    &literal_vars,
-                    &mut seen,
-                    &mut out,
-                );
-                for case in &s.cases {
-                    if let Some(test) = &case.test {
-                        scan_expression_for_dispatched_names(
-                            test,
-                            &dispatcher_locals_seen,
-                            &literal_vars,
-                            &mut seen,
-                            &mut out,
-                        );
+struct DispatchedNames {
+    ctor_locals: std::collections::HashSet<String>,
+    literal_vars: std::collections::HashMap<String, String>,
+    dispatcher_locals: std::collections::HashSet<String>,
+    seen: std::collections::HashSet<String>,
+    out: Vec<String>,
+}
+
+impl<'a> oxc_ast_visit::Visit<'a> for DispatchedNames {
+    fn visit_variable_declarator(&mut self, d: &oxc_ast::ast::VariableDeclarator<'a>) {
+        // Any declaration kind counts, `let` and `var` as much as
+        // `const`: svelte2tsx does not ask whether the name is
+        // reassigned.
+        if let BindingPattern::BindingIdentifier(bid) = &d.id {
+            match &d.init {
+                Some(Expression::StringLiteral(s)) => {
+                    if let Some(value) = s.value.as_str() {
+                        self.literal_vars
+                            .insert(bid.name.to_string(), value.to_string());
                     }
                 }
-            }
-            _ => {}
-        });
-    }
-    out
-}
-
-fn scan_statement_for_dispatched_names(
-    stmt: &Statement<'_>,
-    dispatcher_locals: &std::collections::HashSet<String>,
-    literal_vars: &std::collections::HashMap<String, String>,
-    seen: &mut std::collections::HashSet<String>,
-    out: &mut Vec<String>,
-) {
-    match stmt {
-        Statement::VariableDeclaration(decl) => {
-            for d in &decl.declarations {
-                if let Some(init) = &d.init {
-                    scan_expression_for_dispatched_names(
-                        init,
-                        dispatcher_locals,
-                        literal_vars,
-                        seen,
-                        out,
-                    );
+                // Only an untyped `createEventDispatcher()` has its
+                // event names read off its calls.
+                Some(Expression::CallExpression(call))
+                    if call.type_arguments.is_none()
+                        && matches!(
+                            &call.callee,
+                            Expression::Identifier(callee)
+                                if self.ctor_locals.contains(callee.name.as_str())
+                        ) =>
+                {
+                    self.dispatcher_locals.insert(bid.name.to_string());
                 }
+                _ => {}
             }
         }
-        Statement::ExpressionStatement(es) => {
-            scan_expression_for_dispatched_names(
-                &es.expression,
-                dispatcher_locals,
-                literal_vars,
-                seen,
-                out,
-            );
-        }
-        Statement::FunctionDeclaration(fd) => {
-            if let Some(body) = &fd.body {
-                for s in &body.statements {
-                    scan_statement_for_dispatched_names(
-                        s,
-                        dispatcher_locals,
-                        literal_vars,
-                        seen,
-                        out,
-                    );
-                }
-            }
-        }
-        Statement::ReturnStatement(rs) => {
-            if let Some(arg) = &rs.argument {
-                scan_expression_for_dispatched_names(
-                    arg,
-                    dispatcher_locals,
-                    literal_vars,
-                    seen,
-                    out,
-                );
-            }
-        }
-        Statement::IfStatement(s) => {
-            scan_expression_for_dispatched_names(
-                &s.test,
-                dispatcher_locals,
-                literal_vars,
-                seen,
-                out,
-            );
-            scan_statement_for_dispatched_names(
-                &s.consequent,
-                dispatcher_locals,
-                literal_vars,
-                seen,
-                out,
-            );
-            if let Some(alt) = &s.alternate {
-                scan_statement_for_dispatched_names(
-                    alt,
-                    dispatcher_locals,
-                    literal_vars,
-                    seen,
-                    out,
-                );
-            }
-        }
-        Statement::BlockStatement(b) => {
-            for s in &b.body {
-                scan_statement_for_dispatched_names(s, dispatcher_locals, literal_vars, seen, out);
-            }
-        }
-        _ => {}
+        oxc_ast_visit::walk::walk_variable_declarator(self, d);
     }
-}
 
-fn scan_expression_for_dispatched_names(
-    expr: &Expression<'_>,
-    dispatcher_locals: &std::collections::HashSet<String>,
-    literal_vars: &std::collections::HashMap<String, String>,
-    seen: &mut std::collections::HashSet<String>,
-    out: &mut Vec<String>,
-) {
-    match expr {
-        Expression::CallExpression(call) => {
-            // Match `<local>(<arg>, ...)` where <local> is a known
-            // dispatcher binding. The <arg> is the event name —
-            // either a direct string literal, or an identifier
-            // whose binding resolved to a string literal at module
-            // top level (#3c slice).
-            if let Expression::Identifier(id) = &call.callee
-                && dispatcher_locals.contains(id.name.as_str())
-                && let Some(first) = call.arguments.first()
-                && let Some(first_expr) = first.as_expression()
+    fn visit_call_expression(&mut self, call: &oxc_ast::ast::CallExpression<'a>) {
+        // `<dispatcher>(<name>, …)`: the name is a string literal, or an
+        // identifier bound to one earlier in the script.
+        if let Expression::Identifier(id) = &call.callee
+            && self.dispatcher_locals.contains(id.name.as_str())
+            && let Some(first) = call.arguments.first().and_then(|a| a.as_expression())
+        {
+            let resolved = match first {
+                Expression::StringLiteral(s) => s.value.as_str().map(str::to_string),
+                Expression::Identifier(id) => self.literal_vars.get(id.name.as_str()).cloned(),
+                _ => None,
+            };
+            if let Some(name) = resolved
+                && self.seen.insert(name.clone())
             {
-                let resolved = match first_expr {
-                    Expression::StringLiteral(s) => s.value.as_str().map(str::to_string),
-                    Expression::Identifier(id) => literal_vars.get(id.name.as_str()).cloned(),
-                    _ => None,
-                };
-                if let Some(name) = resolved
-                    && seen.insert(name.clone())
-                {
-                    out.push(name);
-                }
-            }
-            // Recurse into callee + args to catch nested calls
-            // (e.g. `wrap(dispatch('foo', payload))`).
-            scan_expression_for_dispatched_names(
-                &call.callee,
-                dispatcher_locals,
-                literal_vars,
-                seen,
-                out,
-            );
-            for a in &call.arguments {
-                if let Some(e) = a.as_expression() {
-                    scan_expression_for_dispatched_names(
-                        e,
-                        dispatcher_locals,
-                        literal_vars,
-                        seen,
-                        out,
-                    );
-                } else if let oxc_ast::ast::Argument::SpreadElement(s) = a {
-                    scan_expression_for_dispatched_names(
-                        &s.argument,
-                        dispatcher_locals,
-                        literal_vars,
-                        seen,
-                        out,
-                    );
-                }
+                self.out.push(name);
             }
         }
-        Expression::ArrowFunctionExpression(arrow) => match &arrow.body {
-            oxc_ast::ast::ArrowFunctionBody::FunctionBody(body) => {
-                for s in &body.statements {
-                    scan_statement_for_dispatched_names(
-                        s,
-                        dispatcher_locals,
-                        literal_vars,
-                        seen,
-                        out,
-                    );
-                }
-            }
-            // A concise body is an expression, and a dispatch can hide
-            // in it (`() => dispatch('x')`), so scan it as one.
-            other => {
-                if let Some(expr) = other.as_expression() {
-                    scan_expression_for_dispatched_names(
-                        expr,
-                        dispatcher_locals,
-                        literal_vars,
-                        seen,
-                        out,
-                    );
-                }
-            }
-        },
-        Expression::FunctionExpression(fe) => {
-            if let Some(body) = &fe.body {
-                for s in &body.statements {
-                    scan_statement_for_dispatched_names(
-                        s,
-                        dispatcher_locals,
-                        literal_vars,
-                        seen,
-                        out,
-                    );
-                }
-            }
-        }
-        // Descend through expression-OPERATOR positions so a `dispatch(…)`
-        // call anywhere in a compound expression is found — not just as a
-        // bare statement or inside a function body. Upstream visits every
-        // CallExpression in the script via a whole-AST `forEachChild`
-        // walk, so it records the event name regardless of position; the
-        // common top-level idiom `isValid && dispatch('submit')` (a
-        // LogicalExpression statement) was previously dropped here.
-        Expression::LogicalExpression(e) => {
-            let mut go = |x| {
-                scan_expression_for_dispatched_names(x, dispatcher_locals, literal_vars, seen, out)
-            };
-            go(&e.left);
-            go(&e.right);
-        }
-        Expression::BinaryExpression(e) => {
-            let mut go = |x| {
-                scan_expression_for_dispatched_names(x, dispatcher_locals, literal_vars, seen, out)
-            };
-            go(&e.left);
-            go(&e.right);
-        }
-        Expression::ConditionalExpression(e) => {
-            let mut go = |x| {
-                scan_expression_for_dispatched_names(x, dispatcher_locals, literal_vars, seen, out)
-            };
-            go(&e.test);
-            go(&e.consequent);
-            go(&e.alternate);
-        }
-        Expression::SequenceExpression(e) => {
-            for x in &e.expressions {
-                scan_expression_for_dispatched_names(x, dispatcher_locals, literal_vars, seen, out);
-            }
-        }
-        Expression::ParenthesizedExpression(e) => scan_expression_for_dispatched_names(
-            &e.expression,
-            dispatcher_locals,
-            literal_vars,
-            seen,
-            out,
-        ),
-        Expression::AwaitExpression(e) => scan_expression_for_dispatched_names(
-            &e.argument,
-            dispatcher_locals,
-            literal_vars,
-            seen,
-            out,
-        ),
-        Expression::UnaryExpression(e) => scan_expression_for_dispatched_names(
-            &e.argument,
-            dispatcher_locals,
-            literal_vars,
-            seen,
-            out,
-        ),
-        Expression::AssignmentExpression(e) => scan_expression_for_dispatched_names(
-            &e.right,
-            dispatcher_locals,
-            literal_vars,
-            seen,
-            out,
-        ),
-        // `{ key: dispatch('x'), [dispatch('k')]: v, ...spreadCall() }` —
-        // descend into property values, computed keys, and spread args.
-        Expression::ObjectExpression(o) => {
-            for prop in &o.properties {
-                let (key, value) = match prop {
-                    oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) => (&p.key, Some(&p.value)),
-                    // `{ m() { dispatch('x') } }`: the method's body, as
-                    // for a function expression value.
-                    oxc_ast::ast::ObjectPropertyKind::MethodProperty(m) => (&m.key, None),
-                    oxc_ast::ast::ObjectPropertyKind::SpreadProperty(s) => {
-                        scan_expression_for_dispatched_names(
-                            &s.argument,
-                            dispatcher_locals,
-                            literal_vars,
-                            seen,
-                            out,
-                        );
-                        continue;
-                    }
-                };
-                if let Some(key_expr) = key.as_expression() {
-                    scan_expression_for_dispatched_names(
-                        key_expr,
-                        dispatcher_locals,
-                        literal_vars,
-                        seen,
-                        out,
-                    );
-                }
-                if let Some(value) = value {
-                    scan_expression_for_dispatched_names(
-                        value,
-                        dispatcher_locals,
-                        literal_vars,
-                        seen,
-                        out,
-                    );
-                } else if let oxc_ast::ast::ObjectPropertyKind::MethodProperty(m) = prop
-                    && let Some(body) = &m.value.body
-                {
-                    for s in &body.statements {
-                        scan_statement_for_dispatched_names(
-                            s,
-                            dispatcher_locals,
-                            literal_vars,
-                            seen,
-                            out,
-                        );
-                    }
-                }
-            }
-        }
-        // `[dispatch('x'), ...spreadCall()]` — elements and spread args.
-        Expression::ArrayExpression(a) => {
-            let mut go = |x| {
-                scan_expression_for_dispatched_names(x, dispatcher_locals, literal_vars, seen, out)
-            };
-            for elem in &a.elements {
-                if let Some(e) = elem.as_expression() {
-                    go(e);
-                } else if let oxc_ast::ast::ArrayExpressionElement::SpreadElement(s) = elem {
-                    go(&s.argument);
-                }
-            }
-        }
-        // `new Foo(dispatch('x'))` — callee and constructor args.
-        Expression::NewExpression(call) => {
-            scan_expression_for_dispatched_names(
-                &call.callee,
-                dispatcher_locals,
-                literal_vars,
-                seen,
-                out,
-            );
-            for a in &call.arguments {
-                if let Some(e) = a.as_expression() {
-                    scan_expression_for_dispatched_names(
-                        e,
-                        dispatcher_locals,
-                        literal_vars,
-                        seen,
-                        out,
-                    );
-                } else if let oxc_ast::ast::Argument::SpreadElement(s) = a {
-                    scan_expression_for_dispatched_names(
-                        &s.argument,
-                        dispatcher_locals,
-                        literal_vars,
-                        seen,
-                        out,
-                    );
-                }
-            }
-        }
-        // `` `${dispatch('x')}` `` — template substitutions.
-        Expression::TemplateLiteral(t) => {
-            for e in &t.expressions {
-                scan_expression_for_dispatched_names(e, dispatcher_locals, literal_vars, seen, out);
-            }
-        }
-        // `` tag`${dispatch('x')}` `` — tag and template substitutions.
-        Expression::TaggedTemplateExpression(t) => {
-            scan_expression_for_dispatched_names(
-                &t.tag,
-                dispatcher_locals,
-                literal_vars,
-                seen,
-                out,
-            );
-            for e in &t.quasi.expressions {
-                scan_expression_for_dispatched_names(e, dispatcher_locals, literal_vars, seen, out);
-            }
-        }
-        // `obj.prop` / `obj[dispatch('k')]` — object and computed key.
-        Expression::StaticMemberExpression(me) => scan_expression_for_dispatched_names(
-            &me.object,
-            dispatcher_locals,
-            literal_vars,
-            seen,
-            out,
-        ),
-        Expression::ComputedMemberExpression(me) => {
-            scan_expression_for_dispatched_names(
-                &me.object,
-                dispatcher_locals,
-                literal_vars,
-                seen,
-                out,
-            );
-            scan_expression_for_dispatched_names(
-                &me.expression,
-                dispatcher_locals,
-                literal_vars,
-                seen,
-                out,
-            );
-        }
-        _ => {}
+        oxc_ast_visit::walk::walk_call_expression(self, call);
     }
 }
 

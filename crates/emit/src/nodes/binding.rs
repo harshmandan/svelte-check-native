@@ -325,14 +325,14 @@ pub(crate) fn emit_element_bind_checks_inline(
 /// TypeScript wrapper (`x as T`, `x satisfies T`, `x!`) is not part of
 /// the assignment target, so upstream writes `x = value as T;` rather
 /// than assigning to the wrapper, which TypeScript rejects.
-struct BindTarget<'a> {
+pub(crate) struct BindTarget<'a> {
     text: &'a str,
     range: Option<svn_core::Range>,
     head_len: usize,
 }
 
 impl<'a> BindTarget<'a> {
-    fn new(text: &'a str, range: Option<svn_core::Range>) -> Self {
+    pub(crate) fn new(text: &'a str, range: Option<svn_core::Range>) -> Self {
         let head_len = ts_wrapped_operand_len(text).unwrap_or(text.len());
         Self {
             text,
@@ -341,11 +341,11 @@ impl<'a> BindTarget<'a> {
         }
     }
 
-    fn write_head(&self, buf: &mut EmitBuffer) {
+    pub(crate) fn write_head(&self, buf: &mut EmitBuffer) {
         self.write_part(buf, 0, self.head_len);
     }
 
-    fn write_tail(&self, buf: &mut EmitBuffer) {
+    pub(crate) fn write_tail(&self, buf: &mut EmitBuffer) {
         self.write_part(buf, self.head_len, self.text.len());
     }
 

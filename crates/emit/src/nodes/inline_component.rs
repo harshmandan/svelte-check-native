@@ -815,10 +815,15 @@ fn emit_bind_this_assignment(
         if expr.trim().is_empty() {
             return;
         }
+        // A target written with a cast (`bind:this={el as T}`) is
+        // assigned as `el = instance as T`, as svelte2tsx writes it:
+        // the cast is not something to assign to.
+        let target = crate::nodes::binding::BindTarget::new(expr, Some(*range));
         buf.push_str(inner);
-        buf.append_with_source(expr, *range);
+        target.write_head(buf);
         buf.push_str(" = ");
         buf.push_str(inst_local);
+        target.write_tail(buf);
         buf.push_str(";\n");
     }
     if let Some(range) = &inst.bind_this_setter

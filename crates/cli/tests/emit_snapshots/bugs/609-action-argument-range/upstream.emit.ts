@@ -14,6 +14,8 @@ async () => {
  {const $$action_0 = __sveltets_2_ensureAction(one(svelteHTML.mapElementTag('div'),(3)));{ svelteHTML.createElement("div", __sveltets_2_union($$action_0), {   }); }}
  {const $$action_0 = __sveltets_2_ensureAction(two(svelteHTML.mapElementTag('div'),('x')));{ svelteHTML.createElement("div", __sveltets_2_union($$action_0), {  }); }}
  {const $$action_0 = __sveltets_2_ensureAction(two(svelteHTML.mapElementTag('div'),(active)));{ svelteHTML.createElement("div", __sveltets_2_union($$action_0), {   }); }}
+ {const $$action_0 = __sveltets_2_ensureAction(one(svelteHTML.mapElementTag('div'),(2)));{ svelteHTML.createElement("div", __sveltets_2_union($$action_0), {   }); }}
+ {const $$action_0 = __sveltets_2_ensureAction(one(svelteHTML.mapElementTag('div'),(4)));{ svelteHTML.createElement("div", __sveltets_2_union($$action_0), {  }); }}
 };
 return { props: {} as Record<string, never>, exports: {}, bindings: "", slots: {}, events: {} }}
 const Input__SvelteComponent_ = __sveltets_2_isomorphic_component(__sveltets_2_with_any_event($$render()));

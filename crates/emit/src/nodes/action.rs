@@ -104,17 +104,17 @@ pub(crate) fn emit_dom_action_decls(
                 // svelte2tsx writes the parentheses around the
                 // parameter over the source next to it: the opening one
                 // right after the action's name, the closing one at the
-                // parameter's last character. A problem with the whole
+                // parameter's end. A problem with the whole
                 // argument (one the action does not take) is reported
                 // from the first to the second.
                 buf.push_str(", ");
                 buf.append_with_source("(", svn_core::Range::new(name_end, name_end + 1));
                 buf.append_with_source(params, *expression_range);
                 let params_end = expression_range.end;
-                buf.append_with_source(
-                    ")",
-                    svn_core::Range::new(params_end.saturating_sub(1), params_end),
-                );
+                // The closing one stands for the point right after the
+                // parameter, not for one of its characters: a range that
+                // ends after it ends where the parameter ends.
+                buf.append_with_source(")", svn_core::Range::new(params_end, params_end));
                 buf.push_str("));\n");
                 crate::nodes::comment::write_trailing_comments(buf, source, &comments);
             }

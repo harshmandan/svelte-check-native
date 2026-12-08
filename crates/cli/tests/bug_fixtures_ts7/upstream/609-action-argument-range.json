@@ -2,6 +2,8 @@
   "files": 81,
   "diagnostics": [
     "ERROR input.svelte:10:16 [2345]",
+    "ERROR input.svelte:11:14 [2554]",
+    "ERROR input.svelte:12:12 [2554]",
     "ERROR input.svelte:6:12 [2554]",
     "ERROR input.svelte:7:20 [2554]",
     "ERROR input.svelte:8:12 [2554]",

@@ -9,3 +9,5 @@
 <div use:one={  3  }></div>
 <div use:two={'x'}></div>
 <div use:two={  active  }></div>
+<div   use:one  =  {  2  }></div>
+<div use:one  =  {4}></div>

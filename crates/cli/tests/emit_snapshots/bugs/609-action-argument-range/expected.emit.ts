@@ -22,6 +22,12 @@ function $$render_e40e2c10() {
             const __svn_action_4 = __svn_ensure_action(two(__svn_map_element_tag('div'), (  active)));
         { svelteHTML.createElement("div", __svn_union(__svn_action_4), {});             void __svn_action_4;
         }
+            const __svn_action_5 = __svn_ensure_action(one(__svn_map_element_tag('div'), (  2)));
+        { svelteHTML.createElement("div", __svn_union(__svn_action_5), {});             void __svn_action_5;
+        }
+            const __svn_action_6 = __svn_ensure_action(one(__svn_map_element_tag('div'), (4)));
+        { svelteHTML.createElement("div", __svn_union(__svn_action_6), {});             void __svn_action_6;
+        }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
 }

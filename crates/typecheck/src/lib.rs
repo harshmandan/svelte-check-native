@@ -347,6 +347,10 @@ pub struct CheckSession {
     /// TSGO-ENHANCEMENT: directories outside the workspace holding
     /// components that get overlays; see [`Self::set_external_roots`].
     external_roots: Vec<PathBuf>,
+    /// TSGO-ENHANCEMENT: whether the copies of SvelteKit's generated
+    /// `$types.d.ts` take the place of the originals; see
+    /// [`Self::set_typed_route_data`].
+    typed_route_data: bool,
     /// TSGO-ENHANCEMENT: specifiers rewritten in the overlays of
     /// components outside the workspace; see
     /// [`Self::set_external_import_rewrites`].
@@ -516,6 +520,7 @@ impl CheckSession {
             stub_paths: Vec::new(),
             stub_root_dirs: Vec::new(),
             external_roots: Vec::new(),
+            typed_route_data: true,
             external_import_rewrites: std::sync::OnceLock::new(),
             external_package_files: std::sync::OnceLock::new(),
             allow_js: false,
@@ -548,6 +553,20 @@ impl CheckSession {
     /// directory joins the overlay's `rootDirs` with its mirror, and a
     /// `paths` target inside one gets a mirror candidate, as targets in
     /// the workspace do.
+    /// TSGO-ENHANCEMENT: SvelteKit's generated `$types.d.ts` reads a
+    /// JavaScript load function (`+page.js`, `+layout.js`) by a relative
+    /// path to the user's source. svelte-check `--tsgo` resolves that to
+    /// the untyped source, so the route's `data` is loosely typed and
+    /// callbacks over it are implicit-any errors; the default engine
+    /// types the load function and `data` with it. On by default, the
+    /// program reads copies of those files whose paths lead to our typed
+    /// copies of the load modules, which gives the default engine's
+    /// types. `false` leaves the originals in place, as `--tsgo` has
+    /// them.
+    pub fn set_typed_route_data(&mut self, on: bool) {
+        self.typed_route_data = on;
+    }
+
     pub fn set_external_roots(&mut self, roots: Vec<PathBuf>) {
         self.external_roots = roots;
     }
@@ -975,6 +994,9 @@ impl CheckSession {
             // `sync_mirror` had run inline here.
             Err(panic) => std::panic::resume_unwind(panic),
         };
+        // TSGO-ENHANCEMENT: without it the generated types are read
+        // where SvelteKit wrote them (see `set_typed_route_data`).
+        let kit_types_mirror = kit_types_mirror.filter(|_| self.typed_route_data);
 
         // Step 2: write overlay tsconfig.
         let overlay = overlay::build(

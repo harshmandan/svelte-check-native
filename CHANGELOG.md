@@ -13,6 +13,15 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   or a load module changed after its generated copy, a line on stderr
   says so and names `svelte-kit sync`. Diagnostics are not changed.
 
+### Changed
+
+- **`--disable-enhance` now also covers route data typed through a
+  JavaScript load function.** For a `+page.js` / `+layout.js` load,
+  `svelte-check --tsgo` reads the untyped source and leaves the route's
+  `data` loosely typed; the default `svelte-check` types it, and so do
+  we. That was always on. It is now part of the enhancement layer: with
+  `--disable-enhance` the result is `--tsgo`'s.
+
 ### Fixed
 
 - **An unresolved component is reported at its closing tag too.**

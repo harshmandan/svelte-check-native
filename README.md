@@ -94,7 +94,7 @@ Exit codes match svelte-check: `0` for a clean run, `1` for errors (or warnings 
 | `--svelte-warnings <native\|bridge>` | Select the native warning pass (default) or the JavaScript compiler bridge. |
 | `--timings` | Show wall-clock timings for each phase. |
 | `--include-suggestions` | Include unused-code and deprecation hints, hidden by default. |
-| `--disable-enhance` | Disable additional checks that intentionally differ from upstream tsgo mode, such as missing `.svelte` imports. |
+| `--disable-enhance` | Disable the checks that intentionally follow the default `svelte-check` where its `--tsgo` mode differs: missing `.svelte` imports, components of sibling packages, and route `data` typed through a JavaScript load function. |
 
 ### Environment variables
 

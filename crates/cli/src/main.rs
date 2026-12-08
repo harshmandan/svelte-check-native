@@ -3082,6 +3082,9 @@ fn check_project(
             session.set_path_aliases(external_components.aliases);
             session.set_external_roots(external_components.roots);
         }
+        // TSGO-ENHANCEMENT: route `data` typed through JavaScript load
+        // functions, as the default engine types it.
+        session.set_typed_route_data(!disable_enhance);
 
         // TSGO-ENHANCEMENT: one stub per missing module, so the import
         // is unresolved for tsgo the way it is for the default

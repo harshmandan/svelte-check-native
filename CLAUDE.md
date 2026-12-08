@@ -92,7 +92,13 @@ it stays cleanly excisable. Do NOT scatter these divergences into the
 core crates — they go in `crates/enhance`, marked. A runtime kill-switch
 (`--disable-enhance` flag / `SVN_DISABLE_ENHANCE` env var) turns the whole
 layer off without recompiling — a safety valve since it diverges from
-upstream. Resolution for the missing-import check is delegated to
+upstream. One enhancement lives outside that crate because it is overlay
+plumbing: the `$types.d.ts` mirror (`crates/typecheck/src/kit_types_mirror.rs`),
+which types a route's `data` through a JavaScript `+page.js` /
+`+layout.js` load function as the default engine does (`--tsgo` reads
+the untyped source and leaves `data` loose). It carries the marker and
+is switched by `CheckSession::set_typed_route_data`, off under
+`--disable-enhance`. Resolution for the missing-import check is delegated to
 `oxc_resolver` (real `tsconfig` `paths` + node_modules + `exports`), never
 hand-rolled; it covers relative, aliased (`$lib`), and bare specifiers,
 static and dynamic (`import()`). Because `oxc_resolver` can't see TS

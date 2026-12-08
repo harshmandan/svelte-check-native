@@ -1,5 +1,11 @@
-//! Synthetic `$types.d.ts` mirror — closes the SvelteKit
-//! `$types.d.ts → user-source-+page.ts` transitive-resolution leak.
+//! TSGO-ENHANCEMENT: synthetic `$types.d.ts` mirror — closes the
+//! SvelteKit `$types.d.ts → user-source-+page.js` transitive-resolution
+//! leak, so a route's `data` is typed through a JavaScript load function
+//! as the default svelte-check engine types it. `svelte-check --tsgo`
+//! leaves the leak open: there `data` is loosely typed. The copies are
+//! always written; whether the program reads them is
+//! `CheckSession::set_typed_route_data`, which `--disable-enhance`
+//! turns off.
 //!
 //! Background. svelte-kit `sync` writes per-route `$types.d.ts` files
 //! under `<workspace>/.svelte-kit/types/src/routes/<route>/$types.d.ts`.

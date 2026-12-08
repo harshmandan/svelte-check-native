@@ -2477,14 +2477,52 @@ fn module_hoistable_snippets(
 /// <style((?:\s+[^=>'"\/\s]+=(?:"[^"]*"|'[^']*'|[^>\s]+)|\s+[^=>'"\/\s]+)*\s*)>([\S\s]*?)<\/style>
 /// ```
 fn svelte2tsx_removes_style(text: &str) -> bool {
-    let Some(after_name) = text.strip_prefix("<style") else {
-        return false;
-    };
+    style_tag_end(text).is_some()
+}
+
+/// Where the match of svelte2tsx's `styleRegex` that starts at the
+/// start of `text` ends (after its `</style>`), when there is one.
+fn style_tag_end(text: &str) -> Option<usize> {
+    let after_name = text.strip_prefix("<style")?;
     let from = text.len() - after_name.len();
-    svn_parser::match_attributes_then(text, from, |q| {
-        (text[q..].starts_with('>') && text[q + 1..].contains("</style>")).then_some(())
-    })
-    .is_some()
+    let (_, close) = svn_parser::match_attributes_then(text, from, |q| {
+        let body = text.get(q..)?.strip_prefix('>')?;
+        Some(q + 1 + body.find("</style>")? + "</style>".len())
+    })?;
+    Some(close)
+}
+
+/// The parts of `text` (an expression's source, starting at `start`)
+/// that svelte2tsx keeps: it finds `<style>…</style>` with a regular
+/// expression over the whole component, wherever the text sits, and
+/// removes each match. A style tag written inside an expression's
+/// string (`{@html `<style>${css}</style>`}`) goes with the names it
+/// reads, so they count as unused there.
+pub(crate) fn without_style_tags(text: &str, start: u32) -> Vec<(&str, svn_core::Range)> {
+    let mut kept = Vec::new();
+    let mut from = 0;
+    let mut at = 0;
+    while let Some(found) = text[at..].find("<style") {
+        let open = at + found;
+        match style_tag_end(&text[open..]) {
+            Some(len) => {
+                kept.push((from, open));
+                from = open + len;
+                at = from;
+            }
+            None => at = open + "<style".len(),
+        }
+    }
+    kept.push((from, text.len()));
+    kept.into_iter()
+        .filter(|(a, b)| a < b)
+        .map(|(a, b)| {
+            (
+                &text[a..b],
+                svn_core::Range::new(start + a as u32, start + b as u32),
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]

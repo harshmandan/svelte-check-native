@@ -31,13 +31,15 @@ pub(crate) fn emit_raw_html(
     }
     let leading_ws = expr_raw.len() - expr_raw.trim_start().len();
     let trimmed_source_start = interp.expression_range.start + leading_ws as u32;
-    let trimmed_source_end = trimmed_source_start + trimmed.len() as u32;
+    let parts = crate::without_style_tags(trimmed, trimmed_source_start);
+    if parts.is_empty() {
+        return;
+    }
     let indent = "    ".repeat(depth);
     buf.append_synthetic(&indent);
     buf.append_synthetic("(");
-    buf.append_with_source(
-        trimmed,
-        svn_core::Range::new(trimmed_source_start, trimmed_source_end),
-    );
+    for (part, range) in parts {
+        buf.append_with_source(part, range);
+    }
     buf.append_synthetic(");\n");
 }

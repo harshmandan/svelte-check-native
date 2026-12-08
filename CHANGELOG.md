@@ -92,6 +92,11 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   with a module script, `{#snippet side(p: ReturnType<typeof parts>)}`
   was moved to module scope, where `parts` does not exist: "Cannot
   find name 'parts'".
+- **`<style>` text inside a `{@html}` string is dropped, as
+  svelte2tsx drops it.** In `{@html `<style>:root {${css}}</style>`}`
+  svelte-check never sees `css` being read, so it reports it unused and
+  nothing more. We typed the expression and reported implicit-any
+  errors on `css` instead.
 - **`// @ts-nocheck` at the top of a module script no longer turns off
   checking** when the component also has an instance script. Only the
   instance script's comment decides, as in svelte-check.
@@ -129,7 +134,7 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   transpiled, and `typescript_invalid_feature` errors (enums, parameter
   properties) were missed.
 - Every bug fixture is now compared with svelte-check's own TypeScript
-  7 mode: 449 match, 6 differ for recorded reasons.
+  7 mode: 450 match, 6 differ for recorded reasons.
 
 ## [1.16.0]
 

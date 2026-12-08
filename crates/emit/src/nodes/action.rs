@@ -101,9 +101,21 @@ pub(crate) fn emit_dom_action_decls(
                 );
                 buf.append_with_source(action, name_range);
                 write_action_element_argument(buf, tag_arg.as_str(), name_range);
-                buf.push_str(", (");
+                // svelte2tsx writes the parentheses around the
+                // parameter over the source next to it: the opening one
+                // right after the action's name, the closing one at the
+                // parameter's last character. A problem with the whole
+                // argument (one the action does not take) is reported
+                // from the first to the second.
+                buf.push_str(", ");
+                buf.append_with_source("(", svn_core::Range::new(name_end, name_end + 1));
                 buf.append_with_source(params, *expression_range);
-                buf.push_str(")));\n");
+                let params_end = expression_range.end;
+                buf.append_with_source(
+                    ")",
+                    svn_core::Range::new(params_end.saturating_sub(1), params_end),
+                );
+                buf.push_str("));\n");
                 crate::nodes::comment::write_trailing_comments(buf, source, &comments);
             }
             _ => {

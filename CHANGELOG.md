@@ -97,6 +97,9 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   svelte-check never sees `css` being read, so it reports it unused and
   nothing more. We typed the expression and reported implicit-any
   errors on `css` instead.
+- **An error on a whole `use:` parameter is placed where svelte-check
+  places it.** "Expected 0-1 arguments, but got 2" on
+  `use:action={value}` started and ended one column early.
 - **`// @ts-nocheck` at the top of a module script no longer turns off
   checking** when the component also has an instance script. Only the
   instance script's comment decides, as in svelte-check.
@@ -134,7 +137,7 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   transpiled, and `typescript_invalid_feature` errors (enums, parameter
   properties) were missed.
 - Every bug fixture is now compared with svelte-check's own TypeScript
-  7 mode: 450 match, 6 differ for recorded reasons.
+  7 mode: 451 match, 6 differ for recorded reasons.
 
 ## [1.16.0]
 

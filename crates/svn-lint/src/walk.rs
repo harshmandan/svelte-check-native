@@ -969,7 +969,7 @@ fn object_expression_has_props_key(src: &str) -> bool {
 #[derive(Debug, Clone)]
 pub(crate) enum Ancestor {
     /// A regular DOM element, carrying its tag name.
-    Element(String),
+    Element(SmolStr),
     /// A `<svelte:element>` — renders as an unknown tag.
     SvelteElement,
     /// A Component or `{#snippet}` frame.
@@ -1302,7 +1302,7 @@ fn walk_fragment_nodes(
                 crate::rules::element_rules::visit(el, ctx, parent_tag, ancestors);
                 attribute_text(&el.attributes, ctx);
                 flush_expr_events_before(children_start(&el.children, el.range), ctx);
-                ancestors.push(Ancestor::Element(el.name.to_string()));
+                ancestors.push(Ancestor::Element(el.name.clone()));
                 // `<slot>` is a SlotElement to the compiler: it neither
                 // becomes its children's parent element nor counts as a
                 // regular-element ancestor.

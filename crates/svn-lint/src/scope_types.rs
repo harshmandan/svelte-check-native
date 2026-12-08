@@ -217,11 +217,6 @@ pub struct Binding {
     /// in non-runes mode. Used by `export_let_unused` to filter out
     /// references that are just re-exports.
     pub prop_alias: Option<SmolStr>,
-    /// Number of `bind:*={expr}` template directives whose expression
-    /// resolves to this binding as its base identifier. Drives
-    /// `bind_invalid_each_rest`, which emits one diagnostic per
-    /// reference.
-    pub bind_reference_count: u32,
     /// Pre-computed answer to "does `state_referenced_locally` fire on
     /// this binding under the user's svelte version?" Folds the
     /// upstream-version compat gate (`state_locally_fires_on_props`,

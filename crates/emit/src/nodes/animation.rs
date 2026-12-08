@@ -43,7 +43,7 @@ pub(crate) fn emit_animation_directive(
     // below to pin TS2304 diagnostics to the `animate:flip` site.
     // `d.range.start` is the byte offset of the `animate:` prefix; the
     // name starts after `animate:` (kind str + 1 for the colon).
-    let prefix_len = (d.kind.as_str().len() + 1) as u32;
+    let prefix_len = d.kind.prefix_len_with_colon();
     let name_start = d.range.start + prefix_len;
     let name_end = name_start + name.len() as u32;
     let name_range = svn_core::Range::new(name_start, name_end);

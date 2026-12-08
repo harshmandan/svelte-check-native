@@ -49,10 +49,6 @@ fn walk_directive(
     }
 }
 
-/// Return the literal string value of a plain attribute `name="LITERAL"`,
-/// or None if the attribute is absent, quoted with an expression
-/// interpolation, or bound via `name={expr}`. Used for context-aware
-/// bind dispatch (`<input type="number" bind:value={...}>`).
 /// Like [`literal_attr_value`], but also returns the value's source
 /// range (without quotes).
 pub fn literal_attr_value_range<'a>(
@@ -76,6 +72,10 @@ pub fn literal_attr_value_range<'a>(
     None
 }
 
+/// Return the literal string value of a plain attribute `name="LITERAL"`,
+/// or None if the attribute is absent, quoted with an expression
+/// interpolation, or bound via `name={expr}`. Used for context-aware
+/// bind dispatch (`<input type="number" bind:value={...}>`).
 pub fn literal_attr_value<'a>(attrs: &[Attribute], name: &str, source: &'a str) -> Option<&'a str> {
     for attr in attrs {
         let Attribute::Plain(p) = attr else {

@@ -885,7 +885,6 @@ impl TreeBuilder {
             is_template_declaration: false,
             inside_rest: false,
             prop_alias: None,
-            bind_reference_count: 0,
             fires_state_referenced_locally: false,
             ignored: None,
         });
@@ -1514,10 +1513,7 @@ impl TreeBuilder {
 
     /// `bind:foo={expr}` behaves like a write to `expr` from
     /// upstream's scope walker (scope.js `BindDirective` pushes to
-    /// `updates`). Also captures the bind's BASE identifier (even
-    /// when the expression is a member chain like `rest[0]`) onto
-    /// the backing binding's `bind_reference_count`, for
-    /// `bind_invalid_each_rest`.
+    /// `updates`).
     fn register_bind_update(&mut self, range: Range, directive: Range, ctx: &mut TemplateCtx<'_>) {
         let Some(raw) = ctx.source.get(range.start as usize..range.end as usize) else {
             return;
@@ -1566,13 +1562,6 @@ impl TreeBuilder {
                 range,
                 is_reassign: true,
             });
-        }
-        // The base identifier of member chains counts too —
-        // `rest[0]` and `rest.foo` both root on `rest`.
-        if let Some((base, _, _)) = base_identifier(expr)
-            && let Some(bid) = resolve_by_name(&self.scopes, ctx.scope, base)
-        {
-            self.bindings[bid.0 as usize].bind_reference_count += 1;
         }
     }
 

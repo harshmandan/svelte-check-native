@@ -148,7 +148,7 @@ pub(crate) fn collect_slot_def(
                 // (e.g. `<slot kind="header">`). Single-text-part
                 // values flow through as TS string literals so
                 // consumer-side `<Comp let:kind>` destructure resolves
-                // `kind` to `"header"`. Round-12 follow-up #5: multi-
+                // `kind` to `"header"`. Multi-
                 // part interpolated values (`<slot foo="a {b} c">`)
                 // resolve to plain `string` (matches upstream
                 // `slot.ts:46` which casts any multi-part attr to a
@@ -260,7 +260,7 @@ pub(crate) fn collect_slot_def(
             _ => {}
         }
     }
-    // Round-7 follow-up #4: upstream stores slots in a Map and
+    // Upstream stores slots in a Map and
     // `set(slotName, attrs)` per `<slot name="x">` — multiple sites
     // for the same name resolve as later-wins. Native pre-fix pushed
     // every SlotDef in walk order and emit serialised them as

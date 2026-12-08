@@ -772,7 +772,7 @@ fn collect_attribute(
                             handler_range: Range::new(d.range.start, d.range.start),
                             comments: CommentThread::default(),
                         });
-                        // Round-7 follow-up #7: upstream's
+                        // Upstream's
                         // `event-handler.ts:12-15` skips
                         // `handleEventHandlerBubble` when the parent
                         // is `<svelte:self>` — bubbling self's own

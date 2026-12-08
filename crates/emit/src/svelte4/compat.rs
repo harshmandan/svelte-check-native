@@ -9,8 +9,7 @@
 //!      ambient emission.
 //!
 //! When Svelte 4 is officially retired this whole module gets deleted
-//! along with the `// SVELTE-4-COMPAT` callsites in `lib.rs`. See
-//! `design/phase_g/DESIGN.md`.
+//! along with the `// SVELTE-4-COMPAT` callsites in `lib.rs`.
 
 use std::ops::Range;
 

@@ -70,7 +70,7 @@ pub(crate) fn emit_dom_action_decls(
         // source position via the token map. Without this, a typo'd
         // action name lands in synthesized scaffolding (no line_map
         // coverage) and the diagnostic mapper drops the diagnostic.
-        let prefix_len = (d.kind.as_str().len() + 1) as u32;
+        let prefix_len = d.kind.prefix_len_with_colon();
         let name_start = d.range.start + prefix_len;
         let name_end = name_start + action.len() as u32;
         let name_range = svn_core::Range::new(name_start, name_end);

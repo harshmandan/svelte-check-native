@@ -28,6 +28,36 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   the error the default `svelte-check` reports ("... can only be
   declared in the instance script"), unless `--disable-enhance` is set.
 
+- **A constant declared in an `{#each}` block is not taken for its
+  index.** `{@const}` and declaration tags inside `{#each}` were marked
+  as each-block bindings, so rules that treat the block's own item and
+  index specially fired or stayed silent on them.
+- **`bind:this={get, set}` in a JavaScript component.** The check for
+  the setter was written with a TypeScript cast, a syntax error in a
+  component without `lang="ts"`.
+- **A property missing from a slot prop is reported inside a `let:`
+  pattern.** `let:item={{ a, missing }}` lost the TS2339 on `missing`;
+  it is now reported on the name, as svelte-check reports it.
+- **`<!doctype>` is a void element for the lint rules,** as it is for
+  the compiler.
+- **The compiler bridge finds `svelte` from the directory that holds
+  it.** It ran one directory too high, which only worked because the
+  published `svelte/compiler` needs nothing beside it.
+
+#### TypeScript 7 mode
+
+- **`warningFilter` from the Svelte config is applied** to compiler
+  warnings.
+- **A project-wide compiler error holds back the type errors,** as
+  TypeScript does: with a bad option in the tsconfig, svelte-check
+  reports that error and the Svelte diagnostics only.
+- **A `preprocess` list with no script step does not transpile
+  TypeScript.** Components were read as if their scripts had been
+  transpiled, and `typescript_invalid_feature` errors (enums, parameter
+  properties) were missed.
+- Every bug fixture is now compared with svelte-check's own TypeScript
+  7 mode: 437 match, 6 differ for recorded reasons.
+
 ## [1.16.0]
 
 The `<style>` block is now checked as svelte-check checks it: the

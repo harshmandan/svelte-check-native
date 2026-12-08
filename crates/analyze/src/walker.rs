@@ -105,9 +105,10 @@ pub struct TemplateSummary {
     /// Bare `on:NAME` on a `<Component>` does NOT land here — that
     /// path goes through `has_bubbled_component_event` (different
     /// upstream emit, different consumer effect). `<svelte:document>`
-    /// is intentionally NOT mapped: upstream svelte2tsx's
-    /// `event-handler.ts` only handles Body / Window
-    /// (`DocumentEventMap` is omitted there too).
+    /// is intentionally NOT recorded: upstream svelte2tsx's
+    /// `event-handler.ts` has no Document arm, so it registers the
+    /// bubbled name with an `undefined` value instead of a
+    /// `DocumentEventMap` lookup, and we leave the name out.
     ///
     /// Names appear in walk order with no dedup — the caller
     /// dedupes when projecting (a duplicate key in a TS object type

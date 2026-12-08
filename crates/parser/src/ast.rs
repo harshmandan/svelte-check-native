@@ -161,13 +161,12 @@ pub enum InterpolationKind {
     /// typos, TS2339 on missing-property reads, etc.). Mirrors
     /// upstream svelte2tsx's `RawMustacheTag.ts`.
     AtHtml,
-    /// `{@render EXPR}` — snippet-render call (Svelte 5+). Emit produces a
-    /// bare `(EXPR);` expression statement so tsgo type-checks the snippet
-    /// call's arguments against the declared `Snippet<[…]>` parameter shape
-    /// (TS2304 on missing identifier, TS2554 on arity, TS2345 on arg type).
-    /// It does NOT currently assert that EXPR resolves to a snippet — that
-    /// would require a `__svn_ensure_snippet` ambient we don't yet declare
-    /// (see render_tag.rs header). Mirrors upstream's `RenderTag.ts`.
+    /// `{@render EXPR}` — snippet-render call (Svelte 5+). Emit produces
+    /// `__svn_ensure_snippet(EXPR);`. tsgo checks the call's arguments
+    /// against the snippet's declared `Snippet<[…]>` parameters (TS2304
+    /// on a missing identifier, TS2554 on arity, TS2345 on an argument
+    /// type), and the wrapper's parameter type rejects an EXPR that is
+    /// not a snippet call. Mirrors upstream's `RenderTag.ts`.
     AtRender,
     /// `{@debug a, b, …}` — debug interpolation. Emit produces one
     /// bare `(name);` per comma-separated identifier so tsgo

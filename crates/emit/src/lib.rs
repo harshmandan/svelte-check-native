@@ -81,7 +81,6 @@ pub use svelte2tsx_rejects::ConversionError;
 mod svelte2tsx_utils;
 mod void_block;
 // SVELTE-4-COMPAT: droppable submodule for Svelte-4 emit rewrites.
-// See design/phase_g/DESIGN.md.
 mod svelte4;
 mod sveltekit;
 mod util;

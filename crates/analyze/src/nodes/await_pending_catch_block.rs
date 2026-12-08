@@ -30,7 +30,7 @@ pub(crate) fn enter_then(v: &mut AnalyzeVisitor<'_>, bindings: &[BoundIdent]) {
 
 /// `{:catch e}` branch — error type is `any` (matches upstream
 /// `slot.ts:93`'s `__sveltets_2_any({})` resolution for CatchBlock
-/// owners). Round-8 follow-up #3: destructure leaves resolve to `any`
+/// owners). Destructure leaves resolve to `any`
 /// too — upstream walks each leaf through resolveDestructuringAssignment
 /// which returns `((${pattern}) => ${id})(any)` and TS narrows
 /// `any[…]` to `any`, so the per-leaf type is `any` regardless of

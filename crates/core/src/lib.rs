@@ -16,6 +16,8 @@
 //! - [`symbol`] — `Symbol`, a string interning type (currently re-exports
 //!   `smol_str::SmolStr`).
 //! - [`diagnostic`] — `Diagnostic`, `Severity`, `DiagnosticSource`.
+//! - [`notes`] — the notes a check run prints on stderr, kept so a run
+//!   answered from stored results can print them again.
 //! - [`sveltekit`] — single source of truth for SvelteKit path
 //!   classification (route components, route scripts, hooks, params).
 //! - [`synth_names`] — the `__svn_*` synthesized-name helpers (architecture rule #6).

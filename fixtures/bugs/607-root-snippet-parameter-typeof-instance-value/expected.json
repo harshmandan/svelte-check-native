@@ -1,0 +1,10 @@
+{
+    "errors": [
+        {
+            "file": "input.svelte",
+            "line": 13,
+            "column": 37,
+            "code": 2339
+        }
+    ]
+}

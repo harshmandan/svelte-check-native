@@ -38,6 +38,7 @@ pub fn snippet_globals(snippet: &SnippetBlock, source: &str) -> Vec<SmolStr> {
         seen: HashSet::new(),
         out: Vec::new(),
     };
+    collector.parameters(snippet.parameters_range);
     walk_with_visitor(&fragment, source, &mut collector);
     collector.out
 }
@@ -127,6 +128,31 @@ impl GlobalsCollector<'_> {
         }
     }
 
+    /// The values a snippet's parameter list reads from outside it: the
+    /// names in its default values, and the value behind each
+    /// `typeof name` in its type annotations. A type's own name is not
+    /// a value.
+    fn parameters(&mut self, range: Range) {
+        let Some(text) = self.source.get(range.start as usize..range.end as usize) else {
+            return;
+        };
+        if text.trim().is_empty() {
+            return;
+        }
+        let wrapped = format!("(({text}\n) => {{}});");
+        let alloc = oxc_allocator::Allocator::default();
+        let parsed = svn_parser::parse_script_body(&alloc, &wrapped, svn_parser::ScriptLang::Ts);
+        let mut bound = BoundNames(Vec::new());
+        bound.visit_program(&parsed.program);
+        let mut refs = ParameterRefs(Vec::new());
+        refs.visit_program(&parsed.program);
+        for name in refs.0 {
+            if !bound.0.contains(&name) {
+                self.reference(&name);
+            }
+        }
+    }
+
     fn attributes(&mut self, attrs: &[svn_parser::Attribute]) {
         for site in attribute_expression_sites(attrs) {
             match site {
@@ -202,6 +228,32 @@ impl<'a> Visit<'a> for RefNames {
     }
 }
 
+/// The value references of a parameter list (see
+/// [`GlobalsCollector::parameters`]).
+struct ParameterRefs(Vec<SmolStr>);
+
+impl<'a> Visit<'a> for ParameterRefs {
+    fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
+        self.0.push(SmolStr::from(it.name.as_str()));
+    }
+
+    fn visit_ts_type_reference(&mut self, it: &oxc_ast::ast::TSTypeReference<'a>) {
+        // The name is a type; only its arguments can hold a `typeof`.
+        if let Some(arguments) = &it.type_arguments {
+            self.visit_ts_type_parameter_instantiation(arguments);
+        }
+    }
+}
+
+/// The names a parameter list binds.
+struct BoundNames(Vec<SmolStr>);
+
+impl<'a> Visit<'a> for BoundNames {
+    fn visit_binding_identifier(&mut self, it: &oxc_ast::ast::BindingIdentifier<'a>) {
+        self.0.push(SmolStr::from(it.name.as_str()));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::snippet_globals;
@@ -229,5 +281,13 @@ mod tests {
             "<script lang=\"ts\"></script>{#snippet row(item: Item, i)}{#each item.kids as kid}{@const k = kid.id}<Card {kid} label={k} onclick={() => open(i)} />{/each}{@render inner()}{#snippet inner()}{count}{/snippet}{/snippet}",
         );
         assert_eq!(g, vec!["Card", "open", "count"]);
+    }
+
+    #[test]
+    fn a_typeof_or_default_in_the_parameters_is_a_global() {
+        let g = globals(
+            "<script lang=\"ts\"></script>{#snippet side(p: ReturnType<typeof parts>, n = start + 1, q: Kind<typeof p>)}{p}{/snippet}",
+        );
+        assert_eq!(g, vec!["parts", "start"]);
     }
 }

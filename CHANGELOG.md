@@ -87,6 +87,11 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   under svelte-check. Our shim declared `*.css`, `*.scss`, `*.postcss`
   and similar as modules, which hid it; those declarations are gone.
   Projects that load `vite/client` are unaffected.
+- **A top-level snippet whose parameter type uses `typeof` on a
+  script variable stays in that variable's scope.** In a component
+  with a module script, `{#snippet side(p: ReturnType<typeof parts>)}`
+  was moved to module scope, where `parts` does not exist: "Cannot
+  find name 'parts'".
 - **`// @ts-nocheck` at the top of a module script no longer turns off
   checking** when the component also has an instance script. Only the
   instance script's comment decides, as in svelte-check.
@@ -124,7 +129,7 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   transpiled, and `typescript_invalid_feature` errors (enums, parameter
   properties) were missed.
 - Every bug fixture is now compared with svelte-check's own TypeScript
-  7 mode: 448 match, 6 differ for recorded reasons.
+  7 mode: 449 match, 6 differ for recorded reasons.
 
 ## [1.16.0]
 

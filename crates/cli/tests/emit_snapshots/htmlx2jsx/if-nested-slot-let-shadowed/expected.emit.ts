@@ -19,6 +19,7 @@ function $$render_e40e2c10() {
                                 hello;
                             }
                         }
+                        Comp;
                     }
                     {
                         const __svn_C_ae = __svn_ensure_component(Comp);
@@ -29,6 +30,7 @@ function $$render_e40e2c10() {
                                 hello;
                             }
                         }
+                        Comp;
                     }
                     {
                         const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, hello } = __svn_inst_1a.$$slot_def["named1"]; $$_$$;
@@ -52,6 +54,7 @@ function $$render_e40e2c10() {
                             if ((hello)) {
                                 hello;
                             }
+                            Comp;
                         }
                     }
                     if ((hello)) {
@@ -64,6 +67,7 @@ function $$render_e40e2c10() {
                                     hello;
                                 }
                             }
+                            Comp;
                         }
                         {
                             const __svn_C_333 = __svn_ensure_component(Comp);
@@ -75,9 +79,11 @@ function $$render_e40e2c10() {
                                     hello;
                                 }
                             }
+                            Comp;
                         }
                     }
                 }
+                Comp;
             }
             if ((hi && bye)) {
                 {
@@ -87,6 +93,7 @@ function $$render_e40e2c10() {
                         const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo: bye } = __svn_inst_3ff.$$slot_def.default; $$_$$;
                         bye;
                     }
+                    Comp;
                 }
             } else if ((cool)) {
                 {
@@ -97,6 +104,7 @@ function $$render_e40e2c10() {
                         { svelteHTML.createElement("div", {});                             hello;
                         }
                     }
+                    Comp;
                 }
             } else {
                 {
@@ -107,6 +115,7 @@ function $$render_e40e2c10() {
                         { svelteHTML.createElement("div", {});                             hello;
                         }
                     }
+                    Comp;
                 }
             }
         }
@@ -169,6 +178,7 @@ function $$render_e40e2c10() {
                     }
                 }
             }
+            Comp;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

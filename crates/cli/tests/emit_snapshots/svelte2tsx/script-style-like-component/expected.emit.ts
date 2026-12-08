@@ -9,6 +9,7 @@ function $$render_e40e2c10() {
             const __svn_C_2b = __svn_ensure_component(Script);
             new __svn_C_2b({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
             { svelteHTML.createElement("p", {});             }
+            Script;
         }
         {
             const __svn_C_4a = __svn_ensure_component(Style);

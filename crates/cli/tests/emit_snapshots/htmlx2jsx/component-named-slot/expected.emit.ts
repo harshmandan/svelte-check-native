@@ -16,6 +16,7 @@ function $$render_e40e2c10() {
                         foo;
                         baz;
                         bla;
+                        Component;
                     }
                 }
                 {
@@ -25,8 +26,10 @@ function $$render_e40e2c10() {
                         const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, blubb } = __svn_inst_73.$$slot_def.default; $$_$$;
                         blubb;
                     }
+                    Component;
                 }
             }
+            Parent;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

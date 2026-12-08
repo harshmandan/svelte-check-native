@@ -8,6 +8,11 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An unresolved component is reported at its closing tag too.**
+  `<Missing>text</Missing>` with no `Missing` in scope gave one
+  "Cannot find name" where svelte-check gives two: one at the opening
+  tag and one at the name in `</Missing>`. A dotted `<ui.Nope>` with no
+  such member likewise. Error counts for such files now match.
 - **A nested `{#await}` no longer changes what the outer `{:then}` is
   typed from.** With an `{#await}` inside another's pending branch, an
   outer `{:then value}` forwarded as a slot prop was typed from the

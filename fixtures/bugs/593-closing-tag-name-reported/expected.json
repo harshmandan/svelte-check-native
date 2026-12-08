@@ -1,0 +1,35 @@
+{
+    "errors": [
+        {
+            "file": "input.svelte",
+            "line": 4,
+            "column": 1,
+            "code": 2304
+        },
+        {
+            "file": "input.svelte",
+            "line": 4,
+            "column": 15,
+            "code": 2304
+        },
+        {
+            "file": "input.svelte",
+            "line": 5,
+            "column": 4,
+            "code": 2339
+        },
+        {
+            "file": "input.svelte",
+            "line": 5,
+            "column": 18,
+            "code": 2339
+        },
+        {
+            "file": "input.svelte",
+            "line": 6,
+            "column": 1,
+            "code": 2304
+        }
+    ],
+    "_note": "svelte2tsx writes a component's name again where its closing tag stood, so a name that does not resolve is reported at the opening tag and at the closing tag: TS2304 twice for `<Missing>text</Missing>`, TS2339 twice for the missing member of `<ui.Nope>`. A self-closed `<Missing />` has no closing tag and is reported once. Positions (0-based, as machine-verbose prints them) as svelte-check 4.7.8 --tsgo reports them."
+}

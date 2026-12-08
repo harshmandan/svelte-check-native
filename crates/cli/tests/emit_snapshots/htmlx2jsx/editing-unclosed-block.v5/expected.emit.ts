@@ -19,6 +19,7 @@ function $$render_e40e2c10() {
                                 });
                                 /*svn:ignore_start*/const { f } = __svn_inst_54.$$prop_def;/*svn:ignore_end*/
                                 /*svn:ignore_start*/void f;/*svn:ignore_end*/
+                                Component;
                             }
                         }
                     }

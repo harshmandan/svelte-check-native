@@ -172,7 +172,8 @@ pub(crate) fn emit_component_node(
             let inner_close_indent = "    ".repeat(child_depth);
             let _ = writeln!(buf, "{inner_close_indent}}}");
         }
-        if opened_call_block {
+        if let Some(inst) = inst {
+            emit_closing_tag_name(buf, source, c, inst, depth);
             emit_component_call_close(buf, depth);
         }
         return;
@@ -196,9 +197,46 @@ pub(crate) fn emit_component_node(
         let inner_close_indent = "    ".repeat(child_depth);
         let _ = writeln!(buf, "{inner_close_indent}}}");
     }
-    if opened_call_block {
+    if let Some(inst) = inst {
+        emit_closing_tag_name(buf, source, c, inst, depth);
         emit_component_call_close(buf, depth);
     }
+}
+
+/// Write the component's name once more, as a statement mapped to the
+/// name in its closing tag. svelte2tsx does (`</Component>` becomes
+/// `Component}`), so a name that does not resolve is reported at the
+/// closing tag as well as at the opening one.
+///
+/// As there: nothing for a self-closed tag (a `/` before the final `>`),
+/// and the closing tag is the last `</Name` inside the component, which
+/// a component left unclosed does not have.
+fn emit_closing_tag_name(
+    buf: &mut EmitBuffer,
+    source: &str,
+    c: &svn_parser::Component,
+    inst: &svn_analyze::ComponentInstantiation,
+    depth: usize,
+) {
+    let svn_analyze::ComponentCtor::Ensured { root, .. } = &inst.ctor else {
+        return;
+    };
+    let (start, end) = (c.range.start as usize, c.range.end as usize);
+    let Some(text) = source.get(start..end) else {
+        return;
+    };
+    if text.as_bytes().get(text.len().wrapping_sub(2)) == Some(&b'/') {
+        return;
+    }
+    let Some(at) = text.rfind(&format!("</{}", c.name)) else {
+        return;
+    };
+    let name_start = (start + at + 2) as u32;
+    let name = svn_core::Range::new(name_start, name_start + c.name.len() as u32);
+    let inner = "    ".repeat(depth + 1);
+    buf.push_str(&inner);
+    buf.append_with_source(root.as_str(), name);
+    buf.push_str(";\n");
 }
 
 /// Emit the call-site scaffolding for one component instantiation as

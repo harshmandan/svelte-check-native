@@ -13,6 +13,7 @@ function $$render_e40e2c10() {
                 { svelteHTML.createElement("svelte:fragment", {});                     { svelteHTML.createElement("p", {});                     }
                 }
             }
+            Component;
         }
         {
             const __svn_C_a6 = __svn_ensure_component(Component);
@@ -31,6 +32,7 @@ function $$render_e40e2c10() {
                     }
                 }
             }
+            Component;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

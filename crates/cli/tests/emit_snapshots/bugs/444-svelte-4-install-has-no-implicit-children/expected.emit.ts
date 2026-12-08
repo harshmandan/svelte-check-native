@@ -11,6 +11,7 @@ function $$render_e40e2c10() {
             const __svn_C_69 = __svn_ensure_component(Select);
             new __svn_C_69({ target: __svn_any(), props: {"loadOptions": (search)} });
             { svelteHTML.createElement("span", {});             }
+            Select;
         }
     });
     void search;

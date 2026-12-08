@@ -15,11 +15,13 @@ function $$render_e40e2c10() {
                         new __svn_C_ba({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                         foo;
                         bar;
+                        Component;
                     }
                 }
                 { svelteHTML.createElement("div", {});                     foo;
                 }
             }
+            Parent;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

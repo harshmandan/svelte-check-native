@@ -91,6 +91,7 @@ function $$render_8d7b493f() {
             });
             /*svn:ignore_start*/const { row } = __svn_inst_46.$$prop_def;/*svn:ignore_end*/
             /*svn:ignore_start*/void row;/*svn:ignore_end*/
+            Child;
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

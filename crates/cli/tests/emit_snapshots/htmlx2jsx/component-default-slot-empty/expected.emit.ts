@@ -9,6 +9,7 @@ function $$render_e40e2c10() {
             {
                 const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, var: new_var, other_var } = __svn_inst_0.$$slot_def.default; $$_$$;
             }
+            Component;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

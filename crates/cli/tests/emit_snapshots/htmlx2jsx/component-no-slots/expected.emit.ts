@@ -6,6 +6,7 @@ function $$render_e40e2c10() {
         {
             const __svn_C_0 = __svn_ensure_component(Component);
             new __svn_C_0({ target: __svn_any(), props: {"someProp": (true)} });
+            Component;
         }
         {
             const __svn_C_28 = __svn_ensure_component(Component);

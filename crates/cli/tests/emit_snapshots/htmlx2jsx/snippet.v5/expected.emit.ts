@@ -56,6 +56,7 @@ function $$render_e40e2c10() {
             /*svn:ignore_start*/void bar;/*svn:ignore_end*/
             { svelteHTML.createElement("div", {});                 asd;
             }
+            Component;
         }
         {
             const __svn_C_181 = __svn_ensure_component(List);
@@ -83,10 +84,12 @@ function $$render_e40e2c10() {
             /*svn:ignore_start*/const { row, await_inside } = __svn_inst_181.$$prop_def;/*svn:ignore_end*/
             /*svn:ignore_start*/void row;/*svn:ignore_end*/
             /*svn:ignore_start*/void await_inside;/*svn:ignore_end*/
+            List;
         }
         {
             const __svn_C_219 = __svn_ensure_component(List);
             new __svn_C_219({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
+            List;
         }
         {
             const __svn_C_23c = __svn_ensure_component(List);
@@ -111,6 +114,7 @@ function $$render_e40e2c10() {
             /*svn:ignore_start*/void row1;/*svn:ignore_end*/
             /*svn:ignore_start*/void row2;/*svn:ignore_end*/
             { svelteHTML.createElement("p", {});             }
+            List;
         }
         __svn_ensure_snippet(children());
     });

@@ -17,6 +17,7 @@ function $$render_e40e2c10() {
                         {
                             const __svn_C_9a = __svn_ensure_component(ButtonBadge);
                             new __svn_C_9a({ target: __svn_any(), props: {"slot": "badge"} });
+                            ButtonBadge;
                         }
                         };
                         return __svn_snippet_return();
@@ -25,6 +26,7 @@ function $$render_e40e2c10() {
             });
             /*svn:ignore_start*/const { badge } = __svn_inst_72.$$prop_def;/*svn:ignore_end*/
             /*svn:ignore_start*/void badge;/*svn:ignore_end*/
+            Button;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

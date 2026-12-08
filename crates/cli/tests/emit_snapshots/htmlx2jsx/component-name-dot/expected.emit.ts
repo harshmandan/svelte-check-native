@@ -10,6 +10,7 @@ function $$render_e40e2c10() {
         {
             const __svn_C_19 = __svn_ensure_component(Dotted.ComponentName);
             new __svn_C_19({ target: __svn_any(), props: {} });
+            Dotted.ComponentName;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

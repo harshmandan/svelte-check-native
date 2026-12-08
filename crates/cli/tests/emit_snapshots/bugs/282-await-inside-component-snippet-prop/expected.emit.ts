@@ -80,6 +80,7 @@ function $$render_e40e2c10() {
             });
             /*svn:ignore_start*/const { children } = __svn_inst_a5.$$prop_def;/*svn:ignore_end*/
             /*svn:ignore_start*/void children;/*svn:ignore_end*/
+            Wrapper;
         }
         {
             const __svn_C_164 = __svn_ensure_component(Row);
@@ -102,6 +103,7 @@ function $$render_e40e2c10() {
             });
             /*svn:ignore_start*/const { row } = __svn_inst_164.$$prop_def;/*svn:ignore_end*/
             /*svn:ignore_start*/void row;/*svn:ignore_end*/
+            Row;
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

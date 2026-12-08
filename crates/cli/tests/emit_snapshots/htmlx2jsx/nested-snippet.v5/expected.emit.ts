@@ -81,6 +81,7 @@ function $$render_e40e2c10() {
             /*svn:ignore_start*/const { foo } = __svn_inst_1f7.$$prop_def;/*svn:ignore_end*/
             /*svn:ignore_start*/void foo;/*svn:ignore_end*/
             __svn_ensure_snippet(foo());
+            Component;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

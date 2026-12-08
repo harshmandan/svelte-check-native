@@ -13,6 +13,7 @@ function $$render_e40e2c10() {
                     __svn_create_slot("default", { n, thing, bla });
                 }
             }
+            Component;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: { 'default': { n: (__svn_instance_of(Component).$$slot_def['default'].name), thing: (__svn_instance_of(Component).$$slot_def['default'].thing), bla: ((({ bla }) => bla)(__svn_instance_of(Component).$$slot_def['default'].whatever)) } }, bindings: /** @type {string} */ (''), exports: {} };

@@ -12,6 +12,7 @@ function $$render_e40e2c10() {
                 {
                     const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, t } = __svn_inst_3f.$$slot_def.default; $$_$$;
                 }
+                Test;
             }
         }
     });

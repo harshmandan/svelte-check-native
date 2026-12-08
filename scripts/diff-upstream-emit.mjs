@@ -380,13 +380,15 @@ function renameSynthesised(text) {
 
 function normalize(text) {
     text = renameSynthesised(text);
-    // svelte2tsx ends a component's block with the bare tag name
-    // (`… } Component}`), a reference for editor navigation with no
-    // effect on types. Taken out while the white space is still there:
+    // Both emits end a component's block with the bare tag name, mapped
+    // to the closing tag (`… } Component}` there, `Component;` on its
+    // own line here). It is a statement, not one of the constructs
+    // compared, and sits inside those that hold a component (a snippet
+    // prop's body). Taken out while the white space is still there:
     // without it `return x }` reads as one name before the brace. A tag
     // name is capitalised, dotted or namespaced.
     text = text.replace(
-        /([})]);?(\s*)(?:[A-Z][\w$.]*|[a-z_$][\w$]*[.:][\w$.:]*)\s*\}/g,
+        /([})]);?(\s*)(?:[A-Z][\w$.]*|[a-z_$][\w$]*[.:][\w$.:]*)\s*;?\s*\}/g,
         '$1$2}'
     );
     let s = '';

@@ -44,6 +44,7 @@ function $$render_e40e2c10() {
             const __svn_inst_f3 = new __svn_C_f3({ target: __svn_any(), props: {"type": "text", "value": (test)} });
             /*svn:ignore_start*/void (() => { test = __svn_any(null); });/*svn:ignore_end*/
             __svn_inst_f3.$$bindings = 'value';
+            Input;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

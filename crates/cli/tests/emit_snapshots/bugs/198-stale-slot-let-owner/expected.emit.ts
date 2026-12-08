@@ -83,8 +83,10 @@ function $$render_e40e2c10() {
                     {
                         __svn_create_slot("default", { a: (thing) });
                     }
+                    Bar;
                 }
             }
+            Wrapper;
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: { 'default': { a: ((__svn_instance_of(Wrapper).$$slot_def['x'].thing)) } }, bindings: undefined as any as string, exports: undefined as any as ({}) };

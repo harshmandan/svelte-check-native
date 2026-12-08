@@ -7,11 +7,13 @@ function $$render_e40e2c10() {
             const __svn_C_0 = __svn_ensure_component(Button);
             const __svn_inst_0 = new __svn_C_0({ target: __svn_any(), props: {} });
             __svn_inst_0.$on("click", () => {});
+            Button;
         }
         {
             const __svn_C_1b = __svn_ensure_component(Radio);
             const __svn_inst_1b = new __svn_C_1b({ target: __svn_any(), props: {} });
             __svn_inst_1b.$on("click", () => {});
+            Radio;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {(({ "click": (__SvnComponentEvents<typeof Button>["click"] | __SvnComponentEvents<typeof Radio>["click"]) })) & { [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

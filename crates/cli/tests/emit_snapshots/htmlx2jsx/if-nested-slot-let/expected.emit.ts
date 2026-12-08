@@ -11,6 +11,7 @@ function $$render_e40e2c10() {
                     const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo } = __svn_inst_10.$$slot_def.default; $$_$$;
                     foo;
                 }
+                Comp;
             }
             if ((hi && bye)) {
                 {
@@ -20,6 +21,7 @@ function $$render_e40e2c10() {
                         const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo: bar } = __svn_inst_55.$$slot_def.default; $$_$$;
                         bar;
                     }
+                    Comp;
                 }
             } else if ((cool)) {
                 {
@@ -30,6 +32,7 @@ function $$render_e40e2c10() {
                         { svelteHTML.createElement("div", {});                             foo;
                         }
                     }
+                    Comp;
                 }
             } else {
                 {
@@ -40,6 +43,7 @@ function $$render_e40e2c10() {
                         { svelteHTML.createElement("div", {});                             bar;
                         }
                     }
+                    Comp;
                 }
             }
         }

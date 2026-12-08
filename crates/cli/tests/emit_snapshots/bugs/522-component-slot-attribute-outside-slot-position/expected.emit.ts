@@ -47,6 +47,7 @@ function $$render_1022469d() {
             });
             /*svn:ignore_start*/const { badge } = __svn_inst_68.$$prop_def;/*svn:ignore_end*/
             /*svn:ignore_start*/void badge;/*svn:ignore_end*/
+            Parent;
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -107,8 +108,10 @@ function $$render_9fdb7408() {
                         const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, item } = __svn_inst_51.$$slot_def.default; $$_$$;
                         item.toFixed();
                     }
+                    Legacy;
                 }
             }
+            Legacy;
         }
         {
             const __svn_C_98 = __svn_ensure_component(Legacy);
@@ -121,6 +124,7 @@ function $$render_9fdb7408() {
                     }
                 }
             }
+            Legacy;
         }
         {
             const __svn_C_fb = __svn_ensure_component(Legacy);
@@ -131,8 +135,10 @@ function $$render_9fdb7408() {
                     const __svn_C_103 = __svn_ensure_component(Legacy);
                     new __svn_C_103({ target: __svn_any(), props: {children: () => __svn_snippet_return()} });
                     item.toUpperCase();
+                    Legacy;
                 }
             }
+            Legacy;
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -188,6 +194,7 @@ function $$render_3bffcff5() {
                 const __svn_C_86 = __svn_ensure_component(Badge);
                 new __svn_C_86({ target: __svn_any(), props: {"slot": (name)} });
             }
+            Parent;
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -230,6 +237,7 @@ function $$render_e40e2c10() {
             });
             /*svn:ignore_start*/const { badge } = __svn_inst_81.$$prop_def;/*svn:ignore_end*/
             /*svn:ignore_start*/void badge;/*svn:ignore_end*/
+            Parent;
         }
         {
             const __svn_C_cd = __svn_ensure_component(Parent);
@@ -239,6 +247,7 @@ function $$render_e40e2c10() {
                     new __svn_C_da({ target: __svn_any(), props: {"slot": "badge"} });
                 }
             }
+            Parent;
         }
         {
             const __svn_C_100 = __svn_ensure_component(Badge);
@@ -252,6 +261,7 @@ function $$render_e40e2c10() {
                     new __svn_C_130({ target: __svn_any(), props: {"slot": "badge"} });
                 }
             }
+            Parent;
         }
         {
             const __svn_C_162 = __svn_ensure_component(Parent);
@@ -262,6 +272,7 @@ function $$render_e40e2c10() {
                         {
                             const __svn_C_17c = __svn_ensure_component(Badge);
                             new __svn_C_17c({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "slot": "badge"} });
+                            Badge;
                         }
                         };
                         return __svn_snippet_return();
@@ -270,6 +281,7 @@ function $$render_e40e2c10() {
             });
             /*svn:ignore_start*/const { badge } = __svn_inst_162.$$prop_def;/*svn:ignore_end*/
             /*svn:ignore_start*/void badge;/*svn:ignore_end*/
+            Parent;
         }
         {
             const __svn_C_1ae = __svn_ensure_component(Parent);
@@ -283,6 +295,7 @@ function $$render_e40e2c10() {
                     }
                 }
             }
+            Parent;
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: __svn_$$bindings(''), exports: undefined as any as ({}) };

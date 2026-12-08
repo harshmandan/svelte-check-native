@@ -57,6 +57,7 @@ function $$render_e40e2c10() {
                     }
                 }
             }
+            Component;
         }
         {
             const __svn_C_530 = __svn_ensure_component(Component);
@@ -102,6 +103,7 @@ function $$render_e40e2c10() {
                     sum;
                 }
             }
+            Component;
         }
         {
             const __svn_C_911 = __svn_ensure_component(Component);
@@ -119,6 +121,7 @@ function $$render_e40e2c10() {
                     sum;
                 }
             }
+            Component;
         }
     });
     void box;

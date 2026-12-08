@@ -16,6 +16,7 @@ function $$render_1d364517() {
                 const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, foo } = __svn_inst_9a.$$slot_def.default; $$_$$;
                 foo.name.toUpperCase();
             }
+            Nested;
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

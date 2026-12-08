@@ -11,10 +11,12 @@ function $$render_e40e2c10() {
         {
             const __svn_C_33 = __svn_ensure_component(Component);
             new __svn_C_33({ target: __svn_any(), props: {"prop": ()} });
+            Component;
         }
         {
             const __svn_C_53 = __svn_ensure_component(Component);
             new __svn_C_53({ target: __svn_any(), props: {} });
+            Component;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

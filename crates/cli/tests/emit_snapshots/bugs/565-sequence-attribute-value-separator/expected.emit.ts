@@ -661,6 +661,7 @@ function $$render_c55e61a1() {
             });
             /*svn:ignore_start*/const { foo } = __svn_inst_54.$$prop_def;/*svn:ignore_end*/
             /*svn:ignore_start*/void foo;/*svn:ignore_end*/
+            Child;
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -823,6 +824,7 @@ function $$render_b33117b4() {
         {
             const __svn_C_54 = __svn_ensure_component(Child);
             new __svn_C_54({ target: __svn_any(), props: {children: () => __svn_snippet_return(), "a": s, 2,} });
+            Child;
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
@@ -859,6 +861,7 @@ function $$render_a51255f9() {
             });
             /*svn:ignore_start*/const { foo } = __svn_inst_54.$$prop_def;/*svn:ignore_end*/
             /*svn:ignore_start*/void foo;/*svn:ignore_end*/
+            Child;
         }
     });
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };

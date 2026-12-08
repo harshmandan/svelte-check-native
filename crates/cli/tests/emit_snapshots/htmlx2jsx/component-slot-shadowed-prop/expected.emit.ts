@@ -21,6 +21,7 @@ function $$render_e40e2c10() {
                         new __svn_C_169({ target: __svn_any(), props: {children: () => __svn_snippet_return(), subthing} });
                         thing;
                         subthing;
+                        Sub;
                     }
                 }
                 {
@@ -31,8 +32,10 @@ function $$render_e40e2c10() {
                         thing;
                         subthing;
                     }
+                    Sub;
                 }
             }
+            Component;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

@@ -23,6 +23,7 @@ function $$render_e40e2c10() {
                                     new __svn_C_65({ target: __svn_any(), props: {} });
                                 }
                             }
+                            Component;
                         }
                         };
                         return __svn_snippet_return();
@@ -31,6 +32,7 @@ function $$render_e40e2c10() {
             });
             /*svn:ignore_start*/const { badge } = __svn_inst_0.$$prop_def;/*svn:ignore_end*/
             /*svn:ignore_start*/void badge;/*svn:ignore_end*/
+            Parent;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };

@@ -14,6 +14,7 @@ function $$render_e40e2c10() {
                     }
                 }
             }
+            Component;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: { 'default': { a: (__svn_instance_of(Component).$$slot_def['b'].a) } }, bindings: /** @type {string} */ (''), exports: {} };

@@ -21,6 +21,7 @@ function $$render_e40e2c10() {
                 const { /*Ωignore_startΩ*/$$_$$/*Ωignore_endΩ*/, c } = __svn_inst_89.$$slot_def.default; $$_$$;
                 c;
             }
+            Component;
         }
         {
             const $$_value = await (promise);

@@ -56,6 +56,7 @@ __svn_inst_20b.$on("click", (handler));
 // let comment
 item } = __svn_inst_20b.$$slot_def.default; $$_$$;
             }
+            Component;
         }
     });
     return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: __svn_$$bindings(''), exports: {} };

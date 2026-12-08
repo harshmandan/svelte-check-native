@@ -1,0 +1,22 @@
+{
+    "errors": [
+        {
+            "file": "input.svelte",
+            "line": 16,
+            "column": 4,
+            "code": "animation_invalid_placement"
+        },
+        {
+            "file": "input.svelte",
+            "line": 19,
+            "column": 4,
+            "code": 2578
+        },
+        {
+            "file": "input.svelte",
+            "line": 23,
+            "column": 4,
+            "code": 2578
+        }
+    ]
+}

@@ -80,6 +80,10 @@ pub fn parse(stdout: &str) -> Vec<RawDiagnostic> {
                         diagnostic.span_length = Some(len);
                         break;
                     }
+                    // The next diagnostic's underline is not this one's.
+                    if parse_header(ahead.trim()).is_some() {
+                        break;
+                    }
                 }
             }
             out.push(diagnostic);

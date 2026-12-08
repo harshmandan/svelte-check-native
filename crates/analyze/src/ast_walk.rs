@@ -1,12 +1,12 @@
 //! Shared AST-walking helpers consumed by multiple analyze + emit passes.
 //!
-//! Per `notes/PARITY_TESTING_PLAN.md` P3, hand-rolled `match Statement::*`
-//! recursion duplicates a generated visitor we don't have. The first piece
+//! Hand-rolled `match Statement::*` recursion duplicates a generated
+//! visitor we don't have. The first piece
 //! to pull out of the duplication is `collect_function_body_stmts`, which
 //! had byte-identical copies in `analyze::props` and
-//! `emit::svelte2tsx_nodes::component_events` — every R14/R15 review round had to
-//! land its descent fix in two places. Keeping the recursion in one
-//! module means a new oxc enum variant only adds one match arm, not seven.
+//! `emit::svelte2tsx_nodes::component_events` — every descent fix had to
+//! land in two places. Keeping the recursion in one module means a new oxc
+//! enum variant only adds one match arm, not seven.
 
 use oxc_ast::ast::{
     ArrowFunctionBody, Declaration, Expression, ForStatementInit, Statement, VariableDeclaration,
@@ -177,12 +177,10 @@ pub fn collect_function_body_stmts<'a, 'b>(
         Expression::TSInstantiationExpression(t) => {
             collect_function_body_stmts(&t.expression, out);
         }
-        // Round-Parity #4a: enumerate every remaining Expression
-        // variant explicitly so the compiler enforces a decision when
-        // oxc adds new variants. Pre-fix the wildcard `_ => {}` arm
-        // would silently swallow new node kinds and the walker would
-        // miss any function bodies they hold (the same regression
-        // class P3 was meant to end).
+        // Every remaining Expression variant is listed explicitly so
+        // the compiler forces a decision when oxc adds one. A wildcard
+        // `_ => {}` arm would silently swallow new node kinds and the
+        // walker would miss any function bodies they hold.
         //
         // Optional chains: pierce into the underlying call/member.
         Expression::ChainExpression(c) => {

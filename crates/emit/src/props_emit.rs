@@ -445,11 +445,11 @@ pub(crate) fn write_slots_field_type(
                 }
                 svn_analyze::SlotAttr::Spread { expr } => {
                     // `<slot {...row}>` carries the spread's expression
-                    // through `write_slot_attr_expr_inner`. The Type-
-                    // form arm (round-8 #1) emits `undefined as any as
-                    // (T)` so the wrap becomes
-                    // `...(undefined as any as (T))` — syntactically
-                    // valid AND projects the right element shape.
+                    // through `write_slot_attr_expr_inner`. The Type-form
+                    // arm emits `undefined as any as (T)` so the wrap
+                    // becomes `...(undefined as any as (T))` —
+                    // syntactically valid AND projects the right element
+                    // shape.
                     out.push_str("...(");
                     write_slot_attr_expr_inner(out, source, expr, is_ts);
                     out.push(')');
@@ -548,16 +548,14 @@ fn write_slot_attr_expr_inner(
             out.push_str(v);
         }
         svn_analyze::SlotAttrExpr::Resolved(svn_analyze::ResolvedSlotExpr::Type(t)) => {
-            // Round-8 follow-up #1: this arm is only reached via the
-            // Spread case (`<slot {...row}>` whose `row` is shadowed
-            // and rewrites to a type-form). The Prop case strips
-            // Type() at the outer `write_slot_attr_expr` and never
-            // reaches this inner writer for Type. Pre-fix this arm
-            // wrote nothing — the spread emitted as `...()` (empty),
-            // which is a syntax error inside an object literal.
-            // Emit a typed cast so the spread becomes
-            // `...(undefined as any as (T))` (JS: the JSDoc-cast
-            // equivalent).
+            // This arm is only reached via the Spread case (`<slot
+            // {...row}>` whose `row` is shadowed and rewrites to a
+            // type-form). The Prop case strips Type() at the outer
+            // `write_slot_attr_expr` and never reaches this inner writer
+            // for Type. Writing nothing would emit the spread as `...()`
+            // (empty), which is a syntax error inside an object literal.
+            // Emit a typed cast so the spread becomes `...(undefined as
+            // any as (T))` (JS: the JSDoc-cast equivalent).
             write_type_valued_expr(out, t, is_ts);
         }
     }

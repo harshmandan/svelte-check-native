@@ -1,12 +1,11 @@
 //! SvelteKit path classification — single source of truth.
 //!
-//! Five sites in this repo previously implemented overlapping subsets of
-//! "is this a kit file? what kind?" and "how do we normalise a kit
-//! path?" rules: `cli/kit_files.rs`, `cli/svelte_config.rs`,
-//! `emit/kit_inject.rs`, `emit/sveltekit.rs`, and
-//! `typecheck/kit_types_mirror.rs`. Round 3 F4, Round 4 G4 / G5 each
-//! fixed one site without touching the others; the next bug followed
-//! the same pattern, so the route classification lives here once.
+//! Several files need overlapping subsets of the "is this a kit file? what
+//! kind?" and "how do we normalise a kit path?" rules:
+//! `cli/svelte_config.rs`, `emit/kit_inject.rs`, `emit/sveltekit.rs`, and
+//! `typecheck/kit_types_mirror.rs`. Separate copies drift apart when one is
+//! fixed and the others are not, so the route classification lives here
+//! once.
 //!
 //! ### What lives here
 //!
@@ -772,8 +771,8 @@ mod tests {
     // `/работа/src/routes/+page.ts`) should still classify, since
     // the basename + ASCII-only suffix-match against
     // `src/hooks.server` / `src/params` are insensitive to the
-    // bytes elsewhere. Pre-fix, `path.to_str()` returned None on
-    // non-UTF-8 input and dropped these silently.
+    // bytes elsewhere. Going through `path.to_str()` would return
+    // None on non-UTF-8 input and drop the file silently.
     #[test]
     fn non_ascii_path_components_still_classify() {
         let kit = classify(&p("/работа/src/routes/+page.ts"), &settings()).unwrap();

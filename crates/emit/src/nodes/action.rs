@@ -52,13 +52,17 @@ pub(crate) fn emit_dom_action_decls(
         format!("'{tag_name}'")
     };
     let first = *action_counter;
-    for attr in attributes {
+    for (attr_index, attr) in attributes.iter().enumerate() {
         let svn_parser::Attribute::Directive(d) = attr else {
             continue;
         };
         if d.kind != svn_parser::DirectiveKind::Use {
             continue;
         }
+        // The comments written around the directive go with its
+        // statement, so a `// @ts-expect-error` above `use:` applies
+        // to the action call.
+        let comments = svn_analyze::comment_thread(attributes, attr_index, source);
         let index = *action_counter;
         *action_counter += 1;
         let action = d.name.as_str();
@@ -90,6 +94,7 @@ pub(crate) fn emit_dom_action_decls(
                 // TokenMapEntry covering the params overlay span maps
                 // back to the user's `use:ACTION={...}` expression_range
                 // at emit time.
+                crate::nodes::comment::write_leading_comments(buf, source, &comments);
                 let _ = write!(
                     buf,
                     "{indent}const __svn_action_{index} = __svn_ensure_action("
@@ -99,8 +104,10 @@ pub(crate) fn emit_dom_action_decls(
                 buf.push_str(", (");
                 buf.append_with_source(params, *expression_range);
                 buf.push_str(")));\n");
+                crate::nodes::comment::write_trailing_comments(buf, source, &comments);
             }
             _ => {
+                crate::nodes::comment::write_leading_comments(buf, source, &comments);
                 let _ = write!(
                     buf,
                     "{indent}const __svn_action_{index} = __svn_ensure_action("
@@ -108,6 +115,7 @@ pub(crate) fn emit_dom_action_decls(
                 buf.append_with_source(action, name_range);
                 write_action_element_argument(buf, tag_arg.as_str(), name_range);
                 buf.push_str("));\n");
+                crate::nodes::comment::write_trailing_comments(buf, source, &comments);
             }
         }
     }

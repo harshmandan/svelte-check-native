@@ -14,16 +14,18 @@
 //! to add definite-assignment / type-narrow scaffolding.
 //!
 //! Our equivalent lives in [`svn_analyze::find_store_refs_with_bindings`]
-//! (`crates/analyze/src/store.rs`). A lightweight source scanner collects
-//! `$NAME` sigils whose base name matches a top-level binding, returning a
-//! `Vec<SmolStr>` of base names; the emit consumes the result via:
+//! (`crates/analyze/src/store.rs`). An oxc visitor (`StoreRefProbe`)
+//! collects every `$NAME` identifier reference whose base name is a
+//! top-level binding and returns the names, `$` included, as a
+//! `Vec<SmolStr>`. `lib.rs` strips the `$` into `store_bases`; the emit
+//! consumes the result via:
 //!
 //! - The default-export shape's `Awaited<ReturnType<typeof
 //!   $$render>>['exports']` projection naturally preserves the
 //!   `Writable<T>` shape via the body-local `typeof <name>` reference.
 //!
 //! No separate "ImplicitStoreValues" struct exists in our tree; the
-//! analysis output is a `Vec<SmolStr>` of base names, threaded through
-//! `apply_script_body_rewrites` in `lib.rs`.
+//! base names are threaded through `apply_script_body_rewrites` in
+//! `script_body_rewrites.rs`.
 //!
 //! This file exists for parity navigation.

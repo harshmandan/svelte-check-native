@@ -285,35 +285,29 @@ fn fragment_has_element_where(
     false
 }
 
-/// SVELTE-4-COMPAT — v0.3 Item 3. Detect whether the component has a
-/// `$$Events` interface or type declaration in its instance or module
-/// script via an AST walk over the parsed scripts. When true, the
-/// default-export declaration intersects with
-/// the `__svn_events` events marker so consumers resolve to
-/// `__svn_ensure_component`'s typed overload and get narrowed
+/// SVELTE-4-COMPAT. Detect whether the component has a `$$Events`
+/// interface or type declaration in its instance script via an AST walk
+/// over the parsed script. When true, the default-export declaration
+/// intersects with the `__svn_events` events marker so consumers resolve
+/// to `__svn_ensure_component`'s typed overload and get narrowed
 /// `$on("evt", handler)` signatures.
 ///
-/// Reviewer follow-up #3a: pre-fix this scanned the raw source for
-/// the substrings `"interface $$Events"` / `"type $$Events "`
-/// (with trailing space), which (a) false-fired on comments and
-/// string literals containing those phrases, (b) silently missed
-/// `type $$Events=…` (no whitespace before `=`) and `type
-/// $$Events<T>=…` (generic), and (c) missed
-/// `export interface $$Events { … }` in some forms. AST-based
-/// detection covers every well-formed declaration shape and stays
-/// blind to comments / strings / unrelated identifiers.
+/// Detection walks the AST, not the raw source: a substring scan for
+/// `"interface $$Events"` / `"type $$Events "` false-fires on comments and
+/// string literals containing those phrases and misses `type $$Events=…`
+/// (no whitespace before `=`) and `type $$Events<T>=…` (generic). The AST
+/// walk covers every well-formed declaration shape and stays blind to
+/// comments / strings / unrelated identifiers.
 pub(crate) fn has_strict_events_ast(
     parsed_instance: Option<&svn_parser::ParsedScript<'_>>,
     _parsed_module: Option<&svn_parser::ParsedScript<'_>>,
 ) -> bool {
-    // Reviewer follow-up #5 (round 4): pre-fix this also scanned
-    // the module script. Upstream svelte2tsx
-    // (`processModuleScriptTag.ts:119`) explicitly REJECTS a
-    // `$$Events` declaration in `<script module>` — only the
-    // instance script's declaration is the strict-event opt-in.
-    // Recognizing the module-script form would silently widen
-    // the event surface based on a declaration upstream wouldn't
-    // allow.
+    // Only the instance script is scanned. Upstream svelte2tsx
+    // (`processModuleScriptTag.ts:119`) explicitly REJECTS a `$$Events`
+    // declaration in `<script module>` — only the instance script's
+    // declaration is the strict-event opt-in. Recognizing the
+    // module-script form would silently widen the event surface based on a
+    // declaration upstream wouldn't allow.
     //
     // We don't currently surface a diagnostic for the
     // module-script case (lint-level concern, deferred). Ignore
@@ -388,7 +382,7 @@ fn statement_declares_events(stmt: &oxc_ast::ast::Statement<'_>) -> bool {
     statement_declares_named_type(stmt, "$$Events")
 }
 
-/// SlotHandler PLAN Stage 5: detect an `interface $$Slots` /
+/// Detect an `interface $$Slots` /
 /// `type $$Slots` declaration in the instance script via AST. When
 /// present, the render-fn return's `slots:` field uses `$$Slots`
 /// instead of the synthesised slot-defs (mirrors upstream's

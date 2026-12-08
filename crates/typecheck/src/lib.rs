@@ -2821,9 +2821,9 @@ mod tests {
 
     // --- TokenMapEntry / translate_position coverage ------------------
     //
-    // Sanity-floor tests for the byte-span machinery introduced in v0.3
-    // Item 1. Verbatim-block LineMapEntry behavior is tested above;
-    // these exercise the new token-map path, the fallback chain
+    // Sanity-floor tests for the byte-span machinery.
+    // Verbatim-block LineMapEntry behavior is tested above;
+    // these exercise the token-map path, the fallback chain
     // (token miss → line-map → drop), the "tightest wins" rule, and
     // the helper conversion functions (position_to_byte /
     // byte_to_position) in isolation.

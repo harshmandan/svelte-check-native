@@ -1475,14 +1475,12 @@ impl TreeBuilder {
         source: &str,
         lang: svn_parser::document::ScriptLang,
     ) {
-        // Pattern walking moved to `svn_analyze::template_scope` so
-        // analyze and lint share a single primitive (round-3 F5,
-        // round-4 G6/G9 each landed parallel fixes in both walkers
-        // before unification). The helper returns ordered bindings
-        // plus the source ranges of any `AssignmentPattern` defaults
-        // — defaults walk in the PARENT scope here so a
-        // `{ a = b }` default's `b` resolves to a parent binding,
-        // not the just-declared `a`.
+        // Pattern walking lives in `svn_analyze::template_scope` so
+        // analyze and lint share a single primitive. The helper returns
+        // ordered bindings plus the source ranges of any
+        // `AssignmentPattern` defaults — defaults walk in the PARENT scope
+        // here so a `{ a = b }` default's `b` resolves to a parent
+        // binding, not the just-declared `a`.
         let pb = svn_analyze::template_scope::collect_pattern_bindings(pat, offset);
         for b in &pb.bindings {
             let bid = self.declare(

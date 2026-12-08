@@ -59,7 +59,7 @@ function $$render_e40e2c10() {
     });
     void outer;
     void inner;
-    return { props: undefined as any as ({ outer: Promise<{ name: string }>; inner: Promise<number>; }), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: { 'default': { foo: ((__svn_unwrap_promise_like(outer))) } }, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as ({ outer: Promise<{ name: string }>; inner: Promise<number>; }), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: { 'default': { foo: (__svn_unwrap_promise_like(outer)) } }, bindings: undefined as any as string, exports: undefined as any as ({}) };
 }
 $$render_e40e2c10;
 interface $$IsomorphicComponent {

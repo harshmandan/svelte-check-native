@@ -6,6 +6,13 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **A note when `.svelte-kit/types` is out of date.** When a route has
+  no generated types, generated types exist for a route that is gone,
+  or a load module changed after its generated copy, a line on stderr
+  says so and names `svelte-kit sync`. Diagnostics are not changed.
+
 ### Fixed
 
 - **An unresolved component is reported at its closing tag too.**
@@ -44,6 +51,30 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   it.** It ran one directory too high, which only worked because the
   published `svelte/compiler` needs nothing beside it.
 
+- **A comment before `use:`, `transition:`, `in:`, `out:` or `animate:`
+  applies to that directive.** `// @ts-expect-error` written above one
+  of these in a tag did not suppress its error, and an unused directive
+  comment in a tag was not reported. Both now match svelte-check.
+- **`// @ts-nocheck` at the top of a module script no longer turns off
+  checking** when the component also has an instance script. Only the
+  instance script's comment decides, as in svelte-check.
+- **A slot prop that indexes with an each-block item is typed.**
+  `<slot v={map[item.id]} />` inside `{#each}` left `item` unresolved.
+- **`<div is={expr}>` drops the component from the type check,** as
+  svelte-check does: svelte2tsx cannot convert it.
+- **`attribute_avoid_is` is reported for `is={expr}` and `{is}`,** not
+  only for `is="text"`.
+- **`state_referenced_locally` sees through `as`, `satisfies` and `!`**
+  around a `$state(...)` initializer.
+- **`customElement: true` in the Svelte config is honoured by the lint
+  pass.** A `<svelte:options customElement>` no longer draws
+  `options_missing_custom_element`, and every component is treated as a
+  custom element.
+- **`--diagnostic-sources` accepts only `js`, `svelte` and `css`,** as
+  svelte-check does. `ts`, `typescript` and other letter cases used to
+  enable the JavaScript source; they are now dropped like any unknown
+  name.
+
 #### TypeScript 7 mode
 
 - **`warningFilter` from the Svelte config is applied** to compiler
@@ -56,7 +87,7 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   transpiled, and `typescript_invalid_feature` errors (enums, parameter
   properties) were missed.
 - Every bug fixture is now compared with svelte-check's own TypeScript
-  7 mode: 437 match, 6 differ for recorded reasons.
+  7 mode: 442 match, 6 differ for recorded reasons.
 
 ## [1.16.0]
 

@@ -103,9 +103,9 @@ fn explicit_output_machine_verbose_wins_over_claudecode_default() {
 
 /// `--threshold error` is a PRINT-TIME filter only: it suppresses the
 /// per-diagnostic WARNING lines but must NOT zero out the COMPLETED
-/// warning count or the `--fail-on-warnings` exit decision. (Pre-fix,
-/// the filter ran before counting, so `--threshold error
-/// --fail-on-warnings` exited 0 with warnings present — a false-clean.)
+/// warning count or the `--fail-on-warnings` exit decision. Filtering
+/// before counting would let `--threshold error --fail-on-warnings`
+/// exit 0 with warnings present — a false-clean.
 #[test]
 fn threshold_error_keeps_warning_count_and_fail_on_warnings() {
     let bin = env!("CARGO_BIN_EXE_svelte-check-native");

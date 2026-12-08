@@ -115,12 +115,11 @@ pub struct TemplateSummary {
     /// is fine but noisy).
     pub bubbled_dom_events: SmallVec<BubbledDomEvent, 2>,
     /// Bare `<Child on:NAME />` directives on components — each
-    /// re-dispatches Child's NAME event up to the wrapper's own
-    /// consumers. Reviewer follow-up #2: pre-fix the walker only
-    /// flagged `has_bubbled_component_event` and recorded the local
-    /// `$on(...)` for child-event-name validation, but the wrapper's
-    /// own `$$Events` surface didn't carry the bubbled name —
-    /// consumers of the wrapper saw nothing.
+    /// re-dispatches Child's NAME event up to the wrapper's own consumers.
+    /// Recorded so the wrapper's own `$$Events` surface carries the
+    /// bubbled name; `has_bubbled_component_event` and the local
+    /// `$on(...)` alone would leave the wrapper's consumers seeing
+    /// nothing.
     ///
     /// Emit projects each entry into `events_alias_body` via
     /// `__SvnComponentEvents<typeof <component_root>>["<name>"]`.
@@ -425,13 +424,12 @@ pub struct OnEventDirective {
     /// `on:click`). Modifiers are stripped — runtime behavior, no
     /// type signature impact.
     pub event_name: SmolStr,
-    /// Source range of the event NAME itself in the directive's
-    /// source slice — used by emit to push a TokenMapEntry on the
-    /// synthesised `"NAME"` string literal. Reviewer follow-up #1
-    /// added this so TS2345 firing on a bubbled-event name the child
-    /// doesn't declare maps back to the source `on:NAME` position
-    /// rather than getting filtered by the synth-scaffolding source-
-    /// map filter.
+    /// Source range of the event NAME itself in the directive's source
+    /// slice — used by emit to push a TokenMapEntry on the synthesised
+    /// `"NAME"` string literal, so TS2345 firing on a bubbled-event name
+    /// the child doesn't declare maps back to the source `on:NAME`
+    /// position rather than getting filtered by the synth-scaffolding
+    /// source-map filter.
     pub name_range: Range,
     /// Source range of the handler expression. Empty (start == end)
     /// when the user wrote `on:event` with no `={…}` value — bare

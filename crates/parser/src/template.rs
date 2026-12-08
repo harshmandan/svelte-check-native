@@ -2472,9 +2472,8 @@ mod tests {
     #[test]
     fn await_short_then_with_trailing_catch() {
         // `{#await p then v} body {:catch} fallback {/await}` — Svelte
-        // grammar allows `:catch` after a then-short-form. Pre-fix this
-        // tripped UnterminatedElement{await} because the parser bailed
-        // at `{:catch}` expecting `{/await}`.
+        // grammar allows `:catch` after a then-short-form, so the
+        // parser must not demand `{/await}` when it reaches `{:catch}`.
         let frag = parse_ok("{#await p then v}<b/>{:catch}<c/>{/await}");
         let Node::AwaitBlock(b) = &frag.nodes[0] else {
             unreachable!()

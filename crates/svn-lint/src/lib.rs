@@ -179,6 +179,10 @@ pub fn lint_file_or_exception(
         .compile_options
         .as_ref()
         .map_or(CustomRendererOption::Off, |check| check.custom_renderer);
+    ctx.custom_element_option = options
+        .compile_options
+        .as_ref()
+        .is_some_and(|check| check.custom_element);
     ctx.ts_scripts_transpiled = options.ts_scripts_transpiled;
     ctx.preprocess_configured = options.preprocess_configured;
     ctx.styles_preprocessed = options.styles_preprocessed;
@@ -218,6 +222,10 @@ pub fn lint_parsed<'src>(
         .compile_options
         .as_ref()
         .map_or(CustomRendererOption::Off, |check| check.custom_renderer);
+    ctx.custom_element_option = options
+        .compile_options
+        .as_ref()
+        .is_some_and(|check| check.custom_element);
     ctx.ts_scripts_transpiled = options.ts_scripts_transpiled;
     ctx.preprocess_configured = options.preprocess_configured;
     ctx.styles_preprocessed = options.styles_preprocessed;

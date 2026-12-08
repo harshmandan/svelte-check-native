@@ -103,7 +103,7 @@ struct Cli {
     output: Option<String>,
 
     /// Diagnostic-source filter: comma-separated subset of
-    /// `ts,js,svelte,css`.
+    /// `js,svelte,css`.
     #[arg(long = "diagnostic-sources")]
     diagnostic_sources: Option<String>,
 
@@ -955,26 +955,15 @@ struct DiagnosticSources {
     css: bool,
 }
 
-// `DiagnosticSources::all()` previously existed as a default
-// constructor — now subsumed by parse_diagnostic_sources(None) which
-// only enables the sources we actually support (js + svelte; css is
-// reserved but not yet implemented).
-
-/// Parse `--diagnostic-sources "js,svelte"` into our enabled-source set.
+/// Parse `--diagnostic-sources "js,svelte"` into the enabled sources.
 ///
-/// Returns `Err` with a user-facing message when an unsupported source
-/// is requested (currently `css` — we don't ship a CSS linter yet).
-/// Empty entries are skipped silently. Unknown entries warn-and-continue.
-///
-/// When `spec` is `None`, all currently-supported sources are enabled.
+/// As svelte-check does, only the exact names `js`, `css` and `svelte`
+/// count; empty and unknown entries are dropped. Without the option
+/// every source is on.
 fn parse_diagnostic_sources(spec: Option<&str>) -> Result<DiagnosticSources, String> {
     let Some(spec) = spec else {
-        // Default = upstream's `['js', 'css', 'svelte']`. `css` carries
-        // no CSS linting on our side (out of scope), but it is not
-        // inert: it is half the condition that decides whether entry
-        // records are seeded, and therefore the `<N> FILES`
-        // denominator. Defaulting it off left our option set differing
-        // from upstream's for no benefit.
+        // Every source is on by default, matching svelte-check's
+        // `['js', 'css', 'svelte']`.
         return Ok(DiagnosticSources {
             js: true,
             svelte: true,
@@ -987,24 +976,11 @@ fn parse_diagnostic_sources(spec: Option<&str>) -> Result<DiagnosticSources, Str
         css: false,
     };
     for entry in spec.split(',') {
-        let entry = entry.trim().to_lowercase();
-        match entry.as_str() {
-            "js" | "ts" | "javascript" | "typescript" => sources.js = true,
+        match entry.trim() {
+            "js" => sources.js = true,
             "svelte" => sources.svelte = true,
-            // Only the exact spelling `css` counts, matching upstream's
-            // `filter(s => ['js','css','svelte'].includes(s))`. The
-            // `scss`/`sass`/`less`/`postcss` spellings used to map here
-            // too, which seeded entry records — and so changed the FILES
-            // denominator — where upstream drops them as unknown. CSS
-            // linting itself remains out of scope; the source only gates
-            // entry seeding.
             "css" => sources.css = true,
-            "" => {}
-            // Unknown entries are dropped silently, matching upstream's
-            // `.filter(s => diagnosticSources.includes(s))` (options.ts).
-            other => {
-                let _ = other;
-            }
+            _ => {}
         }
     }
     Ok(sources)
@@ -3850,46 +3826,39 @@ mod tests {
 
     #[test]
     fn diagnostic_sources_default_matches_upstream() {
-        // Upstream's default is `['js', 'css', 'svelte']`. `css` carries
-        // no CSS linting here, but it is half the condition that decides
-        // whether entry records are seeded — and so the FILES
-        // denominator — which is why the default has to match.
+        // svelte-check's default is `['js', 'css', 'svelte']`.
         let s = parse_diagnostic_sources(None).unwrap();
         assert!(s.js && s.svelte && s.css);
     }
 
     #[test]
-    fn diagnostic_sources_explicit_ts_svelte() {
-        let s = parse_diagnostic_sources(Some("ts,svelte")).unwrap();
+    fn diagnostic_sources_explicit_names() {
+        let s = parse_diagnostic_sources(Some("js, svelte")).unwrap();
         assert!(s.js && s.svelte && !s.css);
-    }
-
-    #[test]
-    fn diagnostic_sources_css_accepted_no_op() {
-        // `css` accepts silently (it was a hard error pre-2026-04-26).
-        // Many monorepo CI scripts pass `ts,svelte,css` template-fashion,
-        // and rejecting outright blocked migrations from upstream.
-        let s = parse_diagnostic_sources(Some("ts,svelte,css")).unwrap();
+        let s = parse_diagnostic_sources(Some("js,svelte,css")).unwrap();
         assert!(s.js && s.svelte && s.css);
     }
 
     #[test]
-    fn diagnostic_sources_css_dialect_aliases_are_unknown() {
-        // Upstream filters against exactly `['js', 'css', 'svelte']`, so
-        // `scss`/`sass`/`less`/`postcss` are dropped as unknown. Routing
-        // them to `css` seeded entry records and moved the FILES
-        // denominator where upstream leaves it alone.
-        for alias in ["scss", "sass", "less", "postcss"] {
-            let s = parse_diagnostic_sources(Some(alias)).unwrap();
-            assert!(!s.css, "{alias} must not enable the css source");
+    fn diagnostic_sources_other_spellings_are_dropped() {
+        // svelte-check keeps only the exact names `js`, `css` and
+        // `svelte`: `ts`, another letter case, and the style dialects
+        // enable nothing, and an unknown name is no error.
+        for other in [
+            "ts",
+            "typescript",
+            "JS",
+            "Svelte",
+            "scss",
+            "sass",
+            "less",
+            "postcss",
+        ] {
+            let s = parse_diagnostic_sources(Some(other)).unwrap();
+            assert!(!s.js && !s.svelte && !s.css, "{other} must enable nothing");
         }
-    }
-
-    #[test]
-    fn diagnostic_sources_unknown_entry_warns_not_errors() {
-        // Unknown entries print to stderr and continue (no Err return).
-        let s = parse_diagnostic_sources(Some("ts,frobnicate,svelte")).unwrap();
-        assert!(s.js && s.svelte);
+        let s = parse_diagnostic_sources(Some("js,frobnicate,svelte")).unwrap();
+        assert!(s.js && s.svelte && !s.css);
     }
 
     #[test]

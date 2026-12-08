@@ -145,9 +145,7 @@ pub struct CheckInput {
     pub line_map: Vec<LineMapEntry>,
     /// Token-level byte-span mappings from emit — synthesized overlay
     /// spans back to source byte spans. Takes precedence over
-    /// `line_map` during diagnostic translation. Empty for Kit files
-    /// and currently empty for Svelte files too (v0.3 Item 1 is pure
-    /// plumbing; emit sites start pushing in follow-up PRs).
+    /// `line_map` during diagnostic translation. Empty for Kit files.
     pub token_map: Vec<TokenMapEntry>,
     /// Byte offsets of each line's start in the generated overlay. Used
     /// to translate a tsgo `(line, column)` into an overlay byte

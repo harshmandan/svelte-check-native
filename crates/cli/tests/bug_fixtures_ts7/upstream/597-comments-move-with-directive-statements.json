@@ -1,0 +1,8 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR input.svelte:16:4 [animation_invalid_placement]",
+    "ERROR input.svelte:19:4 [2578]",
+    "ERROR input.svelte:23:4 [2578]"
+  ]
+}

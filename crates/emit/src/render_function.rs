@@ -396,7 +396,7 @@ pub(crate) fn emit_render_body_return(
     // buffer at its splice site — see [`write_slots_field_type`] for
     // shape. Single-line output, so bypassing EmitBuffer's line
     // tracker via `raw_string_mut()` is safe.
-    // SlotHandler PLAN Stage 5: when the user declared `interface
+    // When the user declared `interface
     // $$Slots` / `type $$Slots` in the instance script, their
     // declaration is authoritative — emit `undefined as any as
     // $$Slots` instead of the synthesised slot-defs (mirrors

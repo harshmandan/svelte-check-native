@@ -7,7 +7,7 @@
 //! |---|---|---|
 //! | Declaration | `$: b = count * 2` (b not yet declared) | `let b = __svn_invalidate(() => (count * 2));` |
 //! | Re-assignment | `$: count = total * 2` (count declared earlier) | `count = __svn_invalidate(() => (total * 2));` (drop label, thunk-wrap RHS) |
-//! | Statement / block | `$: { … }`, `$: console.log(a)`, `$: count += 1` | `{ $: … };` (plain block wrapper) |
+//! | Statement / block | `$: { … }`, `$: console.log(a)`, `$: count += 1` | `;() => { $: … };` (uninvoked arrow wrapper) |
 //!
 //! Compound assignments (`+=`, etc.) fall into the "Statement / block"
 //! row by construction: they fail the plain-`=` guard (upstream's

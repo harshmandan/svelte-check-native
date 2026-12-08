@@ -1,0 +1,7 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "WARNING input.svelte:3:16 [state_referenced_locally]",
+    "WARNING input.svelte:3:23 [state_referenced_locally]"
+  ]
+}

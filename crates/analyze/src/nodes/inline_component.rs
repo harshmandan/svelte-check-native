@@ -701,12 +701,10 @@ fn collect_attribute(
                 });
             }
             Attribute::Shorthand(s) => {
-                // R-Conv #19 (D-ii fix #3): anchor 2353 / 2322 on the
-                // NAME (`o` of `{only_bind}`), not the opening brace.
-                // Upstream LS's reverse-map for `<Foo {only_bind} />`
-                // points at the prop name's first byte — matches
-                // `bindings` fixture line 28 col 8 vs ours pre-fix
-                // col 7.
+                // Anchor 2353 / 2322 on the NAME (`o` of `{only_bind}`),
+                // not the opening brace. Upstream LS's reverse-map for
+                // `<Foo {only_bind} />` points at the prop name's first
+                // byte.
                 let inner = source
                     .get(s.range.start as usize + 1..s.range.end as usize)
                     .unwrap_or("");
@@ -747,16 +745,13 @@ fn collect_attribute(
                         // `on:event` with no value — bare re-dispatch
                         // (event bubbling from sub-component).
                         //
-                        // Reviewer follow-up #1: push an
-                        // `OnEventDirective` with an empty range so
-                        // emit produces `$inst.$on("event", () => {})`
-                        // — type-checks the bubbled-event name against
-                        // the child's declared Events surface. Pre-fix
-                        // we only set `has_bubbled_component_event`
-                        // and skipped the $on call entirely, so a
-                        // bubbled event with a NAME the child doesn't
-                        // declare passed silently. Mirrors upstream
-                        // svelte2tsx's `EventHandler.ts:147` shape.
+                        // Push an `OnEventDirective` with an empty range
+                        // so emit produces `$inst.$on("event", () => {})`
+                        // — type-checks the bubbled-event name against the
+                        // child's declared Events surface, so a bubbled
+                        // event with a NAME the child doesn't declare is
+                        // reported. Mirrors upstream svelte2tsx's
+                        // `EventHandler.ts:147` shape.
                         //
                         // The `has_bubbled_component_event` flag stays
                         // — it drives the OUTER component's
@@ -788,7 +783,7 @@ fn collect_attribute(
                             return;
                         };
                         summary.has_bubbled_component_event = true;
-                        // Reviewer follow-up #2: also record the
+                        // Also record the
                         // (event_name, component_root) pair so the
                         // wrapper's own `$$Events` surface carries the
                         // bubbled name. Emit projects via
@@ -824,9 +819,10 @@ fn collect_attribute(
                 // in addition so the component-local emit can
                 // reference it.
                 //
-                // The `bind:NAME={getter, setter}` get/set form
-                // (`BindPair`) is handled by the dedicated branch
-                // below — it never reaches this `bind:this` arm.
+                // `bind:this={getter, setter}` is handled in this arm
+                // too: the setter is recorded so emit can call it with
+                // the instance. The get/set form of any other
+                // `bind:NAME` has its own branch further down.
                 if d.kind == svn_parser::DirectiveKind::Bind && d.name.as_str() == "this" {
                     if let Some(svn_parser::DirectiveValue::Expression {
                         expression_range, ..
@@ -863,14 +859,11 @@ fn collect_attribute(
                     // the prior entry so the bind: expression is the
                     // final authority.
                     props.retain(|p| p.name() != Some(&target));
-                    // R-Conv #1: anchor diagnostics on the property
-                    // NAME (`prop` in `bind:prop={…}`), not the
-                    // whole `bind:prop={…}` slice. Upstream's LS
-                    // reverse-mapping for component-bind sites
-                    // points at the name (`$store-bind` fixture's
-                    // expected col 16 = start of `prop`, not col 11
-                    // = start of `bind:`). Using `d.range` here
-                    // anchored 5 chars too early.
+                    // Anchor diagnostics on the property NAME (`prop` in
+                    // `bind:prop={…}`), not the whole `bind:prop={…}`
+                    // slice. Upstream's LS reverse-mapping for
+                    // component-bind sites points at the start of `prop`;
+                    // `d.range` starts at `bind:`, 5 chars too early.
                     let name_start = d.range.start + d.kind.prefix_len_with_colon();
                     let name_end = name_start + target.len() as u32;
                     let name_range = svn_core::Range::new(name_start, name_end);
@@ -890,7 +883,7 @@ fn collect_attribute(
                     if let Some(ident) = simple_identifier_in(source, *expression_range) {
                         component_bind_widen_targets.push(ident);
                     }
-                    // R-Conv #19 (D-ii fix #4): record the prop NAME +
+                    // Record the prop NAME +
                     // `bind:NAME` source range so emit can write
                     // `__svn_inst_N.$$bindings = 'NAME';` post-instance
                     // for the literal-Bindings union check.
@@ -914,12 +907,11 @@ fn collect_attribute(
                     // Bare `bind:NAME` is `bind:NAME={NAME}` — same
                     // widening trailer as the explicit form.
                     component_bind_widen_targets.push(target.clone());
-                    // R-Conv #19 (D-ii fix #3): anchor diagnostics on
-                    // the NAME, not the `bind:` prefix. Mirrors the
-                    // explicit-expression arm at line 2324 — upstream
-                    // LS's reverse-map points at the prop name (e.g.
-                    // `bindings` fixture line 27 col 12 = `o` of
-                    // `only_bind`, not col 7 = `b` of `bind:`).
+                    // Anchor diagnostics on the NAME, not the `bind:`
+                    // prefix, as the explicit-expression arm above does —
+                    // upstream LS's reverse-map points at the prop name
+                    // (for `bind:only_bind`, the `o` of `only_bind`, not
+                    // the `b` of `bind:`).
                     let name_start = d.range.start + d.kind.prefix_len_with_colon();
                     let name_end = name_start + target.len() as u32;
                     let name_range = svn_core::Range::new(name_start, name_end);

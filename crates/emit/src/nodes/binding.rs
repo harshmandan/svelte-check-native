@@ -240,7 +240,7 @@ pub(crate) fn emit_element_bind_checks_inline(
         };
         buf.push_str(&indent);
         target.write_head(buf);
-        // R-Conv #20: for `<svelte:element this={tagExpr} bind:this={target}>`
+        // For `<svelte:element this={tagExpr} bind:this={target}>`
         // narrow the RHS through `svelteHTML.createElement(tagExpr, {})` so
         // when `tagExpr` is a literal type (e.g. `'div'`), TS resolves the
         // return to `HTMLDivElement` instead of the loose `HTMLElement`

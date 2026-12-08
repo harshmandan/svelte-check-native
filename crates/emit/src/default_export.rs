@@ -143,15 +143,12 @@ pub(crate) fn emit_default_export_declarations_ts(
     // against this shape but breaks against an iso interface (whose
     // `new(...)` ctor sig the inner arrow can't satisfy).
     //
-    // Threlte's instancing pattern (gap-A discovery, 2026-04-27) is
-    // the canonical example. See `design/gap_a_iso_extraction/` for
-    // tsgo-validated repro.
+    // Threlte's instancing pattern is the canonical example.
     if should_emit_fn_component_shape(fragment, generics, has_events, runes_mode) {
-        // Round-9 follow-up #1: fn-shape doesn't carry the typed-
-        // events marker (upstream's `__sveltets_2_fn_component` is a
-        // plain `Component<P, X, B>` with no events channel). For
-        // type-ref-only typed dispatchers — which round-8 #4 keeps
-        // on fn-shape — this means consumer-side `<Comp on:foo>`
+        // The fn-shape doesn't carry the typed-events marker (upstream's
+        // `__sveltets_2_fn_component` is a plain `Component<P, X, B>` with
+        // no events channel). For type-ref-only typed dispatchers — which
+        // stay on fn-shape — this means consumer-side `<Comp on:foo>`
         // resolves through `__svn_ensure_component`'s lax untyped
         // overload, matching upstream.
         emit_fn_component_default_export(buf, render_name);
@@ -422,24 +419,19 @@ fn should_emit_fn_component_shape(
 /// Emit `Component<P, X, B>` default export — the
 /// `__sveltets_2_fn_component`-equivalent shape.
 ///
-/// `Bindings` is passed as `''` (empty literal) to satisfy Svelte's
-/// `Bindings extends keyof Props | ''` constraint without requiring
-/// per-binding-name tracking. Loses no information today: our render
-/// fn types `bindings` as `string` regardless of declared binds, so
-/// projecting through wouldn't add detail.
+/// `Bindings` is the render function's `bindings` field, projected the
+/// same way as props and exports. In runes mode that field is the
+/// literal union of the `$bindable()` prop names, so a consumer's
+/// `bind:` on a prop that is not bindable is rejected.
 ///
-/// Round-9 follow-up #1: the fn-shape NEVER carries an `__svn_events`
-/// marker. Upstream's `__sveltets_2_fn_component` returns a plain
-/// `Component<P, X, B>` with no events channel — consumer-side `$on`
-/// resolves through the lax `(event: string, handler) => any`
-/// overload. Pre-fix native attached the marker when any synth
-/// events surface existed, which was wrong for the type-ref-only
-/// typed dispatcher case (kept on fn-shape post round-8 #4 but
-/// previously got the marker, narrowing `$on` more strictly than
-/// upstream). Bubbled-DOM events disqualify fn-shape entirely
-/// (round-8 #4's gate routes them to iso shape), so the original
-/// "bubbled-DOM-event narrow-path" rationale for the marker is
-/// satisfied at the iso shape's marker emit site, not here.
+/// The fn-shape NEVER carries an `__svn_events` marker. Upstream's
+/// `__sveltets_2_fn_component` returns a plain `Component<P, X, B>` with
+/// no events channel — consumer-side `$on` resolves through the lax
+/// `(event: string, handler) => any` overload. A marker here would narrow
+/// `$on` more strictly than upstream for a component whose only typed
+/// dispatcher takes a type reference, which stays on fn-shape. Bubbled-DOM
+/// events disqualify fn-shape entirely and go to the iso shape, which
+/// emits its own marker.
 fn emit_fn_component_default_export(buf: &mut EmitBuffer, render_name: &SmolStr) {
     let _ = writeln!(
         buf,
@@ -453,13 +445,12 @@ fn emit_fn_component_default_export(buf: &mut EmitBuffer, render_name: &SmolStr)
         buf,
         "    Awaited<ReturnType<typeof {render_name}>>['exports'],"
     );
-    // R-Conv #19 (D-ii fix #4): project the `bindings` field from the
-    // render fn instead of a hardcoded `''`. The render fn now emits
+    // Project the `bindings` field from the render fn. The render fn emits
     // `__svn_$$bindings('a', 'b')` for runes-mode components (literal
-    // union of `$bindable()` prop names) — projecting it through the
-    // 3rd generic threads that union to consumer-side `inst.$$bindings
-    // = 'NAME'` post-instance checks, where TS2322 fires when NAME
-    // isn't bindable.
+    // union of `$bindable()` prop names) — projecting it through the 3rd
+    // generic threads that union to consumer-side `inst.$$bindings =
+    // 'NAME'` post-instance checks, where TS2322 fires when NAME isn't
+    // bindable.
     let _ = writeln!(
         buf,
         "    Awaited<ReturnType<typeof {render_name}>>['bindings']"

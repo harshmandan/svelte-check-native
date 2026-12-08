@@ -62,6 +62,12 @@ pub fn sync_mirror(layout: &CacheLayout) -> std::io::Result<Option<PathBuf>> {
     if !user_types_root.is_dir() {
         return Ok(None);
     }
+    if let Some(reason) = out_of_date(&layout.workspace) {
+        svn_core::notes::say(format!(
+            "svelte-check-native: .svelte-kit/types looks out of date ({reason}). \
+             Types of route data may be wrong until `svelte-kit sync` runs."
+        ));
+    }
     let mirror_root = layout.kit_types_mirror_dir();
     // Pull the user-source needle list from the centralised primitive
     // so the rewriter stays in lockstep with discovery's classifier.
@@ -135,6 +141,87 @@ pub fn sync_mirror(layout: &CacheLayout) -> std::io::Result<Option<PathBuf>> {
         }
     }
     Ok(if wrote_any { Some(mirror_root) } else { None })
+}
+
+/// Why the generated types under `.svelte-kit/types` cannot describe
+/// the routes as they are now, or `None` when nothing says so.
+///
+/// `svelte-kit sync` writes one `$types.d.ts` per route directory and,
+/// beside it, a `proxy+page.ts`-style copy of each TypeScript load
+/// module that the types are read from. Three things show the folder
+/// was written for other sources: types for a route that is gone, a
+/// route that has no types, and a load module changed after its copy
+/// was made. The check reports what it sees and changes nothing: the
+/// types are still used as they are, as svelte-check uses them.
+fn out_of_date(workspace: &Path) -> Option<String> {
+    let routes = workspace.join("src").join("routes");
+    let types = workspace
+        .join(".svelte-kit")
+        .join("types")
+        .join("src")
+        .join("routes");
+    if !routes.is_dir() || !types.is_dir() {
+        return None;
+    }
+    let shown = |path: &Path| {
+        path.strip_prefix(workspace)
+            .unwrap_or(path)
+            .display()
+            .to_string()
+    };
+    for entry in walkdir::WalkDir::new(&types)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let Ok(rel) = path.strip_prefix(&types) else {
+            continue;
+        };
+        if entry.file_type().is_file() && name == "$types.d.ts" {
+            let route = routes.join(rel.parent().unwrap_or(Path::new("")));
+            if !route.is_dir() {
+                return Some(format!("{} no longer exists", shown(&route)));
+            }
+        } else if entry.file_type().is_file()
+            && let Some(module) = name.strip_prefix("proxy")
+        {
+            let source = routes.join(rel).with_file_name(module);
+            let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+            match (modified(&source), modified(path)) {
+                (None, _) => return Some(format!("{} no longer exists", shown(&source))),
+                (Some(source_time), Some(copy_time)) if source_time > copy_time => {
+                    return Some(format!("{} changed after it was generated", shown(&source)));
+                }
+                _ => {}
+            }
+        }
+    }
+    for entry in walkdir::WalkDir::new(&routes)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        if !entry.file_type().is_file()
+            || !entry
+                .file_name()
+                .to_str()
+                .is_some_and(|n| n.starts_with('+'))
+        {
+            continue;
+        }
+        let Some(route) = entry.path().parent() else {
+            continue;
+        };
+        let Ok(rel) = route.strip_prefix(&routes) else {
+            continue;
+        };
+        if !types.join(rel).join("$types.d.ts").is_file() {
+            return Some(format!("{} has no generated types", shown(route)));
+        }
+    }
+    None
 }
 
 /// Re-anchor every relative module specifier in a generated
@@ -479,5 +566,78 @@ mod glob_rewrite_tests {
     fn returns_none_for_unrelated_glob() {
         assert!(find_kit_types_segment("src/**/*.ts").is_none());
         assert!(find_kit_types_segment("**/*.svelte").is_none());
+    }
+}
+
+#[cfg(test)]
+mod out_of_date_tests {
+    use super::out_of_date;
+    use std::fs;
+
+    fn workspace() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("src/routes/a")).unwrap();
+        fs::create_dir_all(root.join(".svelte-kit/types/src/routes/a")).unwrap();
+        fs::write(root.join("src/routes/+page.svelte"), "").unwrap();
+        fs::write(root.join("src/routes/a/+page.ts"), "").unwrap();
+        fs::write(root.join(".svelte-kit/types/src/routes/$types.d.ts"), "").unwrap();
+        fs::write(root.join(".svelte-kit/types/src/routes/a/$types.d.ts"), "").unwrap();
+        fs::write(
+            root.join(".svelte-kit/types/src/routes/a/proxy+page.ts"),
+            "",
+        )
+        .unwrap();
+        dir
+    }
+
+    #[test]
+    fn types_written_for_these_routes_are_current() {
+        assert_eq!(out_of_date(workspace().path()), None);
+    }
+
+    #[test]
+    fn a_route_without_types_a_removed_route_and_a_removed_module() {
+        let dir = workspace();
+        fs::create_dir_all(dir.path().join("src/routes/b")).unwrap();
+        fs::write(dir.path().join("src/routes/b/+server.ts"), "").unwrap();
+        assert_eq!(
+            out_of_date(dir.path()).as_deref(),
+            Some("src/routes/b has no generated types")
+        );
+
+        let dir = workspace();
+        fs::remove_file(dir.path().join("src/routes/a/+page.ts")).unwrap();
+        assert_eq!(
+            out_of_date(dir.path()).as_deref(),
+            Some("src/routes/a/+page.ts no longer exists")
+        );
+
+        let dir = workspace();
+        fs::remove_dir_all(dir.path().join("src/routes/a")).unwrap();
+        assert!(out_of_date(dir.path()).is_some_and(|r| r.ends_with("no longer exists")));
+    }
+
+    #[test]
+    fn a_load_module_changed_after_its_copy() {
+        let dir = workspace();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+        fs::File::options()
+            .write(true)
+            .open(dir.path().join("src/routes/a/+page.ts"))
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+        assert_eq!(
+            out_of_date(dir.path()).as_deref(),
+            Some("src/routes/a/+page.ts changed after it was generated")
+        );
+    }
+
+    #[test]
+    fn a_project_without_generated_types_is_not_judged() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("src/routes")).unwrap();
+        assert_eq!(out_of_date(dir.path()), None);
     }
 }

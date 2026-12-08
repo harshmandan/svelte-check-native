@@ -218,7 +218,7 @@ pub(crate) fn collect_slot_def(
                 });
             }
             A::Spread(spread) => {
-                // SlotHandler PLAN Stage 3: `<slot {...rest}>` —
+                // `<slot {...rest}>` —
                 // spreads survive as object-spread entries. The
                 // expression must resolve through the same OXC
                 // rewriter (when `rest` is shadowed) or splice

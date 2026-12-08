@@ -586,14 +586,11 @@ fn unquoted_value_ends(scanner: &Scanner<'_>) -> bool {
 /// An unquoted attribute value: text and `{…}` chunks up to whitespace,
 /// a quote, `=`, `<`, `>`, a backtick or the self-closing `/>`.
 fn parse_unquoted_value(scanner: &mut Scanner<'_>) -> Option<AttrValue> {
-    // Unquoted literal value — read until whitespace/>/, but
-    // also recognize `{…}` interpolations so the user-visible
-    // shape of `foo=hi{bar}hi` mirrors the quoted form
-    // (`foo="hi{bar}hi"`). Reviewer follow-up #4: pre-fix
-    // this parser produced ONE Text part with the literal
-    // string content `hi{bar}hi` — the `{bar}` interpolation
-    // was never extracted as an expression and downstream
-    // emit silently typed it as a literal substring.
+    // Unquoted literal value — read until whitespace/>/, but also
+    // recognize `{…}` interpolations so the user-visible shape of
+    // `foo=hi{bar}hi` mirrors the quoted form (`foo="hi{bar}hi"`): `{bar}`
+    // becomes an Expression part, not literal text, so emit type-checks
+    // it.
     //
     // Mirrors the quoted-value parser at `parse_quoted_value`
     // above: flush a Text chunk on `{`, scan the mustache
@@ -929,8 +926,9 @@ mod tests {
 
     #[test]
     fn whitespace_around_equals_is_one_valued_attr() {
-        // Svelte allows `class = "foo"` (whitespace around `=`). Pre-fix
-        // this parsed as boolean `class` + a stray `foo` attribute.
+        // Svelte allows `class = "foo"` (whitespace around `=`). It is
+        // one attribute with a value, not a boolean `class` plus a
+        // stray `foo` attribute.
         let attrs = parse_ok(r#"class = "foo""#);
         assert_eq!(attrs.len(), 1, "got {attrs:?}");
         let Attribute::Plain(a) = &attrs[0] else {
@@ -944,7 +942,7 @@ mod tests {
     #[test]
     fn unquoted_value_keeps_bare_slash() {
         // `href=/foo` — a bare `/` is part of an unquoted value; only
-        // `/>` terminates it. Pre-fix the `/` ended the value, leaving
+        // `/>` terminates it. Ending the value at the `/` would leave
         // `href` empty and `/foo` to misparse.
         let src = "href=/foo";
         let attrs = parse_ok(src);
@@ -1147,11 +1145,9 @@ mod tests {
         // Tailwind v4's important modifier prefix `!` (e.g. `!font-semibold`
         // → `font-semibold !important`). Svelte's compiler accepts any
         // non-terminator byte after `class:`, so the `!` must round-trip
-        // as part of the directive name. Pre-fix the scanner allowlist
-        // didn't include `!`, the name truncated at `class:`, the rest
-        // fell through to `parse_named_attribute` recovery, and
-        // `font-semibold` ended up as a plain attribute → tsgo flagged
-        // TS2353 against the element's prop type. See gh#14.
+        // as part of the directive name. If the name stopped at
+        // `class:`, `font-semibold` would become a plain attribute and
+        // tsgo would flag TS2353 against the element's prop type.
         let attrs = parse_ok("class:!font-semibold={unread}");
         assert_eq!(attrs.len(), 1, "got {:?}", attrs);
         let Attribute::Directive(d) = &attrs[0] else {

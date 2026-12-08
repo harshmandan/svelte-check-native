@@ -5,6 +5,8 @@ function $$render_e40e2c10() {
     let x = $state();
     ;(async () => {
         // template type-check body (incremental)
+
+// action comment
             const __svn_action_0 = __svn_ensure_action(action(__svn_map_element_tag('div'), (params)));
         { svelteHTML.createElement("div", __svn_union(__svn_action_0), {
             // comment
@@ -15,9 +17,6 @@ function $$render_e40e2c10() {
             "baz": `qux`,
             // event handler comment
             "on:click": (handler),
-            // action comment
-            // transition comment
-            // animation comment
             // attachment comment
             [Symbol("@attach")]: attachment,
             // binding comment
@@ -26,7 +25,11 @@ function $$render_e40e2c10() {
             "trailing": true,
             // trailing comment same line
         });
+
+// transition comment
             __svn_ensure_transition(fade(__svn_map_element_tag('div')));
+
+// animation comment
             __svn_ensure_animation(flip(__svn_map_element_tag('div'), __svn_AnimationMove));
             element = svelteHTML.createElement("div", {});
             void __svn_action_0;

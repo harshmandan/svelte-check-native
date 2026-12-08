@@ -1,0 +1,17 @@
+{
+    "errors": [],
+    "warnings": [
+        {
+            "file": "input.svelte",
+            "line": 3,
+            "column": 16,
+            "code": "state_referenced_locally"
+        },
+        {
+            "file": "input.svelte",
+            "line": 3,
+            "column": 23,
+            "code": "state_referenced_locally"
+        }
+    ]
+}

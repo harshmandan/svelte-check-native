@@ -1,4 +1,4 @@
-//! SlotHandler PLAN Stage 3: AST-level rewrite of `<slot {EXPR}>`
+//! AST-level rewrite of `<slot {EXPR}>`
 //! attribute expressions whose root identifier is bound in the
 //! template scope.
 //!
@@ -34,7 +34,7 @@
 //! `language-tools/packages/svelte2tsx/src/svelte2tsx/nodes/slot.ts:195-250`,
 //! adapted to TS-type-level output instead of value-level.
 //!
-//! Round-7 follow-up #1: a second entry point
+//! A second entry point
 //! [`rewrite_slot_attr_expr_value`] walks the WHOLE expression AST
 //! and rewrites every shadowed identifier in-place, leaving the
 //! surrounding expression intact. Mirrors upstream's
@@ -185,7 +185,7 @@ pub enum ValueRewrite {
     Bailed,
 }
 
-/// Round-7 follow-up #1: walk the WHOLE expression AST and rewrite
+/// Walk the WHOLE expression AST and rewrite
 /// each shadowed identifier in place. Returns a value-level
 /// expression suitable for splicing into the slot literal.
 ///
@@ -299,10 +299,54 @@ fn walk_function_value(
     shadowed.truncate(before);
 }
 
+/// Is `text` one call, `callee(…)`, whose closing parenthesis ends it?
+/// Such a stand-in needs no parentheses of its own wherever it is
+/// spliced in: a member access or call after it binds to the call.
+fn is_single_call(text: &str) -> bool {
+    let Some(open) = text.find('(') else {
+        return false;
+    };
+    let callee = &text[..open];
+    if callee.is_empty()
+        || !callee
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '$' | '.'))
+    {
+        return false;
+    }
+    let mut depth = 0usize;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (at, c) in text.char_indices().skip(open) {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '"' | '\'' | '`' => quote = Some(c),
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return at + 1 == text.len();
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 fn walk_value_expr(
     expr: &Expression<'_>,
     lookup: &impl Fn(&str) -> Option<Option<ResolvedSlotExpr>>,
-    // Round-12 follow-up #3: stack of identifier names introduced by
+    // Stack of identifier names introduced by
     // enclosing arrow/function expressions' params. When walking
     // their bodies, identifiers whose name is in this stack are NOT
     // rewritten — the param shadows the outer template binding.
@@ -320,7 +364,7 @@ fn walk_value_expr(
                 return;
             }
             let name = id.name.as_str();
-            // Round-12 #3: skip identifiers shadowed by an
+            // Skip identifiers shadowed by an
             // enclosing arrow/function param.
             if shadowed.iter().any(|s| s == name) {
                 return;
@@ -338,6 +382,7 @@ fn walk_value_expr(
                         ResolvedSlotExpr::Type(t) => {
                             format!("(undefined as any as ({t}))")
                         }
+                        ResolvedSlotExpr::Value(v) if is_single_call(&v) => v,
                         ResolvedSlotExpr::Value(v) => format!("({v})"),
                     };
                     edits.push((start, end, replacement));
@@ -357,8 +402,12 @@ fn walk_value_expr(
         }
         Expression::ComputedMemberExpression(me) => {
             walk_value_expr(&me.object, lookup, shadowed, edits, bail, false);
-            // The computed key (`obj[item]`) is left verbatim to match
-            // upstream slot.ts, which only rewrites the object side.
+            // svelte2tsx leaves a key that is a bare identifier
+            // (`obj[item]`) as written, and rewrites inside any other
+            // key (`obj[item.id]`).
+            if !matches!(me.expression, Expression::Identifier(_)) {
+                walk_value_expr(&me.expression, lookup, shadowed, edits, bail, false);
+            }
         }
         Expression::CallExpression(call) => {
             walk_value_expr(&call.callee, lookup, shadowed, edits, bail, false);
@@ -418,6 +467,11 @@ fn walk_value_expr(
                                             let value_text = match resolution {
                                                 ResolvedSlotExpr::Type(t) => {
                                                     format!("(undefined as any as ({t}))")
+                                                }
+                                                ResolvedSlotExpr::Value(v)
+                                                    if is_single_call(&v) =>
+                                                {
+                                                    v
                                                 }
                                                 ResolvedSlotExpr::Value(v) => format!("({v})"),
                                             };
@@ -482,12 +536,16 @@ fn walk_value_expr(
                 }
                 ChainElement::ComputedMemberExpression(me) => {
                     walk_value_expr(&me.object, lookup, shadowed, edits, bail, false);
-                    // The computed key is left verbatim to match upstream slot.ts.
+                    // A bare identifier key stays as written; any
+                    // other key is rewritten inside.
+                    if !matches!(me.expression, Expression::Identifier(_)) {
+                        walk_value_expr(&me.expression, lookup, shadowed, edits, bail, false);
+                    }
                 }
                 _ => {}
             }
         }
-        // Round-12 follow-up #3: walk arrow/function bodies with the
+        // Walk arrow/function bodies with the
         // function's param names pushed onto the shadow stack so
         // outer-template-locals get rewritten while same-name params
         // are left alone. ClassExpression and Generator/Async forms
@@ -498,13 +556,12 @@ fn walk_value_expr(
             for param in &arrow.params.items {
                 collect_pattern_idents(&param.pattern, shadowed);
             }
-            // Round-15 #3: hoist `var` decls and FunctionDeclaration
-            // names to the function-scope at body entry. JS scopes
-            // these to the enclosing function (not the block) — the
-            // inner-block snapshot/truncate added in R14 #5 would
-            // otherwise drop them as soon as their block exited.
-            // Mirroring JS hoisting at function-body entry keeps the
-            // bindings alive for the whole function until our
+            // Hoist `var` decls and FunctionDeclaration names to the
+            // function-scope at body entry. JS scopes these to the
+            // enclosing function (not the block) — the inner-block
+            // snapshot/truncate would otherwise drop them as soon as their
+            // block exited. Mirroring JS hoisting at function-body entry
+            // keeps the bindings alive for the whole function until our
             // `shadowed.truncate(before)` on body exit.
             match &arrow.body {
                 oxc_ast::ast::ArrowFunctionBody::FunctionBody(body) => {
@@ -583,7 +640,7 @@ fn walk_value_expr(
     }
 }
 
-/// Round-12 #3: walk a statement looking for expressions that
+/// Walk a statement looking for expressions that
 /// might reference shadowed template locals. Arrow body shorthand
 /// (single-expression body) is handled by walking the expression
 /// directly. Statement bodies (block) descend through return /
@@ -609,15 +666,13 @@ fn walk_statement_for_value_rewrite(
             }
         }
         Statement::VariableDeclaration(decl) => {
-            // Round-15 #3: `var` bindings are FUNCTION-scoped (not
-            // block-scoped) — they're already pushed to the shadow
-            // stack at function-body entry via
-            // `collect_hoisted_for_function_body`. Re-pushing here
-            // would only matter for a block-truncate to pop them,
-            // which is exactly the wrong behavior for `var`. So we
-            // only push for `let` / `const` (block-scoped); the
-            // enclosing block's snapshot/truncate (R14 #5) handles
-            // their scope boundary.
+            // `var` bindings are FUNCTION-scoped (not block-scoped) —
+            // they're already pushed to the shadow stack at function-body
+            // entry via `collect_hoisted_for_function_body`. Re-pushing
+            // here would only matter for a block-truncate to pop them,
+            // which is exactly the wrong behavior for `var`. So we only
+            // push for `let` / `const` (block-scoped); the enclosing
+            // block's snapshot/truncate handles their scope boundary.
             let is_var = matches!(decl.kind, oxc_ast::ast::VariableDeclarationKind::Var);
             for d in &decl.declarations {
                 if !is_var {
@@ -629,12 +684,11 @@ fn walk_statement_for_value_rewrite(
             }
         }
         Statement::BlockStatement(b) => {
-            // Round-14 #5: snapshot/restore the shadow stack at block
-            // boundaries so `let`/`const` bindings declared inside
-            // don't leak to the enclosing scope. Pre-fix native
-            // pushed and never popped, so a template ident shadowed
-            // by a block-local with the same name remained "shadowed"
-            // for every statement after the block as well.
+            // Snapshot/restore the shadow stack at block boundaries so
+            // `let`/`const` bindings declared inside don't leak to the
+            // enclosing scope. Without the restore, a template ident
+            // shadowed by a block-local with the same name would stay
+            // "shadowed" for every statement after the block as well.
             let before = shadowed.len();
             for s in &b.body {
                 walk_statement_for_value_rewrite(s, lookup, shadowed, edits, bail);
@@ -648,21 +702,19 @@ fn walk_statement_for_value_rewrite(
                 walk_statement_for_value_rewrite(alt, lookup, shadowed, edits, bail);
             }
         }
-        // Round-13 follow-up #5: extend coverage so closed-over
-        // template locals inside loops/try/switch/function-decl get
-        // rewritten too. Pre-fix native bailed silently and the
-        // identifiers leaked to module scope.
+        // Closed-over template locals inside
+        // loops/try/switch/function-decl get rewritten too; otherwise the
+        // identifiers would leak to module scope.
         Statement::ForStatement(s) => {
-            // Round-14 #5: scope the for-init bindings (`let i = 0`)
-            // to the for-statement; pre-fix they leaked to the
-            // enclosing block. Snapshot before, walk all parts,
-            // truncate on exit.
+            // Scope the for-init bindings (`let i = 0`) to the
+            // for-statement so they don't leak to the enclosing block.
+            // Snapshot before, walk all parts, truncate on exit.
             let before = shadowed.len();
             if let Some(init) = &s.init {
                 use oxc_ast::ast::ForStatementInit;
                 match init {
                     ForStatementInit::VariableDeclaration(decl) => {
-                        // Round-15 #3: skip `var` — already hoisted
+                        // Skip `var` — already hoisted
                         // to function scope; pushing here would cause
                         // the for's truncate to wrongly drop it.
                         let is_var =
@@ -693,7 +745,7 @@ fn walk_statement_for_value_rewrite(
             shadowed.truncate(before);
         }
         Statement::ForInStatement(s) => {
-            // Round-14 #5 / Round-15 #3: same scope discipline as
+            // Same scope discipline as
             // `ForStatement`. Collect the loop's let/const left-
             // binding into the shadow stack so the body sees it
             // shadowed; the `before`/truncate pair restores when the
@@ -782,7 +834,7 @@ fn walk_statement_for_value_rewrite(
         }
         Statement::FunctionDeclaration(fd) => {
             // Function decls inside callback bodies — walk with their
-            // params pushed onto the shadow stack. Round-15 #3: also
+            // params pushed onto the shadow stack. Also
             // hoist the function's own `var`s and inner FunctionDecl
             // names at body entry. The fn's NAME (`fd.id`) was
             // already hoisted by the enclosing function-scope's
@@ -803,12 +855,12 @@ fn walk_statement_for_value_rewrite(
         Statement::ThrowStatement(t) => {
             walk_value_expr(&t.argument, lookup, shadowed, edits, bail, false);
         }
-        // Round-Parity #4b: enumerate every remaining Statement
-        // variant explicitly so the compiler enforces a decision when
-        // oxc adds new ones — same discipline #4a applied to
-        // collect_function_body_stmts. Pre-fix `_ => {}` would
-        // silently swallow new node kinds and the slot-attr rewriter
-        // would miss any shadow-relevant content they hold.
+        // Every remaining Statement variant is listed explicitly so
+        // the compiler forces a decision when oxc adds one, as
+        // `collect_function_body_stmts` does for expressions. A
+        // wildcard `_ => {}` arm would silently swallow new node kinds
+        // and the slot-attr rewriter would miss any shadow-relevant
+        // content they hold.
         //
         // Pure-control-flow statements with no expressions to walk
         // and no bindings to push:
@@ -845,7 +897,7 @@ fn walk_statement_for_value_rewrite(
     }
 }
 
-/// Round-15 #3: hoist `var` declarations and `FunctionDeclaration`
+/// Hoist `var` declarations and `FunctionDeclaration`
 /// names from a function body into the shadow stack. JS scopes both
 /// to the enclosing FUNCTION (not the block), so they need to be
 /// pushed at function-body entry — before the inner-block snapshot/
@@ -1243,7 +1295,8 @@ mod tests {
         assert_eq!(rewrite_slot_attr_expr("{ x: item }", &lookup_fn), None);
     }
 
-    // Round-7 follow-up #1 walker tests.
+    // Tests for the whole-expression walker,
+    // `rewrite_slot_attr_expr_value`.
 
     fn r7_lookup(name: &str) -> Option<Option<ResolvedSlotExpr>> {
         match name {

@@ -14,9 +14,11 @@
 // column}}` where line is 1-based, column is 0-based (matching
 // svelte/compiler's locate-character output).
 //
-// The bridge is started once per `svelte-check-native` run; the Rust
-// side keeps the subprocess open and reuses it across all .svelte files
-// to avoid the import-once / module-eval cost on every file.
+// The Rust side starts one bridge process per worker: a single one for
+// a small batch, several in parallel for a large one. Each process
+// stays open and serves many .svelte files, so the import and
+// module-eval cost is paid once per process, not once per file. A
+// process that dies is replaced by a fresh one.
 
 // `svelte/compiler` is loaded via dynamic import using the user-provided
 // absolute path (passed as the first CLI argument). ESM lookup-by-name

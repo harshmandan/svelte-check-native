@@ -168,14 +168,13 @@ pub(crate) fn emit_svelte_element_node(
     action_counter: &mut usize,
 ) {
     use svn_parser::SvelteElementKind;
-    // Reviewer item #1b: `<svelte:component this={X}>` and
-    // `<svelte:self>` route through the same component-instantiation
-    // emit path as a regular `<Component>` node. Pre-fix they fell
-    // through to a bare `{` scope, dropping every prop / event /
-    // binding check. The analyze phase records them in
-    // `summary.component_instantiations` and emit walks them through
-    // `emit_component_call`: `__svn_ensure_component(<this expr>);
-    // new $$_C({…})` for `<svelte:component>`, svelte2tsx's untyped
+    // `<svelte:component this={X}>` and `<svelte:self>` route through the
+    // same component-instantiation emit path as a regular `<Component>`
+    // node, so their props, events and bindings are checked. The analyze
+    // phase records them in `summary.component_instantiations` and emit
+    // walks them through `emit_component_call`:
+    // `__svn_ensure_component(<this expr>); new $$_C({…})` for
+    // `<svelte:component>`, svelte2tsx's untyped
     // `__svn_create_component_any({…})` for `<svelte:self>`.
     if matches!(
         s.kind,
@@ -191,16 +190,14 @@ pub(crate) fn emit_svelte_element_node(
                 _ => None,
             })
             .collect();
-        // Reviewer follow-up #5: `let:` directives on
-        // `<svelte:component>` / `<svelte:self>` consume the synthetic
-        // component's default slot — same shape as a regular
-        // `<Comp let:foo>`. Pre-fix this path hardcoded `false` for
-        // let-handling so the destructure was silently dropped:
-        // user-declared `let:foo` names became undefined references
-        // inside children (or read as module-scope, whichever
-        // happened to lex). Mirror upstream `InlineComponent.ts:166`
-        // by routing through the same `collect_let_destructures` +
-        // `emit_let_slot_destructure` pipeline regular `<Comp>` uses.
+        // `let:` directives on `<svelte:component>` / `<svelte:self>`
+        // consume the synthetic component's default slot — same shape as a
+        // regular `<Comp let:foo>`. Dropping the destructure would leave
+        // user-declared `let:foo` names as undefined references inside
+        // children (or read as module-scope names). Mirror upstream
+        // `InlineComponent.ts:166` by routing through the same
+        // `collect_let_destructures` + `emit_let_slot_destructure`
+        // pipeline regular `<Comp>` uses.
         //
         // Slot-attr case (`<svelte:component slot="X" let:foo>`) is
         // distinct — the `let:` then targets the PARENT's
@@ -217,7 +214,7 @@ pub(crate) fn emit_svelte_element_node(
             crate::nodes::let_directive::collect_let_destructures(source, &s.attributes)
         };
         let has_let_bindings = !let_destructures.is_empty();
-        // Reviewer follow-up #6: pre-scan children for
+        // Pre-scan children for
         // `<Inner slot="X" let:foo>` consumers — when ANY exists,
         // the parent's component instance must be hoisted to a
         // local so the consumer wrapper can reference
@@ -307,13 +304,11 @@ pub(crate) fn emit_svelte_element_node(
         let first = *action_counter;
         first..first
     };
-    // Reviewer follow-up #8: `<svelte:boundary>`'s `failed` /
-    // `pending` snippets must emit INSIDE the createElement attrs
-    // object (`failed: (e) => {…}`) so `(e)` types against
-    // svelte/elements' `'svelte:boundary'.failed` snippet-prop
-    // signature. Pre-fix the snippets walked through the regular
-    // snippet-block emit path (`void ((e: any) => {…})`) which
-    // disconnected them from the boundary's prop signature.
+    // `<svelte:boundary>`'s `failed` / `pending` snippets must emit INSIDE
+    // the createElement attrs object (`failed: (e) => {…}`) so `(e)` types
+    // against svelte/elements' `'svelte:boundary'.failed` snippet-prop
+    // signature. The regular snippet-block emit path (`void ((e: any) =>
+    // {…})`) would disconnect them from the boundary's prop signature.
     //
     // Identify the failed/pending snippets up front so they can be
     // (a) injected as createElement props and (b) skipped from the
@@ -474,11 +469,10 @@ pub(crate) fn emit_dom_element_open(
 /// createElement attrs so `(e)` types against svelte/elements'
 /// `'svelte:boundary'.failed` snippet-prop signature.
 ///
-/// Pre-fix the boundary's failed/pending snippets walked through the
-/// regular snippet-block emit path (`void ((e: any) => {…})`) which
-/// disconnected them from the boundary's prop signature: the user's
-/// declared `failed: Snippet<[error, reset]>` shape never reached the
-/// snippet body and `e` typed as `any`.
+/// Emitted as ordinary snippet blocks, the boundary's failed/pending
+/// snippets would be disconnected from the boundary's prop signature:
+/// the declared `failed: Snippet<[error, reset]>` shape would never
+/// reach the snippet body, and `e` would get no type from it.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn emit_dom_element_open_with_snippet_props(
     buf: &mut EmitBuffer,
@@ -575,6 +569,7 @@ pub(crate) fn emit_dom_element_open_with_snippet_props(
     let split_repeats = crate::util::content_mapper_mode() && tag_name != "slot";
     let mut keys: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut repeated = EmitBuffer::with_capacity(0);
+    let moved_comments = comments_moved_with_directives(attributes, source);
     for attr in attributes {
         if split_repeats
             && let Some(key) = repeat_key(attr, should_lowercase, svelte_element)
@@ -668,6 +663,9 @@ pub(crate) fn emit_dom_element_open_with_snippet_props(
                 // (htmlxtojsx_v2/nodes/Comment.ts, PR #2950). Non-directive
                 // comments are inert, so emitting all in-tag comments is
                 // safe and keeps the attrs object shaped like upstream's.
+                if moved_comments.contains(&c.range.start) {
+                    continue;
+                }
                 if let Some(text) = source.get(c.range.start as usize..c.range.end as usize) {
                     if !any {
                         buf.push_str("\n");
@@ -679,7 +677,7 @@ pub(crate) fn emit_dom_element_open_with_snippet_props(
                         map_line_break_after_separator(buf, at, Some(c.range.start));
                     }
                     buf.push_str(&"    ".repeat(depth + 1));
-                    buf.push_str(text);
+                    buf.append_with_source(text, c.range);
                     buf.push_str("\n");
                 }
             }
@@ -1131,24 +1129,71 @@ pub(crate) fn emit_dom_directive_checks(
     depth: usize,
 ) {
     let indent = "    ".repeat(depth);
-    for attr in attributes {
+    for (index, attr) in attributes.iter().enumerate() {
         let svn_parser::Attribute::Directive(d) = attr else {
             continue;
         };
         match d.kind {
             svn_parser::DirectiveKind::Class => emit_class_directive(buf, source, d, &indent),
             svn_parser::DirectiveKind::Style => emit_style_directive(buf, source, d, &indent),
-            svn_parser::DirectiveKind::Animate => {
-                emit_animation_directive(buf, source, d, &indent, tag_name)
-            }
-            svn_parser::DirectiveKind::Transition
+            svn_parser::DirectiveKind::Animate
+            | svn_parser::DirectiveKind::Transition
             | svn_parser::DirectiveKind::In
             | svn_parser::DirectiveKind::Out => {
-                emit_transition_directive(buf, source, d, &indent, tag_name)
+                let comments = svn_analyze::comment_thread(attributes, index, source);
+                crate::nodes::comment::write_leading_comments(buf, source, &comments);
+                if d.kind == svn_parser::DirectiveKind::Animate {
+                    emit_animation_directive(buf, source, d, &indent, tag_name);
+                } else {
+                    emit_transition_directive(buf, source, d, &indent, tag_name);
+                }
+                crate::nodes::comment::write_trailing_comments(buf, source, &comments);
             }
             _ => {}
         }
     }
+}
+
+/// A directive svelte2tsx writes as a statement of its own, outside the
+/// element's attributes object, taking the comments written around it
+/// along: `use:`, `animate:`, `transition:`, `in:` and `out:`.
+pub(crate) fn directive_takes_its_comments(attr: &svn_parser::Attribute) -> bool {
+    matches!(
+        attr,
+        svn_parser::Attribute::Directive(d) if matches!(
+            d.kind,
+            svn_parser::DirectiveKind::Use
+                | svn_parser::DirectiveKind::Animate
+                | svn_parser::DirectiveKind::Transition
+                | svn_parser::DirectiveKind::In
+                | svn_parser::DirectiveKind::Out
+        )
+    )
+}
+
+/// Where the in-tag comments start that are written with such a
+/// directive's statement, and so not in the attributes object.
+fn comments_moved_with_directives(attributes: &[svn_parser::Attribute], source: &str) -> Vec<u32> {
+    if !attributes
+        .iter()
+        .any(|a| matches!(a, svn_parser::Attribute::Comment(_)))
+    {
+        return Vec::new();
+    }
+    let mut moved = Vec::new();
+    for (index, attr) in attributes.iter().enumerate() {
+        if directive_takes_its_comments(attr) {
+            let thread = svn_analyze::comment_thread(attributes, index, source);
+            moved.extend(
+                thread
+                    .leading
+                    .iter()
+                    .chain(&thread.trailing)
+                    .map(|c| c.range.start),
+            );
+        }
+    }
+    moved
 }
 
 /// Close the scoped block opened by `emit_dom_element_open`.
@@ -1241,11 +1286,11 @@ pub(crate) fn emit_svelte_element_open(
             );
         }
         SelfRef | Component => {
-            // Not a DOM element — bare scope for children. The full
-            // component-instantiation port (item #1b) replaces this
-            // with `__svn_ensure_component(this)` / any-component
-            // routing; until then, props go un-checked and only the
-            // child template type-checks.
+            // Not a DOM element — bare scope for children. Reached only
+            // when analyze recorded no component instantiation for this
+            // node (the caller routes recorded ones through
+            // `emit_component_call`); props go un-checked here and only
+            // the child template type-checks.
             let _ = writeln!(buf, "{indent}{{");
         }
     }

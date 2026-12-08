@@ -20,14 +20,10 @@ fn is_bidi_control(c: char) -> bool {
 
 /// `preceding` holds the siblings before `t` in its fragment.
 pub fn visit_text(t: &Text, preceding: &[&Node], ctx: &mut LintContext<'_>) {
-    // The `#text` `node_invalid_placement` ERROR (e.g. raw text where
-    // the HTML5 tree model forbids it) is intentionally not emitted in
-    // native mode — same stance as the element placement path. Native
-    // lint produces the warning surface only; the hard placement error
-    // is delivered by the `svelte/compiler` bridge under
-    // `--svelte-warnings=bridge`. Implementing the error here for
-    // `#text` alone would diverge from the element path and would change
-    // default-mode output, so it stays out of the native pass.
+    // The `#text` `node_invalid_placement` error (text where the parent
+    // element does not allow it) is raised by the walker before it
+    // calls this function. Only the bidi-control warning is reported
+    // here.
     //
     // Walk contiguous runs of bidi-control chars — upstream fires
     // once per match (each match is a run of 1+ of these chars).

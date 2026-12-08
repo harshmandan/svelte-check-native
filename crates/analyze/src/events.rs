@@ -31,25 +31,23 @@ use oxc_span::GetSpan;
 /// chains them into a source-order spread (`Omit<T1, keyof T2> & T2 …`)
 /// so multi-dispatcher components mirror upstream
 /// `ComponentEvents.toDefString()`'s
-/// `...__sveltets_2_toEventTypings<T>()` shape (see round-9 #2).
+/// `...__sveltets_2_toEventTypings<T>()` shape.
 ///
 /// Resolves aliased imports (`import { createEventDispatcher as d }`)
 /// so `d<T>()` calls also match. Untyped `createEventDispatcher()`
 /// calls are silently skipped here — caller picks them up via
 /// `find_dispatcher_local_names` + `find_dispatched_event_names`.
 ///
-/// Reviewer follow-up #3: pre-fix this returned only the FIRST
-/// typed dispatcher's `<T>` and the caller's `or_else` chain
-/// suppressed untyped dispatched-name synthesis whenever any typed
-/// dispatcher existed — the multi-dispatcher and mixed-typed-untyped
-/// cases lost their event signatures entirely.
+/// Every typed dispatcher's `<T>` is returned, not only the first, so a
+/// component with several dispatchers, or with typed and untyped ones
+/// mixed, keeps all of its event signatures.
 pub fn find_dispatcher_event_type_sources(
     program: &oxc_ast::ast::Program<'_>,
     source: &str,
 ) -> Vec<String> {
     let ctor_locals = collect_ctor_locals(program);
     let mut out = Vec::new();
-    // Round-9 follow-up #3: only count dispatchers ASSIGNED to a
+    // Only count dispatchers ASSIGNED to a
     // BindingIdentifier (`const x = createEventDispatcher<T>()`) —
     // matches upstream's `processInstanceScriptContent.ts:271`
     // requirement (the dispatcher must be reachable as a callable
@@ -117,22 +115,20 @@ pub fn find_dispatcher_local_names(program: &oxc_ast::ast::Program<'_>) -> Vec<S
     out
 }
 
-/// Round-11 follow-up #3: find local names bound to an UNTYPED
+/// Find local names bound to an UNTYPED
 /// `createEventDispatcher()` call (no `<T>` type argument). Mirrors
 /// upstream's per-call-typed-vs-untyped check
 /// (`ComponentEvents.ts:256-264`): a call like `dispatch('foo', …)`
 /// only contributes 'foo' to the events surface when at least one
 /// dispatcher binding with that NAME is untyped.
 ///
-/// Pre-fix native computed `untyped_locals` as
-/// `find_dispatcher_local_names \ find_typed_dispatcher_local_names`
-/// by name, which wrongly excluded a top-level untyped dispatcher
-/// SHADOWED by a nested typed dispatcher with the same name. This
-/// helper instead lists names that have AT LEAST ONE untyped
-/// binding anywhere in the script (regardless of whether other
-/// bindings with the same name are typed) — matching upstream's
-/// `eventDispatchers.some(d => !d.typing && d.name === call.name)`
-/// check.
+/// Subtracting the typed dispatcher names from all dispatcher names would
+/// be wrong: it excludes a top-level untyped dispatcher SHADOWED by a
+/// nested typed dispatcher with the same name. This helper lists names
+/// that have AT LEAST ONE untyped binding anywhere in the script
+/// (regardless of whether other bindings with the same name are typed) —
+/// matching upstream's `eventDispatchers.some(d => !d.typing && d.name ===
+/// call.name)` check.
 pub fn find_untyped_dispatcher_local_names(program: &oxc_ast::ast::Program<'_>) -> Vec<String> {
     let ctor_locals = collect_ctor_locals(program);
     let mut all: Vec<String> = Vec::new();
@@ -281,20 +277,15 @@ pub fn collect_ctor_locals(
 /// string" to the actual dispatched-name set.
 pub fn find_dispatched_event_names(program: &oxc_ast::ast::Program<'_>) -> Vec<String> {
     use std::collections::{HashMap, HashSet};
-    // Round-11 follow-up #2: single source-order walk that grows
-    // `literal_vars` as we encounter `const NAME = 'literal'`
-    // bindings. Pre-fix native ran a separate pre-pass that
-    // populated literal_vars globally before any dispatched-name
-    // scan — that overcounted FORWARD references.
+    // A single source-order walk grows `literal_vars` as it meets `NAME =
+    // 'literal'` variable bindings, so a FORWARD reference to a name
+    // declared later does not resolve.
     //
-    // Round-13 follow-up #1: the same single-pass tracking now
-    // applies to UNTYPED DISPATCHER LOCALS — pre-round-13 native
-    // pre-collected them via `find_untyped_dispatcher_local_names`
-    // so a forward call `dispatch('ready'); const dispatch =
-    // createEventDispatcher();` wrongly registered 'ready'. Now
-    // `dispatcher_locals_seen` grows as we encounter each untyped
-    // dispatcher decl, and call-site checks consult the
-    // then-current state.
+    // UNTYPED DISPATCHER LOCALS are tracked the same way:
+    // `dispatcher_locals_seen` grows as each untyped dispatcher
+    // declaration is met, and call-site checks consult the then-current
+    // state. A forward call `dispatch('ready'); const dispatch =
+    // createEventDispatcher();` does not register 'ready'.
     //
     // We register the literal binding AND the dispatcher binding
     // BEFORE walking the init expression — matching upstream's
@@ -315,25 +306,23 @@ pub fn find_dispatched_event_names(program: &oxc_ast::ast::Program<'_>) -> Vec<S
                          seen: &mut HashSet<String>,
                          out: &mut Vec<String>| {
         for d in &decl.declarations {
-            // Round-15 #1: drop the const-only restriction.
-            // Upstream's `getVariableAtTopLevel` walks every
-            // VariableDeclaration regardless of kind, so
-            // `let EV = 'save'; dispatch(EV)` resolves the alias the
-            // same way as `const EV = 'save'`. The `let` form is
-            // technically reassignable, but upstream doesn't gate on
-            // that and we don't either.
+            // Any declaration kind counts, not only `const`. Upstream's
+            // `getVariableAtTopLevel` walks every VariableDeclaration
+            // regardless of kind, so `let EV = 'save'; dispatch(EV)`
+            // resolves the alias the same way as `const EV = 'save'`. The
+            // `let` form is technically reassignable, but upstream doesn't
+            // gate on that and we don't either.
             if let BindingPattern::BindingIdentifier(bid) = &d.id
                 && let Some(Expression::StringLiteral(s)) = &d.init
                 && let Some(value) = s.value.as_str()
             {
                 literal_vars.insert(bid.name.to_string(), value.to_string());
             }
-            // Round-13 follow-up #1: track untyped dispatcher locals
-            // incrementally. A forward call `dispatch('ready'); const
-            // dispatch = createEventDispatcher();` doesn't see
-            // `dispatch` in dispatcher_locals at the call site — so
-            // 'ready' doesn't register. Pre-fix native pre-collected
-            // every untyped dispatcher and accepted forward refs.
+            // Track untyped dispatcher locals incrementally. A forward
+            // call `dispatch('ready'); const dispatch =
+            // createEventDispatcher();` doesn't see `dispatch` in
+            // dispatcher_locals at the call site — so 'ready' doesn't
+            // register.
             if let BindingPattern::BindingIdentifier(bid) = &d.id
                 && let Some(Expression::CallExpression(call)) = &d.init
                 && let Expression::Identifier(callee_id) = &call.callee
@@ -1037,14 +1026,12 @@ fn dispatcher_type_arg_slice(
         .map(str::to_string)
 }
 
-/// Round-8 follow-up #5: collect every property-signature name from
-/// every inline-type-literal typed dispatcher in this program. Used
-/// by emit to detect names shared across multiple typed dispatchers
-/// — upstream's `addToEvents` collapses such duplicates to
-/// `CustomEvent<any>` via the dispatchedEvents-set override; we
-/// route the duplicates through the untyped-names layer (which the
-/// round-7 #5 layer order already overrides last with
-/// `CustomEvent<any>`).
+/// Collect every property-signature name from every inline-type-literal
+/// typed dispatcher in this program. Used by emit to detect names shared
+/// across multiple typed dispatchers — upstream's `addToEvents` collapses
+/// such duplicates to `CustomEvent<any>` via the dispatchedEvents-set
+/// override; we route the duplicates through the untyped-names layer,
+/// which is applied last and types each name as `CustomEvent<any>`.
 ///
 /// Returns names in walk order, with duplicates retained — caller
 /// can dedupe to find the names that appeared >= 2 times.
@@ -1052,7 +1039,7 @@ pub fn collect_inline_typed_dispatcher_member_names(
     program: &oxc_ast::ast::Program<'_>,
 ) -> Vec<String> {
     let ctor_locals = collect_ctor_locals(program);
-    // Round-14 #6: mirror upstream's `getIdentifierValue` /
+    // Mirror upstream's `getIdentifierValue` /
     // `getVariableAtTopLevel` (`ComponentEvents.ts:319`) — computed
     // property keys like `[EVENT]` resolve against top-level
     // `const EVENT = 'literal'` declarations. We collect those
@@ -1086,7 +1073,7 @@ pub fn collect_inline_typed_dispatcher_member_names(
     out
 }
 
-/// Round-14 #6: walk the program's TOP-LEVEL `const NAME = 'literal'`
+/// Walk the program's TOP-LEVEL `const NAME = 'literal'`
 /// bindings and return them as a name → value map. Mirrors upstream's
 /// `getVariableAtTopLevel` (`ComponentEvents.ts:339`) which only
 /// considers bindings at module scope when resolving computed
@@ -1097,12 +1084,10 @@ fn collect_top_level_string_const_literals(
 ) -> std::collections::HashMap<String, String> {
     let mut out = std::collections::HashMap::new();
     for stmt in &program.body {
-        // Round-15 #1: accept both bare `let/const/var x = '…'` and
-        // `export let/const/var x = '…'`. Upstream's
-        // `getVariableAtTopLevel` (`ComponentEvents.ts:339`) walks
-        // every top-level VariableDeclaration regardless of kind or
-        // `export` wrapping; native used to require const-only and
-        // skipped the export form entirely.
+        // Accept both bare `let/const/var x = '…'` and `export
+        // let/const/var x = '…'`. Upstream's `getVariableAtTopLevel`
+        // (`ComponentEvents.ts:339`) walks every top-level
+        // VariableDeclaration regardless of kind or `export` wrapping.
         let decl = match stmt {
             Statement::VariableDeclaration(decl) => decl.as_ref(),
             Statement::ExportDeclaration(ed) => match &ed.declaration {
@@ -1155,17 +1140,16 @@ fn expression_collect_inline_typed_members(
         let oxc_ast::ast::TSSignature::TSPropertySignature(prop) = member else {
             continue;
         };
-        // Round-14 #6 / Round-15 #5: computed `[EVENT]` keys resolve
-        // ONLY against a top-level `const EVENT = 'literal'`. Upstream's
-        // `getName` (`ComponentEvents.ts:319`) accepts computed names
-        // exclusively for the `ComputedPropertyName(Identifier)` case —
-        // computed string-literal `['foo']: T` and any other computed
-        // form throw. Native can't propagate user-script syntax errors,
-        // so the divergence is to NOT count those keys (silent skip
-        // instead of throw). Pre-round-15 #5 native accepted computed
-        // string-literal as if it were `'foo': T`; that gave us a
-        // phantom name in the duplicate-collapse pass that upstream
-        // doesn't see.
+        // Computed `[EVENT]` keys resolve ONLY against a top-level `const
+        // EVENT = 'literal'`. Upstream's `getName`
+        // (`ComponentEvents.ts:319`) accepts computed names exclusively
+        // for the `ComputedPropertyName(Identifier)` case — computed
+        // string-literal `['foo']: T` and any other computed form throw.
+        // Native can't propagate user-script syntax errors, so the
+        // divergence is to NOT count those keys (silent skip instead of
+        // throw). Counting a computed string-literal as if it were `'foo':
+        // T` would put a phantom name in the duplicate-collapse pass that
+        // upstream doesn't see.
         let key_name = if prop.key.is_computed() {
             match &prop.key {
                 oxc_ast::ast::PropertyKey::Identifier(id) => {
@@ -1188,7 +1172,7 @@ fn expression_collect_inline_typed_members(
     }
 }
 
-/// Round-8 follow-up #4: does any typed `createEventDispatcher<T>()`
+/// Does any typed `createEventDispatcher<T>()`
 /// in this program have an INLINE type literal (`{foo: …}`) with at
 /// least one property signature?
 ///

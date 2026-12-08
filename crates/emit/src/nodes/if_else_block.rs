@@ -36,12 +36,11 @@ pub(crate) fn emit_if_block(
         .get(b.condition_range.start as usize..b.condition_range.end as usize)
         .unwrap_or("true")
         .trim_ascii();
-    // R-Conv #20 (B2 #4): splice the condition with append_with_source
-    // so any diagnostic firing on the condition expression
-    // (TS2367 "comparison appears to be unintentional", TS18047
-    // "possibly null/undefined") reverse-maps to the user's
-    // `{#if EXPR}` source span. Pre-fix `writeln!` wrote the text
-    // raw — diagnostics without a TokenMap entry got dropped.
+    // Splice the condition with append_with_source so any diagnostic
+    // firing on the condition expression (TS2367 "comparison appears to be
+    // unintentional", TS18047 "possibly null/undefined") reverse-maps to
+    // the user's `{#if EXPR}` source span. Text written raw has no
+    // TokenMap entry, and diagnostics on it get dropped.
     let _ = write!(buf, "{indent}if ((");
     if main_cond.is_empty() {
         buf.push_str("true");

@@ -6,8 +6,8 @@ function $$render_e40e2c10() {
     ;(async () => {
         // template type-check body (incremental)
         { svelteHTML.createElement("div", {
-            // @ts-expect-error dir expects a string union, not boolean
-            "dir": (flag),
+            // @ts-expect-error a boolean has no such property
+            "dir": (flag.nope),
         });
         }
     });

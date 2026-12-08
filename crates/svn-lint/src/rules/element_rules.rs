@@ -552,6 +552,10 @@ pub(crate) fn visit_attribute(
         }
         Attribute::Shorthand(s) => {
             let name = s.name.as_str();
+            if parent_is_regular_or_svelte && !ctx.custom_renderer && name == "is" {
+                let msg = messages::attribute_avoid_is();
+                ctx.emit(Code::attribute_avoid_is, msg, s.range);
+            }
             if fires_invalid_property_name
                 && let Some(correct) = REACT_ATTRIBUTE_RENAMES
                     .iter()
@@ -586,6 +590,10 @@ pub(crate) fn visit_attribute(
             {
                 let msg = messages::attribute_illegal_colon();
                 ctx.emit(Code::attribute_illegal_colon, msg, e.range);
+            }
+            if parent_is_regular_or_svelte && !ctx.custom_renderer && name == "is" {
+                let msg = messages::attribute_avoid_is();
+                ctx.emit(Code::attribute_avoid_is, msg, e.range);
             }
             if fires_invalid_property_name
                 && let Some(correct) = REACT_ATTRIBUTE_RENAMES

@@ -419,8 +419,7 @@ fn print_human_summary(
     // (we brand the human summary; machine output stays byte-compatible
     // with upstream for editor integrations), with the
     // `in N files` clause present ONLY when files > 0 and NO elapsed
-    // time (use `--timings` for that). Pre-fix we always printed
-    // `in N files` and an elapsed suffix upstream doesn't emit.
+    // time (use `--timings` for that).
     if files > 0 {
         outln!(out, "====================================");
     }

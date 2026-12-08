@@ -56,7 +56,9 @@ pub(crate) fn is_primitive_rune_init(init: &InitialKind) -> bool {
 /// way `Identifier.js` does before asking `should_proxy`: only a call
 /// with exactly one non-spread argument can be primitive.
 pub(crate) fn state_rune_primitive_arg(e: &Expression<'_>) -> StateArg {
-    let Expression::CallExpression(c) = e else {
+    // The compiler removes `as`, `satisfies` and `!` before it looks
+    // at the initializer.
+    let Expression::CallExpression(c) = unwrap_ts_wrappers(e) else {
         return StateArg::Proxied;
     };
     let [arg] = c.arguments.as_slice() else {

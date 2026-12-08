@@ -50,6 +50,9 @@ pub struct CompileOptionsCheck {
     pub warnings: Vec<(Code, String)>,
     /// What `experimental.customRenderer` asks for.
     pub custom_renderer: CustomRendererOption,
+    /// `customElement: true`: every component is compiled as a custom
+    /// element.
+    pub custom_element: bool,
 }
 
 /// The `experimental.customRenderer` compile option, as far as a
@@ -85,6 +88,7 @@ impl CompileOptionsCheck {
             && self.late_error.is_none()
             && self.warnings.is_empty()
             && self.custom_renderer == CustomRendererOption::Off
+            && !self.custom_element
     }
 }
 
@@ -228,6 +232,7 @@ fn run(user: &[(String, OptionValue)], check: &mut CompileOptionsCheck) -> Step 
         get("varsReport"),
         "The vars option has been removed. If you are using this through svelte-preprocess with TypeScript, use the https://www.typescriptlang.org/tsconfig#verbatimModuleSyntax setting instead",
     )?;
+    check.custom_element = custom_element == OptionValue::Bool(true);
     // Read during the analysis: `customElement` first, then `css`.
     let custom_element_error = match &custom_element {
         OptionValue::Undefined | OptionValue::Bool(_) | OptionValue::Function => None,

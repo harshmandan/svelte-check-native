@@ -33,6 +33,9 @@
 //! - template: a direct child of a component whose first attribute
 //!   called `slot` is a bare `slot` (`svelteAst.ts` `getSlotName`
 //!   reads `.raw` off `true[0]`);
+//! - template: an element with an attribute called `is` whose text
+//!   cannot be read, a directive or a value opening with an expression
+//!   (`Element.ts` `isCustomElement`);
 //! - template: a `use:` action on a component, `<svelte:self>` or
 //!   `<svelte:component>` (the action handler calls `addAction`, which
 //!   only elements have);
@@ -242,6 +245,76 @@ fn first_named<'a>(attributes: &'a [Attribute], name: &str) -> Option<&'a Attrib
     })
 }
 
+/// svelte2tsx's list of SVG attribute names (`svgattributes.ts`): the
+/// names it never lowercases, and so never asks about the element for.
+const SVG_ATTRIBUTES: &str = "\
+    accent-height accumulate additive alignment-baseline allowReorder alphabetic amplitude \
+    arabic-form ascent attributeName attributeType autoReverse azimuth baseFrequency \
+    baseline-shift baseProfile bbox begin bias by calcMode cap-height class clip \
+    clipPathUnits clip-path clip-rule color color-interpolation color-interpolation-filters \
+    color-profile color-rendering contentScriptType contentStyleType cursor cx cy d \
+    decelerate descent diffuseConstant direction display divisor dominant-baseline dur dx dy \
+    edgeMode elevation enable-background end exponent externalResourcesRequired fill fill- \
+    opacity fill-rule filter filterRes filterUnits flood-color flood-opacity font-family \
+    font-size font-size-adjust font-stretch font-style font-variant font-weight format from \
+    fr fx fy g1 g2 glyph-name glyph-orientation-horizontal glyph-orientation-vertical \
+    glyphRef gradientTransform gradientUnits hanging height href horiz-adv-x horiz-origin-x \
+    id ideographic image-rendering in in2 intercept k k1 k2 k3 k4 kernelMatrix \
+    kernelUnitLength kerning keyPoints keySplines keyTimes lang lengthAdjust letter-spacing \
+    lighting-color limitingConeAngle local marker-end marker-mid marker-start markerHeight \
+    markerUnits markerWidth mask maskContentUnits maskUnits mathematical max media method \
+    min mode name numOctaves offset onabort onactivate onbegin onclick onend onerror \
+    onfocusin onfocusout onload onmousedown onmousemove onmouseout onmouseover onmouseup \
+    onrepeat onresize onscroll onunload opacity operator order orient orientation origin \
+    overflow overline-position overline-thickness panose-1 paint-order pathLength \
+    patternContentUnits patternTransform patternUnits pointer-events points pointsAtX \
+    pointsAtY pointsAtZ preserveAlpha preserveAspectRatio primitiveUnits r radius refX refY \
+    rendering-intent repeatCount repeatDur requiredExtensions requiredFeatures restart \
+    result rotate rx ry scale seed shape-rendering slope spacing specularConstant \
+    specularExponent speed spreadMethod startOffset stdDeviation stemh stemv stitchTiles \
+    stop-color stop-opacity strikethrough-position strikethrough-thickness string stroke \
+    stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit \
+    stroke-opacity stroke-width style surfaceScale systemLanguage tabindex tableValues \
+    target targetX targetY text-anchor text-decoration text-rendering textLength to \
+    transform type u1 u2 underline-position underline-thickness unicode unicode-bidi \
+    unicode-range units-per-em v-alphabetic v-hanging v-ideographic v-mathematical values \
+    version vert-adv-y vert-origin-x vert-origin-y viewBox viewTarget visibility width \
+    widths word-spacing writing-mode x x-height x1 x2 xChannelSelector xlink:actuate \
+    xlink:arcrole xlink:href xlink:role xlink:show xlink:title xlink:type xml:base xml:lang \
+    xml:space y y1 y2 yChannelSelector z zoomAndPan \
+    ";
+
+/// Does svelte2tsx throw asking whether this element is a custom
+/// element? For each attribute it may lowercase (one not in its SVG
+/// list) it reads the text of the first attribute called `is`, to look
+/// for a dash. That text is missing when the `is` is a directive
+/// (`class:is`) or its value opens with an expression (`is={x}`).
+fn unreadable_is_attribute(element: &Element) -> bool {
+    if element.name.contains('-') || element.name.eq_ignore_ascii_case("!doctype") {
+        return false;
+    }
+    let unreadable = match first_named(&element.attributes, "is") {
+        Some(Attribute::Directive(_) | Attribute::Expression(_) | Attribute::Shorthand(_)) => true,
+        Some(Attribute::Plain(p)) => p.value.as_ref().is_some_and(|v| {
+            !matches!(
+                v.parts.first(),
+                None | Some(svn_parser::AttrValuePart::Text { .. })
+            )
+        }),
+        _ => false,
+    };
+    unreadable
+        && element.attributes.iter().any(|a| {
+            let name = match a {
+                Attribute::Plain(p) => p.name.as_str(),
+                Attribute::Expression(x) => x.name.as_str(),
+                Attribute::Shorthand(x) => x.name.as_str(),
+                _ => return false,
+            };
+            !SVG_ATTRIBUTES.split(' ').any(|svg| svg == name)
+        })
+}
+
 struct TemplateProbe<'s> {
     source: &'s str,
     rejected: bool,
@@ -320,6 +393,9 @@ impl TemplateProbe<'_> {
 impl TemplateScopeVisitor for TemplateProbe<'_> {
     fn visit_element(&mut self, element: &Element) {
         if element.name != "slot" {
+            if unreadable_is_attribute(element) {
+                self.rejected = true;
+            }
             return;
         }
         let unreadable = match first_named(&element.attributes, "name") {

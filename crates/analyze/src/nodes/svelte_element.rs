@@ -25,7 +25,7 @@ pub(crate) fn visit(v: &mut AnalyzeVisitor<'_>, s: &SvelteElement) {
     // the constructor svelte2tsx uses for each:
     //   - SelfRef        → untyped `createComponentAny({ props })`
     //   - Component      → `__svn_ensure_component(<this expr>)`
-    // Pre-fix these passed un-checked through a bare scope.
+    // Otherwise their props and events would go unchecked.
     if matches!(
         s.kind,
         SvelteElementKind::SelfRef | SvelteElementKind::Component

@@ -1380,12 +1380,10 @@ mod tests {
 
     #[test]
     fn export_fn_contributes_svelte4_prop() {
-        // R-Conv #19 (D-ii fix #2): in Svelte-4 mode, `export function
-        // NAME` is a bindable prop — `<Foo bind:NAME={target}>` aliases
-        // the function reference. Mirrors upstream svelte2tsx's
-        // `addExport(node.name, false)` path in
-        // `handleExportFunctionOrClass`. Pre-fix the test asserted
-        // `None`; that was wrong-behavior locking, fixed in R-Conv #19.
+        // In Svelte-4 mode, `export function NAME` is a bindable prop —
+        // `<Foo bind:NAME={target}>` aliases the function reference.
+        // Mirrors upstream svelte2tsx's `addExport(node.name, false)` path
+        // in `handleExportFunctionOrClass`.
         let src = "export function helper() {}";
         assert_eq!(
             props_type(src).as_deref(),
@@ -1406,8 +1404,7 @@ mod tests {
     #[test]
     fn export_const_skipped_in_runes_mode() {
         // Runes mode: `export const reset = …` is an EXPORT, not a prop.
-        // Pre-fix, the var-decl branch ran unconditionally and made
-        // `reset` a settable prop. Mirrors upstream's runes handling
+        // It must not become a settable prop. Mirrors upstream's runes handling
         // (props from $props() only; exports via the Exports type).
         let src = "let count = $state(0);\nexport const reset = () => { count = 0; };";
         assert_eq!(props_type(src), None);

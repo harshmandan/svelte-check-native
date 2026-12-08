@@ -613,11 +613,14 @@ pub fn walk_parsed(
     //     `custom_element_props_identifier` (fires in `binding_rules`
     //     per $props() identifier/rest candidate, via the
     //     `VariableDeclarator.js` path).
-    // We don't receive compile options, so `custom_element_from_option`
-    // is always false and the attribute's presence alone triggers the
-    // missing-option warning. `tag-custom-element-options-true` sets
-    // `customElement: true` via `_config.js`; `upstream_validator`
-    // already skips that fixture via the `_config.js` escape.
+    // With the `customElement: true` compile option the component is a
+    // custom element whether or not the tag says so, and the tag's
+    // attribute draws no missing-option warning.
+    if ctx.custom_element_option {
+        ctx.custom_element_info = Some(CustomElementInfo {
+            has_props_option: false,
+        });
+    }
     visit_svelte_options_attributes(fragment, source, ctx);
 
     // `$$props` / `$$restProps` in runes mode — rejected before the
@@ -895,11 +898,13 @@ fn visit_svelte_options_attributes(fragment: &Fragment, source: &str, ctx: &mut 
                             .unwrap_or(false),
                         _ => false,
                     };
-                    ctx.emit(
-                        Code::options_missing_custom_element,
-                        messages::options_missing_custom_element(),
-                        attr_range,
-                    );
+                    if !ctx.custom_element_option {
+                        ctx.emit(
+                            Code::options_missing_custom_element,
+                            messages::options_missing_custom_element(),
+                            attr_range,
+                        );
+                    }
                     ctx.custom_element_info = Some(CustomElementInfo { has_props_option });
                 }
                 _ => {}

@@ -13,7 +13,8 @@ use crate::codes::Code;
 
 /// A single emitted warning.
 ///
-/// Byte-offset range + resolved 1-based line/col pairs. Message text
+/// Byte-offset range + resolved positions: 1-based lines, 0-based
+/// columns in UTF-16 code units. Message text
 /// already has the `\nhttps://svelte.dev/e/<code>` docs-URL tail
 /// appended — matches `svelte/compiler`'s output verbatim.
 #[derive(Debug, Clone)]
@@ -35,13 +36,11 @@ pub struct Warning {
 /// Whether the file opts into custom-element output via
 /// `<svelte:options customElement={…}>`, parsed alongside a crude
 /// inspection of the object literal's `props` key. `None` when the
-/// svelte:options tag has no `customElement` attribute.
+/// component is not a custom element.
 ///
-/// Upstream: `options.customElementOptions` parsed from the AST during
-/// validate-options; we have no compile-options layer, so this is only
-/// ever set by the tag. Matches `analysis.custom_element` for the
-/// `options_missing_custom_element` and `custom_element_props_identifier`
-/// warnings.
+/// The compiler's `analysis.custom_element`: set by the tag, or by the
+/// `customElement: true` compile option. Drives
+/// `custom_element_props_identifier`.
 #[derive(Debug, Clone)]
 pub struct CustomElementInfo {
     /// Whether the `customElement` option expression is an object
@@ -127,6 +126,10 @@ pub struct LintContext<'src> {
     /// project's Svelte config.
     pub custom_renderer_option: crate::CustomRendererOption,
 
+    /// The `customElement: true` compiler option from the project's
+    /// Svelte config.
+    pub custom_element_option: bool,
+
     /// The component renders with a custom renderer module: the
     /// compiler skips its DOM-only checks and rejects what needs a DOM.
     pub custom_renderer: bool,
@@ -198,6 +201,7 @@ impl<'src> LintContext<'src> {
             template_path: Vec::new(),
             experimental_async: false,
             custom_renderer_option: crate::CustomRendererOption::Off,
+            custom_element_option: false,
             custom_renderer: false,
             event_directive: None,
             uses_event_attributes: false,

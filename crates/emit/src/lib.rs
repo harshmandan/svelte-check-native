@@ -137,12 +137,10 @@ pub struct EmitOutput {
     /// even when the overlay line the error landed on is inside
     /// synthesized scaffolding (the line is NOT covered by `line_map`).
     ///
-    /// Entries are pushed by emit at each site that splices user
-    /// source into synthesized scaffolding — template interpolations,
+    /// Entries are pushed by emit at each site that splices user source
+    /// into synthesized scaffolding — template interpolations,
     /// component-call prop values, `bind:this` assignments, `$on`
-    /// event-name literals. An empty vec is the current default
-    /// (Item 1 plumbing only); emit sites will start pushing in the
-    /// follow-up PRs (Items 2/3/4 of the v0.3 plan).
+    /// event-name literals.
     pub token_map: Vec<TokenMapEntry>,
     /// Byte offsets of the start of each line in `typescript`. Entry N
     /// holds the byte offset where line N+1 begins (1-based line
@@ -537,6 +535,11 @@ fn emit_document_with_render_name(
         } else {
             None
         };
+        // svelte2tsx writes a `;` before the module script. It ends the
+        // file's leading comments, so a `// @ts-nocheck` the module
+        // script opens with is not read by TypeScript as the file's own
+        // (only the directives copied to the top above are).
+        buf.push_str(";");
         let overlay_start = buf.raw_string_mut().len();
         let rewrites =
             verbatim_scripts::module_script_rewrites(content, module_script.content_range.start);
@@ -584,26 +587,23 @@ fn emit_document_with_render_name(
     // false-fire on comments / unused imports / string literals
     // containing the name. Mirrors upstream's `events.hasEvents()`
     // gate. See `has_event_dispatcher_call` in svn-analyze.
-    // Reviewer follow-up #3 (round 5): scan only the instance
-    // script. Upstream svelte2tsx's `processModuleScriptTag.ts:69`
-    // does NOT feed `<script module>` declarations into
-    // `ComponentEvents`, so a module-only `createEventDispatcher()`
-    // shouldn't disqualify the Svelte 5 fn-component shape or
-    // attach the `__svn_events` marker. Pre-fix the OR over
-    // `parsed_module` did exactly that.
+    // Scan only the instance script. Upstream svelte2tsx's
+    // `processModuleScriptTag.ts:69` does NOT feed `<script module>`
+    // declarations into `ComponentEvents`, so a module-only
+    // `createEventDispatcher()` doesn't disqualify the Svelte 5
+    // fn-component shape or attach the `__svn_events` marker.
     let has_dispatcher_call = parsed_instance
         .as_ref()
         .is_some_and(|p| svn_analyze::has_event_dispatcher_call(&p.program));
-    // Reviewer follow-up #3a: AST-based `$$Events` detection
-    // replaces the substring scan that false-fired on comments and
-    // string literals AND missed `type $$Events=…` (no trailing
-    // whitespace before `=`) / `type $$Events<T>=…` (generic).
-    // Computed once and threaded through to every gate that used to
-    // call `has_strict_events_decl`.
+    // `$$Events` is detected on the AST, not by substring scan: a scan
+    // false-fires on comments and string literals AND misses `type
+    // $$Events=…` (no trailing whitespace before `=`) / `type
+    // $$Events<T>=…` (generic). Computed once and threaded through to
+    // every gate that needs it.
     // SVELTE-4-COMPAT: declared `$$Events`.
     let has_strict_events_decl =
         svelte4::compat::has_strict_events_ast(parsed_instance, parsed_module);
-    // SlotHandler PLAN Stage 5: instance-script-only `$$Slots`
+    // Instance-script-only `$$Slots`
     // detection. When the user declared `interface $$Slots` or
     // `type $$Slots`, the render-fn return uses that as the slots
     // surface; the synthesised slot-defs are ignored.
@@ -762,50 +762,45 @@ fn emit_document_with_render_name(
     // Returns None when the user doesn't use `createEventDispatcher<T>()`
     // or aliases the import — fall-through to the lax shim is safe in
     // both cases.
-    // Reviewer follow-up #3: merge ALL typed dispatcher type args
-    // AND untyped dispatched names into one combined detail map.
-    // Pre-fix the typed path returned only the FIRST `<T>` and
-    // `or_else` suppressed the untyped path whenever any typed
-    // dispatcher existed; multi-dispatcher and mixed-typed-untyped
-    // components silently lost event signatures.
+    // Merge ALL typed dispatcher type args AND untyped dispatched names
+    // into one combined detail map, so multi-dispatcher and
+    // mixed-typed-untyped components keep every event signature.
     //
     // Mirrors upstream `ComponentEvents.toDefString()`:
     //   - typed dispatchers spread their `<T>` into the detail map
-    //     (intersection in our shape)
+    //     (a chained `Omit` in our shape)
     //   - untyped-only dispatchers' `dispatch('name', …)` names get
     //     `any` typing
     //
-    // Final shape: `(T1) & (T2) & … & { untypedName: any, … }` where
-    // each Ti is a typed dispatcher's type arg slice. Duplicate
-    // names across typed Ts produce TS intersection of their
-    // value types — surfaces conflicts deliberately. Names appearing
-    // in BOTH a typed dispatcher and an untyped dispatcher fall to
-    // `any` via the intersection (matches upstream's
+    // Final shape: the typed dispatchers' type args are chained as
+    // `Omit<(T1), keyof (T2)> & (T2)` and so on, so for a name two of
+    // them declare, the later one wins. The untyped names form a
+    // separate `{ untypedName: CustomEvent<any>, … }` layer that is
+    // applied last, so a name in BOTH a typed and an untyped
+    // dispatcher ends as `CustomEvent<any>` (matches upstream's
     // `ComponentEvents.addEvent` "multiple definitions → any-typing"
     // behavior).
-    // Reviewer follow-up #1 (round 4): drop the `narrow_events`
-    // gate. Upstream svelte2tsx's `ComponentEvents` ALWAYS collects
-    // typed dispatchers, untyped-dispatched names, and bubbled
-    // events regardless of strict mode. The strict-vs-lax decision
-    // applies AFTER collection: strict surfaces stay narrowed; lax
-    // surfaces add `__sveltets_2_with_any_event` (an intersection
-    // with `{ [evt: string]: CustomEvent<any> }`) so unknown event
-    // names still pass without losing the per-name typed entries.
+    // Collection does not depend on strict mode. Upstream svelte2tsx's
+    // `ComponentEvents` ALWAYS collects typed dispatchers,
+    // untyped-dispatched names, and bubbled events regardless of strict
+    // mode. The strict-vs-lax decision applies AFTER collection: strict
+    // surfaces stay narrowed; lax surfaces add
+    // `__sveltets_2_with_any_event` (an intersection with `{ [evt:
+    // string]: CustomEvent<any> }`) so unknown event names still pass
+    // without losing the per-name typed entries.
     //
     // Skip synth only when the user declared `interface $$Events`
     // (their declaration is authoritative). For every other case
     // — strict trigger or not — collect, then decide widening at
     // alias-body composition time.
-    // Round-7 follow-up #5: keep typed-dispatcher and untyped-
-    // dispatched halves separate at synthesis time. Upstream's
-    // `toDefString` emits them at DIFFERENT positions in the events
-    // object literal: typed dispatchers spread first, bubbles next,
-    // untyped/duplicate-typed-collapse last. JS spread/object-key
-    // semantics make the LAST occurrence of any key win, which is
-    // why upstream's untyped names override bubbles which override
-    // typed dispatchers. Pre-fix native folded both into one
-    // intersection string and bubble overrode BOTH (round-6 #1) —
-    // upstream's "untyped overrides bubble" wasn't captured.
+    // Keep typed-dispatcher and untyped-dispatched halves separate at
+    // synthesis time. Upstream's `toDefString` emits them at DIFFERENT
+    // positions in the events object literal: typed dispatchers spread
+    // first, bubbles next, untyped/duplicate-typed-collapse last. JS
+    // spread/object-key semantics make the LAST occurrence of any key win,
+    // which is why upstream's untyped names override bubbles which
+    // override typed dispatchers. Folding both halves into one
+    // intersection string would lose "untyped overrides bubble".
     let (
         synthesized_typed_events,
         synthesized_untyped_events,
@@ -822,15 +817,10 @@ fn emit_document_with_render_name(
         let mut untyped_names: Vec<String> = parsed_instance
             .as_ref()
             .map(|p| {
-                // Round-13 follow-up #1: source-order single-pass
-                // tracking — `find_dispatched_event_names` now
-                // discovers untyped-dispatcher locals INCREMENTALLY
-                // as it walks, so forward calls
-                // `dispatch('ready'); const dispatch = …`
-                // don't resolve. Pre-fix the helper called
-                // `find_untyped_dispatcher_local_names` first
-                // (whole-program collection) and then scanned
-                // calls — forward refs registered wrongly.
+                // `find_dispatched_event_names` discovers
+                // untyped-dispatcher locals INCREMENTALLY, in source
+                // order, as it walks, so forward calls `dispatch('ready');
+                // const dispatch = …` don't resolve.
                 svn_analyze::find_dispatched_event_names(&p.program)
             })
             .unwrap_or_default();
@@ -848,24 +838,21 @@ fn emit_document_with_render_name(
                 }
             }
         }
-        // Round-8 follow-up #5: collapse names duplicated across
-        // multiple inline typed dispatchers to `CustomEvent<any>`.
-        // Upstream's `addToEvents` (`ComponentEvents.ts:279`)
-        // detects a name added twice and pushes it into
-        // `dispatchedEvents`, which `toDefString` emits last as
+        // Collapse names duplicated across multiple inline typed
+        // dispatchers to `CustomEvent<any>`. Upstream's `addToEvents`
+        // (`ComponentEvents.ts:279`) detects a name added twice and pushes
+        // it into `dispatchedEvents`, which `toDefString` emits last as
         // `'name': customEvent` — overriding both spreads with
-        // `CustomEvent<any>`. We use the same path: any inline-
-        // type-literal member name that appears 2+ times across
-        // typed dispatchers gets injected into `untyped_names`
-        // (route they already take through the round-7 #5 layer
-        // order, where untyped overrides typed and bubble).
+        // `CustomEvent<any>`. We use the same path: any
+        // inline-type-literal member name that appears 2+ times across
+        // typed dispatchers gets injected into `untyped_names`, the layer
+        // that overrides typed and bubble.
         //
-        // `{foo: A} & {foo: B}` (TS intersection of typed
-        // sources, our pre-fix behaviour) collapsed to
-        // `CustomEvent<A & B>` — typically `never` for unrelated
-        // primitives, which TS rejects on every consumer call.
-        // The post-fix override produces `CustomEvent<any>`,
-        // which matches upstream and accepts every handler.
+        // A plain TS intersection of the typed sources, `{foo: A} & {foo:
+        // B}`, would collapse to `CustomEvent<A & B>` — typically `never`
+        // for unrelated primitives, which TS rejects on every consumer
+        // call. The override produces `CustomEvent<any>`, which matches
+        // upstream and accepts every handler.
         if let Some(p) = parsed_instance {
             let all_inline_member_names =
                 svn_analyze::collect_inline_typed_dispatcher_member_names(&p.program);
@@ -916,26 +903,23 @@ fn emit_document_with_render_name(
                 }
             }
         }
-        // Round-9 follow-up #2: model upstream's
-        // `{...toEventTypings<T1>(), ...toEventTypings<T2>(), ...}`
-        // value-spread at the TYPE level via chained
-        // `Omit<prev, keyof Ti> & Ti`. Each later spread overrides
-        // the previous spread's keys for the same name. Pre-fix
-        // native intersected the sources as `(T1) & (T2)`, which
-        // for shared keys with incompatible types collapses to
-        // `T1 & T2` (e.g. `boolean & string` = `never`) — every
-        // consumer handler then failed against `CustomEvent<never>`.
-        // The new shape gives source-order-last-wins, matching
-        // upstream's spread.
+        // Model upstream's `{...toEventTypings<T1>(),
+        // ...toEventTypings<T2>(), ...}` value-spread at the TYPE level
+        // via chained `Omit<prev, keyof Ti> & Ti`. Each later spread
+        // overrides the previous spread's keys for the same name. A plain
+        // intersection `(T1) & (T2)` would, for shared keys with
+        // incompatible types, collapse to `T1 & T2` (e.g. `boolean &
+        // string` = `never`) — every consumer handler would then fail
+        // against `CustomEvent<never>`. The chained shape gives
+        // source-order-last-wins, matching upstream's spread.
         //
-        // Inline-literal duplicate handling (round-8 #5) still
-        // applies: collisions detected at synth time also route
-        // through the untyped-names layer, which the round-7 #5
-        // layer order overrides last with `CustomEvent<any>`.
-        // For type-aliased sources (where we can't enumerate keys
-        // at synth time), the chained Omit handles overlap on its
-        // own — `keyof Tj` is computed at type-check time and
-        // produces the correct override.
+        // Inline-literal duplicates are handled as well: collisions
+        // detected at synth time route through the untyped-names layer,
+        // which is applied last and yields `CustomEvent<any>`. For
+        // type-aliased sources (where we can't enumerate keys at synth
+        // time), the chained Omit handles overlap on its own — `keyof Tj`
+        // is computed at type-check time and produces the correct
+        // override.
         let typed = match typed_args.split_first() {
             None => None,
             Some((first, rest)) => {
@@ -964,44 +948,40 @@ fn emit_document_with_render_name(
         };
         (typed, untyped, untyped_names, typed_args)
     };
-    // Reviewer item #3c part 2: bare `<button on:click>` directives on
-    // a DOM element forward the native DOM event to a parent listener.
-    // At type-check time, the consumer's `<Child on:click={cb}>` should
-    // see the DOM event shape (`MouseEvent`) rather than the lax
-    // `CustomEvent<any>` fallback. Project each captured name into
-    // `HTMLElementEventMap[NAME]` and intersect into the final
-    // `$$Events` alias below.
+    // Bare `<button on:click>` directives on a DOM element forward the
+    // native DOM event to a parent listener. At type-check time, the
+    // consumer's `<Child on:click={cb}>` should see the DOM event shape
+    // (`MouseEvent`) rather than the lax `CustomEvent<any>` fallback.
+    // Project each captured name into `HTMLElementEventMap[NAME]` and
+    // intersect into the final `$$Events` alias below.
     //
-    // Reviewer follow-up #1 (round 4) removed the `narrow_events`
-    // gate from this synth: bubbled DOM events are now collected
-    // unconditionally and intersected into `events_alias_body`.
-    // Non-strict mode still gets a usable surface because the
-    // alias-composition step intersects with
-    // `{ [evt: string]: CustomEvent<any> }` (mirrors upstream's
-    // `__sveltets_2_with_any_event`) so unknown names still pass
-    // while the bubbled-DOM names carry their proper DOM event
-    // type. The only skip remaining: when the user declared
-    // `interface $$Events`, their declaration is authoritative
-    // and we don't synthesise.
+    // Bubbled DOM events are collected unconditionally and folded into
+    // `events_alias_body`. Non-strict mode still gets a usable surface
+    // because the alias-composition step intersects with `{ [evt: string]:
+    // CustomEvent<any> }` (mirrors upstream's
+    // `__sveltets_2_with_any_event`) so unknown names still pass while the
+    // bubbled-DOM names carry their proper DOM event type. The only skip:
+    // when the user declared `interface $$Events`, their declaration is
+    // authoritative and we don't synthesise.
     //
     // Dedup names — `<button on:click><img on:click />` would
     // otherwise emit two `"click"` keys in the projection. Keys in a
     // TS object type are unique; duplicates compile but produce noisy
     // diagnostics. Walk-order preserved for stable emit (snapshots).
-    // Reviewer follow-up #1 (round 5): merge DOM and component
+    // Merge DOM and component
     // bubbles into ONE flat per-name map so cross-kind same-name
     // collisions resolve as overwrite/union (matching upstream's
     // single `EventHandler.bubbledEvents` map) rather than
     // intersecting two separate fragments.
     //
-    // Round-6 follow-up #1: dispatcher fragments and the bubbled
-    // event map are no longer intersected with `&`. Instead the
-    // dispatcher mapped type and the bubble literal are combined as
-    // `Omit<Dispatcher, keyof Bubble> & Bubble` — TS-level analogue
-    // of upstream's value-position spread (`{...toEventTypings<T>(),
-    // 'click': mapElementEvent('click')}`), where bubble keys
-    // override dispatcher keys for same name and non-overlapping
-    // keys keep both. See the `events_combined` block further down.
+    // Dispatcher fragments and the bubbled event map are not intersected
+    // with a plain `&`. The dispatcher mapped type and the bubble literal
+    // are combined as `Omit<Dispatcher, keyof Bubble> & Bubble` — TS-level
+    // analogue of upstream's value-position spread
+    // (`{...toEventTypings<T>(), 'click': mapElementEvent('click')}`),
+    // where bubble keys override dispatcher keys for same name and
+    // non-overlapping keys keep both. See the `events_combined` block
+    // further down.
     //
     // Per-entry source tracks how each contribution renders:
     //   - Dom(scope)      → `<Map>[name]` for the given element scope.
@@ -1092,7 +1072,7 @@ fn emit_document_with_render_name(
                 }
             }
         }
-        // Reviewer follow-up #7: upstream svelte2tsx's shim
+        // Upstream svelte2tsx's shim
         // (`svelte-shims.d.ts:185-190`) declares
         // `__sveltets_2_mapBodyEvent` returning `WindowEventMap[K]`
         // and `__sveltets_2_mapWindowEvent` returning
@@ -1192,7 +1172,7 @@ fn emit_document_with_render_name(
             after_reactive
         };
         let after_state = after_reactive;
-        // Reviewer follow-up #3b: when `interface $$Events` is
+        // When `interface $$Events` is
         // declared, rewrite untyped `createEventDispatcher()` calls
         // to `createEventDispatcher<__SvnCustomEvents<$$Events>>()`
         // so `dispatch('name', detail)` calls inside the component
@@ -1531,7 +1511,7 @@ fn emit_document_with_render_name(
     //      shape; component-bubbled events project through
     //      `__SvnComponentEvents<…>[NAME]`.
     //
-    // Round-7 follow-up #5: layer the three event sources in
+    // Layer the three event sources in
     // upstream's `toDefString` order. Each subsequent layer overrides
     // the keys of the previous via `Omit<prev, keyof curr> & curr` —
     // the type-level analogue of upstream's value-position spread:
@@ -1540,17 +1520,14 @@ fn emit_document_with_render_name(
     //   bubble entries            (= `'click': mapElementEvent(…)`)
     //   untyped dispatched names  (= `'foo': customEvent`)
     //
-    // Round-6 follow-up #1 only handled (typed + bubble); pre-round-7
-    // had bubble overriding ALL dispatcher keys, including untyped
-    // names. Upstream emits untyped names AFTER bubbles, so untyped
-    // wins.
+    // Upstream emits untyped names AFTER bubbles, so untyped wins over
+    // bubble, and bubble wins over typed.
     //
-    // Round-8 follow-up #5 handles the duplicate-typed-name collapse
-    // for INLINE type literals: keys appearing 2+ times across inline
-    // typed dispatchers are pushed into `untyped_names` upstream of
-    // this combine block, where the layered override resolves them as
-    // `CustomEvent<any>` (matching upstream's `addToEvents` collision
-    // override → `'name': customEvent` last in `toDefString`).
+    // Keys appearing 2+ times across INLINE typed-dispatcher type literals
+    // are pushed into `untyped_names` upstream of this combine block,
+    // where the layered override resolves them as `CustomEvent<any>`
+    // (matching upstream's `addToEvents` collision override → `'name':
+    // customEvent` last in `toDefString`).
     fn wrap_typed_to_mapped(t: &str) -> String {
         format!("{{ [__svn_K in keyof ({t})]: CustomEvent<({t})[__svn_K]> }}")
     }
@@ -1579,7 +1556,7 @@ fn emit_document_with_render_name(
             (None, None) => None,
         }
     };
-    // Reviewer follow-up #1 (round 4): for NON-strict mode,
+    // For NON-strict mode,
     // intersect the collected events with the lax index signature
     // `{ [evt: string]: CustomEvent<any> }` so unknown event names
     // still pass through. Mirrors upstream
@@ -1760,7 +1737,7 @@ fn emit_document_with_render_name(
                 padded = format!("{}\n", s.body);
                 &padded
             };
-            // R-Conv #2 (generalised): push byte-precise 1:1
+            // Push byte-precise 1:1
             // TokenMapEntries for the parts of the body that are
             // byte-identical to the source slice. Without a token
             // entry, position translation falls back to the line map,
@@ -1914,7 +1891,7 @@ fn emit_document_with_render_name(
         has_concrete_dispatcher_events || has_bubbled_events
     };
     if is_ts {
-        // Round-7 follow-up #6 / Round-8 follow-up #4: the fn-shape
+        // The fn-shape
         // gate cares about CONCRETE events from the dispatcher path
         // — entries that upstream's `events.size > 0` would count.
         // Two dispatcher sources contribute concrete entries:
@@ -1932,12 +1909,12 @@ fn emit_document_with_render_name(
         //     …)` calls (covered by `find_dispatched_event_names` ⇒
         //     `untyped_names` ⇒ `synthesized_untyped_events`).
         //
-        // Round-7 #6 used `synthesized_events_type.is_some()` which
-        // OR'd typed-ANY (including type refs) and untyped — it
-        // wrongly disqualified runes components that only had a
-        // type-ref typed dispatcher. Compute the inline-literal
-        // signal separately via `has_inline_typed_dispatcher_members`
-        // and use the precise OR.
+        // "Any dispatcher event type was synthesised" is not that signal:
+        // it ORs typed-ANY (including type refs) with untyped, and would
+        // wrongly disqualify runes components that only have a type-ref
+        // typed dispatcher. The inline-literal signal is computed
+        // separately via `has_inline_typed_dispatcher_members` and
+        // combined with a precise OR.
         emit_default_export_declarations_ts(
             &mut buf,
             fragment,

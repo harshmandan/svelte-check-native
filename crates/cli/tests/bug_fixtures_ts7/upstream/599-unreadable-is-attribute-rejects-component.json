@@ -1,0 +1,6 @@
+{
+  "files": 64,
+  "diagnostics": [
+    "WARNING input.svelte:4:5 [attribute_avoid_is]"
+  ]
+}

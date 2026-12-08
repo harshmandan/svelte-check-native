@@ -8,7 +8,7 @@
 //!    `div.contentRect` — Svelte wires up a ResizeObserver behind
 //!    the scenes and delivers `DOMRectReadOnly` into `rect`.
 //!
-//! 2. **Element-native** (v0.3 Item 4 — partial port of upstream's
+//! 2. **Element-native** (partial port of upstream's
 //!    `oneWayBindingAttributes` table): properties that live
 //!    directly on a DOM element type. Upstream emits `var =
 //!    element.NAME` to run the assignment through tag-specific
@@ -16,8 +16,8 @@
 //!    (`HTMLMediaElement['duration']`, `HTMLImageElement[
 //!    'naturalWidth']`) so tsgo resolves the indexed access to
 //!    the right primitive type without needing a per-tag dispatch
-//!    table. The HTMLElement-layout subset (clientWidth etc.) is
-//!    deferred — see the `type_for` body for the reason.
+//!    table. The layout measurements every element has (clientWidth
+//!    etc.) are typed off `HTMLElement`.
 //!
 //! For BOTH families, emit writes an assignment of a `TYPE`-typed
 //! value to the bound expression (`EXPR = null as any as TYPE`, or
@@ -73,7 +73,7 @@ pub fn type_for(binding_name: &str) -> Option<&'static str> {
         "played" => Some("import('svelte/elements').SvelteMediaTimeRange[]"),
         "seekable" => Some("import('svelte/elements').SvelteMediaTimeRange[]"),
 
-        // --- Element-native one-way family (v0.3 Item 4 + 6) --------
+        // --- Element-native one-way family --------------------------
         //
         // Image dimensions — HTMLImageElement-specific.
         "naturalWidth" => Some("HTMLImageElement['naturalWidth']"),
@@ -83,16 +83,13 @@ pub fn type_for(binding_name: &str) -> Option<&'static str> {
         "seeking" => Some("HTMLMediaElement['seeking']"),
         "ended" => Some("HTMLMediaElement['ended']"),
         "readyState" => Some("HTMLMediaElement['readyState']"),
-        // Layout measurements — on every HTMLElement. v0.3 Item 6
-        // re-added these after moving the type-check assignment
-        // INLINE at the bind-site inside the template walker
-        // (see `emit_dom_binding_checks_inline` in
-        // `emit_template_node`'s Node::Element arm). The top-of-
-        // tpl_check batch placement surfaced `Cannot find name 'i'`
-        // TS2304 noise whenever the expression referenced a
-        // block-scoped iterator (`bind:clientWidth={items[i].width}`
-        // inside `{#each as item, i}`); inline emit resolves those
-        // bindings against the enclosing block's scope.
+        // Layout measurements — on every HTMLElement. The type-check
+        // assignment is emitted inline at the bind site, so an
+        // expression that uses a block-scoped name
+        // (`bind:clientWidth={items[i].width}` inside
+        // `{#each items as item, i}`) resolves it in the enclosing
+        // block's scope. Emitted in one batch at the top of the
+        // template check it would fire TS2304 on `i`.
         "clientWidth" => Some("HTMLElement['clientWidth']"),
         "clientHeight" => Some("HTMLElement['clientHeight']"),
         "offsetWidth" => Some("HTMLElement['offsetWidth']"),
@@ -134,9 +131,8 @@ mod tests {
 
     #[test]
     fn layout_measurements_use_html_element() {
-        // v0.3 Item 6: re-added after moving the emit of the
-        // type-check assignment inline at the
-        // bind-site, so block-scoped iterator names resolve.
+        // The type-check assignment is emitted inline at the bind
+        // site, so block-scoped iterator names resolve.
         assert_eq!(type_for("clientWidth"), Some("HTMLElement['clientWidth']"));
         assert_eq!(
             type_for("clientHeight"),
@@ -176,10 +172,8 @@ mod tests {
 
     #[test]
     fn bidirectional_bindings_partial_coverage() {
-        // v0.3 Item 8 (narrow): bind:checked and bind:files have
-        // fixed HTMLInputElement types, so they ARE in the table now.
         // `checked` / `files` are attributes of the element upstream, not
-        // one-way bindings.
+        // one-way bindings, so the table has no entry for them.
         assert_eq!(type_for("checked"), None);
         assert_eq!(type_for("files"), None);
         // bind:value is an attribute of the element upstream, typed by
@@ -188,8 +182,7 @@ mod tests {
         // bind:group is intentionally skipped — upstream widens to any
         // (`__sveltets_2_any(null)`); we mirror by staying silent.
         assert_eq!(type_for("group"), None);
-        // `bind:this` is handled via a different path entirely
-        // (`collect_bind_this_checks` + inline emit at Item 7).
+        // `bind:this` is handled via a different path entirely.
         assert_eq!(type_for("this"), None);
     }
 

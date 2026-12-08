@@ -61,8 +61,7 @@ pub struct BoundIdent {
     /// `bind_invalid_each_rest` rule consumes the flag; analyze
     /// ignores it.
     pub inside_rest: bool,
-    /// SlotHandler PLAN Stage 4 / Round-7 follow-up #2 / Round-9 #4:
-    /// for bindings declared by a `let:NAME[={…}]` directive, this
+    /// For bindings declared by a `let:NAME[={…}]` directive, this
     /// carries the segment chain (in slot-prop coordinates) from the
     /// containing `$$slot_def[slot_name]` value down to this binding.
     /// `None` everywhere else.
@@ -76,7 +75,7 @@ pub struct BoundIdent {
     /// - destructure rest `let:foo={{a, ...rest}}` → `[Key("foo"),
     ///   ObjectRest{siblings:["a"]}]` for `rest`.
     pub slot_key_path: Option<Vec<DestructureSeg>>,
-    /// Round-7 follow-up #3 / Round-9 #4: for bindings declared by a
+    /// For bindings declared by a
     /// destructure pattern in `{#each items as PATTERN}`,
     /// `{:then PATTERN}`, or `{:catch PATTERN}`, this carries the
     /// segment chain INSIDE the iterated/awaited/caught value down
@@ -88,14 +87,14 @@ pub struct BoundIdent {
     /// `None` for bare-identifier patterns (no destructure path
     /// needed) and for non-each/await/catch scopes.
     pub destructure_path: Option<Vec<DestructureSeg>>,
-    /// Round-12 follow-up #2 / Round-13 #4: `true` if this binding
+    /// `true` if this binding
     /// sits directly under an AssignmentPattern (`{ a = 1 }`'s `a`,
     /// `{:then v = 0}`'s `v`, etc.). The resolver wraps the
     /// projected type in `Exclude<…, undefined>` so the default
     /// narrows the optional slice — mirrors upstream's IIFE
     /// `(({ a = 1 }) => a)(source)` which TS narrows natively.
     pub has_default: bool,
-    /// Round-13 #4: source range of the default expression's RHS
+    /// Source range of the default expression's RHS
     /// for any binding under an AssignmentPattern. The resolver
     /// extracts the text and unions a typeof-derived type into the
     /// projection (`Exclude<…, undefined> | <typeof default>`),
@@ -104,7 +103,7 @@ pub struct BoundIdent {
     /// `Exclude`-only when the default's source can't be
     /// typeof-converted (complex expressions).
     pub default_value_range: Option<Range>,
-    /// Round-15 #4: source range of the OUTER destructure pattern
+    /// Source range of the OUTER destructure pattern
     /// the binding was extracted from (e.g. for
     /// `{#each items as { value = 42 }}` every binding under the
     /// pattern carries the range of `{ value = 42 }`). Lets the
@@ -137,12 +136,12 @@ pub enum DestructureSeg {
     /// same destructure level — the leaf type is
     /// `Omit<parent, sibling1 | sibling2 | …>`.
     ///
-    /// Round-12 #6: each sibling is either `Static` (literal-known
+    /// Each sibling is either `Static` (literal-known
     /// key, rendered as `"name"`) or `Typeof` (bare-ident computed
     /// key, rendered as `typeof <ident>`). Mixed siblings union into
     /// a single `Omit` exclusion.
     ObjectRest { siblings: Vec<ObjectRestSibling> },
-    /// Round-10 follow-up #4: array-pattern rest (`[a, b, ...tail]`'s
+    /// Array-pattern rest (`[a, b, ...tail]`'s
     /// `tail`). `skip` is the number of fixed elements that appeared
     /// BEFORE the rest. Rendered as
     /// `parent extends readonly [unknown, …, ...infer __svn_T] ? __svn_T : never`
@@ -150,7 +149,7 @@ pub enum DestructureSeg {
     /// — by TS narrowing `array[number]` through the conditional —
     /// also for variable-length arrays.
     ArrayRest { skip: u32 },
-    /// Round-11 follow-up #5: computed-key object-pattern entry whose
+    /// Computed-key object-pattern entry whose
     /// key is a bare identifier (`{ [k]: v }`). The leaf type is
     /// `parent[typeof k]`. Non-bare-ident computed keys (e.g.
     /// `{ ['lit']: v }` is handled as plain `Key` since the literal
@@ -159,7 +158,7 @@ pub enum DestructureSeg {
     KeyTypeof(SmolStr),
 }
 
-/// Round-12 #6: kind of sibling captured in `ObjectRest.siblings`.
+/// Kind of sibling captured in `ObjectRest.siblings`.
 /// Static keys are known at synth time (static identifier or string
 /// literal); Typeof keys are bare-ident computed keys whose value
 /// is only knowable at type-check time. Both contribute to the
@@ -210,7 +209,7 @@ fn walk(
     pat: &BindingPattern<'_>,
     offset: i32,
     inside_rest: bool,
-    // Round-7 follow-up #3 / Round-9 #4: segment chain from the
+    // Segment chain from the
     // pattern root down to the current node, for typed projection
     // of each-block / await-block / catch-block destructure leaves.
     // Object property names land as `Key`, array-pattern indices
@@ -281,7 +280,7 @@ fn walk(
                 }
             }
             for prop in &op.properties {
-                // Round-11 #5 / Round-12 #6: handle computed-key
+                // Handle computed-key
                 // forms.
                 //   - bare-ident `{ [k]: v }`    → KeyTypeof(k)
                 //     (project as `parent[typeof k]`)
@@ -324,7 +323,7 @@ fn walk(
                     path.pop();
                 }
             }
-            // Object-rest (`{ ...rest }`). Round-9 #4: project the
+            // Object-rest (`{ ...rest }`). Project the
             // rest binding via `Omit<parent, sibling1 | sibling2 | …>`
             // by pushing `ObjectRest { siblings }` onto the path.
             if let Some(rest) = &op.rest {
@@ -345,7 +344,7 @@ fn walk(
                 }
                 leading_count = leading_count.saturating_add(1);
             }
-            // Round-10 follow-up #4: array-pattern rest
+            // Array-pattern rest
             // (`[head, ...tail]`'s `tail`) projects as a tuple-tail
             // extraction. `skip` = number of elements before the
             // rest (counts elisions too — `[, ...rest]` skips the
@@ -365,7 +364,7 @@ fn walk(
             // bindings), so we just emit its range and let the caller
             // decide.
             //
-            // Round-12 follow-up #2: track which leaves were
+            // Track which leaves were
             // produced by THIS AssignmentPattern's left side so the
             // resolver can wrap each in `Exclude<…, undefined>`.
             // We mark only leaves added during this walk (record
@@ -1303,7 +1302,7 @@ fn collect_pattern_bindings_from_slice(source: &str, range: Range) -> PatternBin
         out.bindings.extend(pb.bindings);
         out.default_value_ranges.extend(pb.default_value_ranges);
     }
-    // Round-15 #4: stamp the OUTER pattern's source range on every
+    // Stamp the OUTER pattern's source range on every
     // leaf binding so the resolver can emit upstream's
     // `((PATTERN) => name)(value)` IIFE shape (`slot.ts:117`) when a
     // default expression is too complex to convert to a type-level
@@ -1351,7 +1350,7 @@ fn collect_let_directive_bindings(
         else {
             continue;
         };
-        // Round-7 follow-up #2: every binding declared by a let-
+        // Every binding declared by a let-
         // directive carries the directive name as its slot-key path
         // root. For shorthand and bare-identifier-alias forms, the
         // path is just `[directive_name]`; the local var name (the
@@ -1398,7 +1397,7 @@ fn collect_let_directive_bindings(
                     // Destructure pattern (`let:foo={{a, b}}`,
                     // `let:foo={[x, y]}`, defaults like `{a = 1}`).
                     //
-                    // Round-8 follow-up #2: combine the directive
+                    // Combine the directive
                     // name with each leaf's destructure path so the
                     // resolver projects through `[directive][...inner]`.
                     // Mirrors upstream `slot.ts:resolveDestructuring

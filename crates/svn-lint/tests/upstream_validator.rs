@@ -151,6 +151,65 @@ fn strip_link(message: &str) -> &str {
     }
 }
 
+/// What a sample's `_config.js` asks the compiler for, as far as this
+/// test can pass it on.
+#[derive(Default)]
+struct SampleConfig {
+    /// `compileOptions.customElement: true`.
+    custom_element: bool,
+    /// The codes a `warningFilter` of the form
+    /// `(warning) => ![...].includes(warning.code)` drops.
+    filtered_codes: Vec<String>,
+}
+
+impl SampleConfig {
+    /// `None` when upstream skips the sample, or it sets an option not
+    /// modelled here.
+    fn read(sample: &Path) -> Option<Self> {
+        let Ok(text) = fs::read_to_string(sample.join("_config.js")) else {
+            return Some(Self::default());
+        };
+        if text.contains("skip: true") || text.contains("immutable") {
+            return None;
+        }
+        let mut config = Self::default();
+        if text.contains("customElement") {
+            if !text.contains("customElement: true") {
+                return None;
+            }
+            config.custom_element = true;
+        }
+        if text.contains("warningFilter") {
+            let list = text
+                .split_once("![")?
+                .1
+                .split_once("].includes(warning.code)")?
+                .0;
+            config.filtered_codes = list
+                .split(',')
+                .map(|code| code.trim().trim_matches('\'').to_string())
+                .collect();
+        }
+        Some(config)
+    }
+
+    fn lint_options(&self) -> svn_lint::LintOptions {
+        let entries = if self.custom_element {
+            vec![(
+                "customElement".to_string(),
+                svn_lint::OptionValue::Bool(true),
+            )]
+        } else {
+            Vec::new()
+        };
+        let check = svn_lint::check_compile_options(&entries);
+        svn_lint::LintOptions {
+            compile_options: (!check.is_empty()).then(|| std::sync::Arc::new(check)),
+            ..Default::default()
+        }
+    }
+}
+
 fn validator_samples_dir() -> PathBuf {
     // A checkout whose submodule is not initialised (e.g. a secondary git
     // worktree) can point at another clone of the svelte repo instead.
@@ -222,24 +281,13 @@ fn upstream_validator_fixtures() {
             continue;
         };
 
-        // Upstream occasionally ships a fixture behind `skip: true`
-        // in its `_config.js` — the JS test runner doesn't execute
-        // those. Mirror that so we don't unnecessarily enforce a
-        // fixture upstream itself doesn't run. Also skip fixtures
-        // that exercise `warningFilter` / `compileOptions` compile
-        // options — our linter runs without those, so its output
-        // can't match without wiring a filter surface (future work).
-        let config_path = sample_path.join("_config.js");
-        if config_path.is_file()
-            && let Ok(cfg) = fs::read_to_string(&config_path)
-            && (cfg.contains("skip: true")
-                || cfg.contains("warningFilter")
-                || cfg.contains("customElement")
-                || cfg.contains("immutable"))
-        {
+        // A sample behind `skip: true` is one upstream's runner does not
+        // execute either. The compile options a sample sets are passed
+        // on; an option this test cannot pass skips the sample.
+        let Some(config) = SampleConfig::read(&sample_path) else {
             skipped_compile_options.push(fixture_name);
             continue;
-        }
+        };
 
         let raw_source = fs::read_to_string(&source_path).unwrap();
         // Upstream's suite.ts strips trailing whitespace and normalises \r\n
@@ -271,8 +319,15 @@ fn upstream_validator_fixtures() {
         } else {
             source_path.clone()
         };
-        let warnings =
-            svn_lint::lint_file(&source, &lint_path, None, svn_lint::CompatFeatures::MODERN);
+        let warnings: Vec<_> = svn_lint::lint_file_with_options(
+            &source,
+            &lint_path,
+            config.lint_options(),
+            svn_lint::CompatFeatures::MODERN,
+        )
+        .into_iter()
+        .filter(|w| !config.filtered_codes.iter().any(|c| c == w.code.as_str()))
+        .collect();
         // Upstream emits line-1-based, column-0-based; we store line
         // 1-based and column 0-based in LintContext::emit.
         let actual: Vec<ExpectedWarning> = warnings
@@ -545,18 +600,10 @@ fn upstream_validator_error_fixtures() {
             samples.push(skipped(ErrorSampleStatus::SkippedModuleOnly));
             continue;
         }
-        // Same compile-option gate as the warnings test.
-        let config_path = sample_path.join("_config.js");
-        if config_path.is_file()
-            && let Ok(cfg) = fs::read_to_string(&config_path)
-            && (cfg.contains("skip: true")
-                || cfg.contains("warningFilter")
-                || cfg.contains("customElement")
-                || cfg.contains("immutable"))
-        {
+        let Some(config) = SampleConfig::read(&sample_path) else {
             samples.push(skipped(ErrorSampleStatus::SkippedCompileOptions));
             continue;
-        }
+        };
 
         let raw_source = if module_only {
             let module = fs::read_to_string(&module_path).unwrap();
@@ -567,13 +614,14 @@ fn upstream_validator_error_fixtures() {
         let source = raw_source.trim_end().replace('\r', "");
         let line_shift = u32::from(module_only);
 
-        let ours: Vec<EmittedDiagnostic> = svn_lint::lint_file(
+        let ours: Vec<EmittedDiagnostic> = svn_lint::lint_file_with_options(
             &source,
             &source_path,
-            None,
+            config.lint_options(),
             svn_lint::CompatFeatures::MODERN,
         )
         .into_iter()
+        .filter(|w| !config.filtered_codes.iter().any(|c| c == w.code.as_str()))
         .map(|w| EmittedDiagnostic {
             code: w.code.as_str().to_string(),
             is_error: w.is_error,

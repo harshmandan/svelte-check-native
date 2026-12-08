@@ -24,10 +24,9 @@ use crate::is_ts::emit_is_ts;
 /// in the param list maps back to the .svelte source instead of being
 /// dropped.
 ///
-/// Handles both identifier params (`foo, bar`) and destructure params
-/// (`{months, weekdays}`, `[a, b]`) via `param_binding_names`. Default
-/// values (`foo = 1`) have the default expression stripped before
-/// identifier extraction.
+/// Identifier params (`foo, bar`), destructure params
+/// (`{months, weekdays}`, `[a, b]`) and default values (`foo = 1`) all
+/// go through unchanged; no binding names are extracted from them.
 pub(crate) fn emit_snippet_block(
     buf: &mut EmitBuffer,
     source: &str,

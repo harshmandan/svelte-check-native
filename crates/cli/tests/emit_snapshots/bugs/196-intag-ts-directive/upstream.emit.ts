@@ -9,8 +9,8 @@ async () => {
 
 
   { svelteHTML.createElement("div", {   
-// @ts-expect-error dir expects a string union, not boolean
-"dir":flag,}); }
+// @ts-expect-error a boolean has no such property
+"dir":flag.nope,}); }
 };
 return { props: {} as Record<string, never>, exports: {}, bindings: "", slots: {}, events: {} }}
 const Input__SvelteComponent_ = __sveltets_2_isomorphic_component(__sveltets_2_with_any_event($$render()));

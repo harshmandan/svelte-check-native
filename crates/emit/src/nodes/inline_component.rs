@@ -664,7 +664,7 @@ fn emit_on_event_calls(
             &format!("{name}\""),
             svn_core::Range::new(ev.name_range.start, ev.name_range.end + 1),
         );
-        // Reviewer follow-up #1: bare `<Child on:event>` (no value)
+        // Bare `<Child on:event>` (no value)
         // is event-bubble shorthand. Walker stores those with an
         // empty handler_range; emit them as
         // `$inst.$on("event", () => {})` so the event NAME is still
@@ -924,13 +924,13 @@ fn write_prop_shape_value(
             }
         }
         svn_analyze::PropShape::BoolShorthand { name, .. } => {
-            // Reviewer follow-up #5: `<Comp --foo>` (boolean shorthand
+            // `<Comp --foo>` (boolean shorthand
             // on a CSS custom-property attr) wraps the same way as
             // `--foo="value"` and `--foo={expr}`. Without the wrap
             // the prop hits excess-prop on the component's Props
             // type.
             //
-            // Reviewer follow-up #7 (round 4): the wrapped value is
+            // The wrapped value is
             // `true`, NOT `""`. Upstream `Attribute.ts:164-168`
             // emits `'true'` for boolean shorthand on regular attrs
             // and only special-cases `popover=""`. We were emitting
@@ -991,7 +991,7 @@ fn write_prop_shape_value(
             buf.push_str(")");
         }
         svn_analyze::PropShape::TemplateLiteral { name, parts, .. } => {
-            // Reviewer follow-up #9: multi-part interpolated quoted
+            // Multi-part interpolated quoted
             // attr (`name="lit {expr} more"`) emits as a TS
             // template literal so the embedded expressions are
             // type-checked through contextual typing AND the
@@ -1004,7 +1004,7 @@ fn write_prop_shape_value(
             // range so tsgo diagnostics on the inner expression
             // map back to the user's source position.
             //
-            // Reviewer follow-up #5: when the attr name starts with
+            // When the attr name starts with
             // `--`, wrap the whole `key: \`…\`` pair in
             // `...__svn_css_prop({…})` like the Literal and
             // Expression variants do. Without the wrap the

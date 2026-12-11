@@ -214,7 +214,7 @@
 			</div>
 			<nav>
 				<button class="link" popovertarget="install">[ npm ]</button>
-				<a href={REPO_URL} target="_blank" rel="noopener">[ ★ star on github ]</a>
+				<a href={REPO_URL} target="_blank" rel="noopener">[ star on github ]</a>
 			</nav>
 		</div>
 		<p>
@@ -267,7 +267,7 @@
 							<h3 class="legend">{lane.tool} <span class="dim">{lane.version}</span></h3>
 							<p class="legend right status">
 								<span class="time">{seconds(laneTime(lane))}</span>
-								<span class="bar" aria-hidden="true">{bar(laneTime(lane), slowest, 16)}</span>
+								<span class="bar" aria-hidden="true">{bar(laneTime(lane), slowest, 12)}</span>
 								<span class="state">
 									{#if !done}
 										{SPINNER[Math.floor(elapsed / 90) % 4]} checking
@@ -554,7 +554,7 @@
 	}
 	.lanes {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 2ch;
 		min-height: 0;
 	}
@@ -567,17 +567,21 @@
 	.lane.native .legend {
 		color: var(--accent);
 	}
+	/* The progress block keeps its width; the tool name gets the rest. */
 	.lane > .legend:first-of-type {
-		max-width: 40%;
+		max-width: calc(100% - 37ch);
 	}
 	.legend.right {
 		left: auto;
 		right: 1.5ch;
-		max-width: 58%;
+		max-width: none;
+		overflow: visible;
 	}
 	.found {
 		display: flex;
 		gap: 1.5ch;
+		min-width: 0;
+		overflow: hidden;
 		white-space: nowrap;
 		border-top: 1px dashed var(--line);
 		padding-top: 0.4lh;
@@ -608,7 +612,9 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		overflow: auto;
+		min-width: 0;
+		overflow-x: hidden;
+		overflow-y: auto;
 		min-height: 3lh;
 		font-size: 12px;
 		scrollbar-width: thin;

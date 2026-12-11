@@ -1230,7 +1230,10 @@ fn has_text_content(frag: &Fragment, source: &str) -> bool {
                     continue;
                 }
             }
-            Node::SvelteElement(se) => {
+            // Only `<svelte:element>` is looked into; any other
+            // `<svelte:…>` (a `<svelte:component>`, `<svelte:self>`) is
+            // assumed to carry content, as a component is.
+            Node::SvelteElement(se) if se.kind == svn_parser::SvelteElementKind::Element => {
                 if has_attribute_named(&se.attributes, "popover") {
                     continue;
                 }

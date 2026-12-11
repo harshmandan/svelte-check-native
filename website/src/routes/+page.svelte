@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import race, { source, type Lane, type Scenario } from '#lib/data/race.ts';
 	import { benchmarks } from '#lib/data/benchmarks.ts';
 
@@ -13,11 +12,10 @@
 	// diagnostics scroll by like a terminal instead of appearing at once.
 	const LINES_PER_MS = 0.4;
 	const SPINNER = ['|', '/', '-', '\\'];
-	const AUTO_RUN_S = 5;
-	const SCENARIOS: { id: Scenario; label: string; title: string; chart: string }[] = [
-		{ id: 'cold', label: 'cold', title: 'real cold run', chart: 'cold' },
-		{ id: 'warm', label: 'warm', title: 'real warm run, nothing changed', chart: 'warm' },
-		{ id: 'edit', label: '1 file edit', title: 'real run after editing 1 file', chart: '1 file edit' }
+	const SCENARIOS: { id: Scenario; action: string; chart: string }[] = [
+		{ id: 'cold', action: 'run cold', chart: 'cold' },
+		{ id: 'warm', action: 'run warm', chart: 'warm' },
+		{ id: 'edit', action: 'run after an edit', chart: 'after an edit' }
 	];
 	// The race can only replay a scenario every lane was recorded in.
 	const recorded = (s: Scenario) => race.lanes.every((l) => l.ms[s] !== undefined);
@@ -27,35 +25,28 @@
 	let typed = $state('');
 	let elapsed = $state(0);
 	let copied = $state(false);
-	let countdown = $state(AUTO_RUN_S);
-	let counting = $state(true);
 	let scenario = $state<Scenario>('cold');
-	let autoRun: ReturnType<typeof setInterval> | undefined;
+	// The terminal stays folded away until a run is asked for.
+	let open = $state(false);
 
-	onMount(() => {
-		// Count down only while the page is on screen, so nobody misses the start.
-		autoRun = setInterval(() => {
-			if (document.hidden) return;
-			if (--countdown <= 0) run();
-		}, 1000);
-		return () => clearInterval(autoRun);
-	});
-
-	const current = $derived(SCENARIOS.find((s) => s.id === scenario)!);
 	const ms = (lane: Lane) => lane.ms[scenario] ?? 0;
 	const slowest = $derived(Math.max(...race.lanes.map(ms)));
 	const fastest = $derived(Math.min(...race.lanes.map(ms)));
 	const ratio = $derived(slowest / fastest);
 
-	function stopCountdown() {
-		clearInterval(autoRun);
-		counting = false;
-	}
-
 	function runScenario(s: Scenario) {
 		if (busy || !recorded(s)) return;
 		scenario = s;
+		open = true;
 		run();
+	}
+
+	function close() {
+		cancelAnimationFrame(frame);
+		clearTimeout(timer);
+		phase = 'idle';
+		elapsed = 0;
+		open = false;
 	}
 
 	let frame = 0;
@@ -66,7 +57,6 @@
 	}
 
 	function run() {
-		stopCountdown();
 		cancelAnimationFrame(frame);
 		clearTimeout(timer);
 		elapsed = 0;
@@ -148,11 +138,6 @@
 		}
 	});
 
-	function onkeydown(e: KeyboardEvent) {
-		if (e.target instanceof HTMLElement && e.target.closest('a, button')) return;
-		if (e.key === 'Enter' && !busy && recorded(scenario)) run();
-	}
-
 	const fmt = new Intl.NumberFormat('en');
 	const busy = $derived(phase === 'typing' || phase === 'running');
 	const short = source.sha.slice(0, 7);
@@ -166,9 +151,7 @@
 	/>
 </svelte:head>
 
-<svelte:window {onkeydown} />
-
-<main>
+<main class:open>
 	<header>
 		<div class="top">
 			<div class="title">
@@ -187,9 +170,9 @@
 		</p>
 	</header>
 
-	<section class="box race" aria-labelledby="race-title">
-		<h2 class="legend" id="race-title">
-			{current.title} <span class="dim">on</span>
+	<section class="box try" class:open aria-labelledby="try-title">
+		<h2 class="legend" id="try-title">
+			real runs <span class="dim">on</span>
 			<a class="hl" href="{source.repo}/tree/{source.sha}/{source.path}" target="_blank" rel="noopener"
 				>{source.name}</a
 			>
@@ -197,84 +180,78 @@
 			<a class="sha" href="{source.repo}/commit/{source.sha}" target="_blank" rel="noopener">{short}</a>
 		</h2>
 
-		<div class="prompt">
-			<span class="ps1">~/app $</span>
-			<span class="cmd"
-				>{phase === 'idle' ? '' : typed}{#if phase === 'idle' || phase === 'typing'}<span
-						class="cursor">█</span
-					>{/if}</span
-			>
-			<div class="runs">
-				{#each SCENARIOS as sc (sc.id)}
-					<button
-						class="run"
-						class:on={scenario === sc.id}
-						onclick={() => runScenario(sc.id)}
-						disabled={busy || !recorded(sc.id)}
-						title={recorded(sc.id) ? `run ${sc.label}` : 'not recorded for this app yet'}
-					>
-						{#if busy && scenario === sc.id}
-							RUNNING
-						{:else if counting && sc.id === scenario}
-							{sc.label.toUpperCase()} ({countdown}s)
-						{:else}
-							{sc.label.toUpperCase()}
-						{/if}
-					</button>
-				{/each}
-			</div>
-		</div>
-
-		<div class="lanes">
-			{#each race.lanes as lane, i (lane.tool)}
-				{@const done = laneDone(lane)}
-				<div class="box lane" class:native={lane.tool === 'svelte-check-native'}>
-					<h3 class="legend">{lane.tool} <span class="dim">{lane.version}</span></h3>
-					<div class="status">
-						<span class="time">{seconds(phase === 'idle' || phase === 'typing' ? 0 : laneTime(lane))}</span>
-						<span class="bar" aria-hidden="true"
-							>{bar(phase === 'idle' || phase === 'typing' ? 0 : laneTime(lane), slowest, 24)}</span
-						>
-						<span class="state">
-							{#if !recorded(scenario)}
-								<span class="dim">not recorded for this app yet</span>
-							{:else if phase === 'idle' || phase === 'typing'}
-								<span class="dim">waiting</span>
-							{:else if !done}
-								{SPINNER[Math.floor(elapsed / 90) % 4]} checking
-							{:else}
-								done
-							{/if}
-						</span>
-					</div>
-					<ol class="out" bind:this={panes[i]}>
-						{#each lane.diagnostics.slice(0, shown(lane)) as d, n (n)}
-							<li class={d.level === 'ERROR' ? 'err' : 'warn'}>
-								<span class="lvl">{d.level === 'ERROR' ? 'Error' : 'Warn'}</span>
-								<span class="loc" title={d.message}>{d.file}:{d.line}:{d.col}</span>
-							</li>
-						{/each}
-					</ol>
-					<p class="found" class:on={printed(lane)}>
-						{printed(lane) ? found(lane) : ' '}
-					</p>
-				</div>
+		<div class="controls">
+			{#each SCENARIOS as sc (sc.id)}
+				<button
+					class="act"
+					class:on={open && scenario === sc.id}
+					onclick={() => runScenario(sc.id)}
+					disabled={busy || !recorded(sc.id)}
+					title={recorded(sc.id) ? undefined : 'not recorded for this app yet'}
+				>
+					[ {busy && scenario === sc.id ? 'running…' : sc.action} ]
+				</button>
 			{/each}
+			{#if open}
+				<button class="act close" onclick={close}>[ close ]</button>
+			{/if}
 		</div>
 
-		<p class="verdict" aria-live="polite">
-			{#if phase === 'done'}
-				svelte-check-native finished <strong>{ratio.toFixed(1)}x faster</strong>
-				<span class="dim">({seconds(fastest)} vs {seconds(slowest)})</span>
-			{:else if phase === 'running' && elapsed >= fastest}
-				svelte-check-native done in <strong>{seconds(fastest)}</strong>
-				<span class="dim">· svelte-check still checking…</span>
-			{:else if phase === 'idle' && recorded(scenario)}
-				<span class="dim">press Enter to run now</span>
-			{:else}
-				&nbsp;
-			{/if}
-		</p>
+		{#if open}
+			<div class="term">
+				<div class="prompt">
+					<span class="ps1">~/app $</span>
+					<span class="cmd"
+						>{typed}{#if phase === 'typing'}<span class="cursor">█</span>{/if}</span
+					>
+				</div>
+
+				<div class="lanes">
+					{#each race.lanes as lane, i (lane.tool)}
+						{@const done = laneDone(lane)}
+						<div class="box lane" class:native={lane.tool === 'svelte-check-native'}>
+							<h3 class="legend">{lane.tool} <span class="dim">{lane.version}</span></h3>
+							<div class="status">
+								<span class="time">{seconds(phase === 'typing' ? 0 : laneTime(lane))}</span>
+								<span class="bar" aria-hidden="true"
+									>{bar(phase === 'typing' ? 0 : laneTime(lane), slowest, 24)}</span
+								>
+								<span class="state">
+									{#if phase === 'typing'}
+										<span class="dim">waiting</span>
+									{:else if !done}
+										{SPINNER[Math.floor(elapsed / 90) % 4]} checking
+									{:else}
+										done
+									{/if}
+								</span>
+							</div>
+							<ol class="out" bind:this={panes[i]}>
+								{#each lane.diagnostics.slice(0, shown(lane)) as d, n (n)}
+									<li class={d.level === 'ERROR' ? 'err' : 'warn'}>
+										<span class="lvl">{d.level === 'ERROR' ? 'Error' : 'Warn'}</span>
+										<span class="loc" title={d.message}>{d.file}:{d.line}:{d.col}</span>
+									</li>
+								{/each}
+							</ol>
+							<p class="found">{printed(lane) ? found(lane) : '\u00a0'}</p>
+						</div>
+					{/each}
+				</div>
+
+				<p class="verdict" aria-live="polite">
+					{#if phase === 'done'}
+						svelte-check-native finished <strong>{ratio.toFixed(1)}x faster</strong>
+						<span class="dim">({seconds(fastest)} vs {seconds(slowest)})</span>
+					{:else if phase === 'running' && elapsed >= fastest}
+						svelte-check-native done in <strong>{seconds(fastest)}</strong>
+						<span class="dim">· svelte-check still checking…</span>
+					{:else}
+						&nbsp;
+					{/if}
+				</p>
+			</div>
+		{/if}
 	</section>
 
 	<footer>
@@ -282,29 +259,37 @@
 			{@const max = Math.max(...b.rows.flatMap((r) => SCENARIOS.map((sc) => r.seconds[sc.id])))}
 			<section class="box chart">
 				<h2 class="legend">{b.label}</h2>
-				<div class="scroll">
-					<table>
-						<thead>
-							<tr>
-								<th></th>
+				<table>
+					<colgroup>
+						<col class="label" />
+						{#each SCENARIOS as sc (sc.id)}<col />{/each}
+					</colgroup>
+					<thead>
+						<tr>
+							<th></th>
+							{#each SCENARIOS as sc (sc.id)}
+								<th scope="col" class="dim">{sc.chart}</th>
+							{/each}
+						</tr>
+					</thead>
+					<tbody>
+						{#each [...b.rows].sort((x, y) => x.seconds.cold - y.seconds.cold) as r (r.tool)}
+							<tr class:native={r.tool === 'svelte-check-native'}>
+								<th scope="row">{r.tool}</th>
 								{#each SCENARIOS as sc (sc.id)}
-									<th scope="col" colspan="2" class="dim">{sc.chart}</th>
+									<td>
+										<span class="cell">
+											<span class="meter" aria-hidden="true"
+												><i style:width="{(r.seconds[sc.id] / max) * 100}%"></i></span
+											>
+											<span class="num">{chartSeconds(r.seconds[sc.id])}</span>
+										</span>
+									</td>
 								{/each}
 							</tr>
-						</thead>
-						<tbody>
-							{#each [...b.rows].sort((x, y) => x.seconds.cold - y.seconds.cold) as r (r.tool)}
-								<tr class:native={r.tool === 'svelte-check-native'}>
-									<th scope="row">{r.tool}</th>
-									{#each SCENARIOS as sc (sc.id)}
-										<td class="bar" aria-hidden="true">{bar(r.seconds[sc.id], max, 12)}</td>
-										<td class="num">{chartSeconds(r.seconds[sc.id])}</td>
-									{/each}
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
+						{/each}
+					</tbody>
+				</table>
 			</section>
 		{/each}
 	</footer>
@@ -349,8 +334,13 @@
 		margin: 0 auto;
 		padding: 1.5lh 2ch 1lh;
 		display: grid;
+		grid-template-rows: auto auto auto;
+		align-content: start;
+		gap: 2.4lh;
+	}
+	main.open {
 		grid-template-rows: auto 1fr auto;
-		gap: 2.2lh;
+		align-content: stretch;
 	}
 
 	h1,
@@ -379,7 +369,12 @@
 
 	header {
 		display: grid;
-		gap: 0.3lh;
+		gap: 0.8rem;
+	}
+	header p {
+		font-size: 16px;
+		line-height: 1.5;
+		max-width: 70ch;
 	}
 	.top {
 		display: flex;
@@ -396,6 +391,9 @@
 	h1 {
 		color: var(--accent);
 		font-weight: 700;
+		font-size: 28px;
+		line-height: 1.2;
+		letter-spacing: -0.01em;
 	}
 	nav {
 		display: flex;
@@ -431,17 +429,44 @@
 		max-width: calc(100% - 3ch);
 	}
 
-	.race {
+	.try {
 		display: grid;
-		grid-template-rows: auto 1fr auto;
-		gap: 1.4lh;
+		gap: 1.2lh;
 		min-height: 0;
 	}
-
-	.runs {
+	.try.open {
+		grid-template-rows: auto 1fr;
+	}
+	.controls {
 		display: flex;
-		gap: 1ch;
-		flex-shrink: 0;
+		flex-wrap: wrap;
+		gap: 0.3lh 3ch;
+	}
+	.act {
+		border: none;
+		padding: 0;
+	}
+	.act.on {
+		color: var(--accent);
+	}
+	.act:disabled {
+		color: var(--dim);
+		cursor: default;
+		opacity: 0.6;
+	}
+	.act.on:disabled {
+		color: var(--accent);
+		opacity: 1;
+	}
+	.close {
+		margin-left: auto;
+		color: var(--dim);
+	}
+	.term {
+		display: grid;
+		grid-template-rows: auto 1fr auto;
+		gap: 1.2lh;
+		min-height: 0;
 	}
 
 	.prompt {
@@ -483,33 +508,6 @@
 		border-color: var(--accent);
 		color: var(--accent);
 	}
-	.run {
-		color: var(--fg);
-		padding: 0 1.5ch;
-		letter-spacing: 0.1em;
-		min-width: 12ch;
-	}
-	.run.on {
-		background: var(--fg);
-		border-color: var(--fg);
-		color: var(--bg);
-	}
-	.run:hover:not(:disabled) {
-		background: var(--accent);
-		border-color: var(--accent);
-		color: var(--bg);
-	}
-	.run.on:disabled {
-		opacity: 1;
-		background: var(--line);
-		border-color: var(--line);
-		color: var(--fg);
-	}
-	.run:disabled {
-		opacity: 0.35;
-		cursor: default;
-	}
-
 	.lanes {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
@@ -538,8 +536,7 @@
 		color: var(--dim);
 		overflow: hidden;
 	}
-	.native .bar,
-	tr.native .bar {
+	.native .bar {
 		color: var(--accent);
 	}
 	.out {
@@ -587,29 +584,56 @@
 		gap: 1.6lh;
 	}
 	table {
+		width: 100%;
 		border-collapse: collapse;
+		table-layout: fixed;
 		white-space: nowrap;
+	}
+	col.label {
+		width: 22ch;
 	}
 	th {
 		text-align: left;
 		font-weight: inherit;
-		padding-right: 2ch;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	thead th {
 		padding-bottom: 0.4lh;
 	}
-	td.num {
-		padding: 0 4ch 0 1ch;
+	td {
+		padding: 0.1lh 0 0.1lh 3ch;
+	}
+	.cell {
+		display: flex;
+		align-items: center;
+		gap: 1ch;
+	}
+	/* A bar drawn as character cells over a dotted track, stretched to the column. */
+	.meter {
+		position: relative;
+		flex: 1;
+		height: 1em;
+		background: radial-gradient(circle, var(--line) 1px, transparent 1.5px) 0 50% / 1ch 100% repeat-x;
+	}
+	.meter i {
+		position: absolute;
+		inset: 0 auto 0 0;
+		min-width: 1ch;
+		color: var(--dim);
+		background: repeating-linear-gradient(90deg, currentColor 0 calc(1ch - 2px), transparent calc(1ch - 2px) 1ch);
+	}
+	tr.native .meter i {
+		color: var(--accent);
+	}
+	.num {
+		width: 6ch;
 		text-align: right;
 		font-variant-numeric: tabular-nums;
 	}
 	tr.native th,
 	tr.native .num {
 		color: var(--accent);
-	}
-	.scroll {
-		overflow-x: auto;
-		scrollbar-width: none;
 	}
 	.link {
 		border: none;
@@ -657,11 +681,20 @@
 		.out {
 			font-size: 11px;
 		}
-		td.bar {
-			font-size: 8px;
+		h1 {
+			font-size: 22px;
 		}
-		td.num {
-			padding-right: 2ch;
+		header p {
+			font-size: 14px;
+		}
+		col.label {
+			width: 20ch;
+		}
+		td {
+			padding-left: 1.5ch;
+		}
+		.meter {
+			display: none;
 		}
 	}
 

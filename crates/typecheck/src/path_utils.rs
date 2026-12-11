@@ -40,9 +40,7 @@ pub(crate) fn rewrite_external_imports(
     let Some(overlay_dir) = overlay_path.parent() else {
         return overlay_text.to_string();
     };
-    // Cheap pre-filter: nothing to rewrite without a parent-dir
-    // specifier somewhere in the text.
-    if !overlay_text.contains("../") {
+    if !may_rewrite(overlay_text, source_dir, overlay_dir, workspace) {
         return overlay_text.to_string();
     }
 
@@ -105,7 +103,7 @@ pub(crate) fn external_import_prefixes(
     else {
         return Vec::new();
     };
-    if !text.contains("../") {
+    if !may_rewrite(text, source_dir, overlay_dir, workspace) {
         return Vec::new();
     }
     specifier_spans(text)
@@ -120,6 +118,28 @@ pub(crate) fn external_import_prefixes(
             (!prefix.is_empty()).then(|| (start + 1, prefix.to_string()))
         })
         .collect()
+}
+
+/// Whether any module specifier in `text` could be rewritten, read
+/// from the text alone so that a text with nothing to rewrite is not
+/// parsed. Every specifier [`compute_rewrite`] changes starts `../`
+/// right after its opening quote; each such quoted run is tried as the
+/// specifier it may be. A run holding a backslash may end early at an
+/// escaped quote, so it counts as one that could be rewritten.
+fn may_rewrite(text: &str, source_dir: &Path, overlay_dir: &Path, workspace: &Path) -> bool {
+    let bytes = text.as_bytes();
+    text.match_indices("../").any(|(at, _)| {
+        let Some(&quote) = at.checked_sub(1).and_then(|before| bytes.get(before)) else {
+            return false;
+        };
+        if !matches!(quote, b'\'' | b'"' | b'`') {
+            return false;
+        }
+        let rest = &text[at..];
+        let content = rest.find(quote as char).map_or(rest, |end| &rest[..end]);
+        content.contains('\\')
+            || compute_rewrite(content, source_dir, overlay_dir, workspace).is_some()
+    })
 }
 
 /// Byte spans (quotes included) of every module specifier literal in
@@ -335,7 +355,7 @@ pub(crate) fn lexical_normalise(p: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::{external_import_prefixes, rewrite_external_imports};
+    use super::{external_import_prefixes, may_rewrite, rewrite_external_imports};
 
     #[test]
     fn kit_external_imports_become_prefix_insertions() {
@@ -397,5 +417,23 @@ mod tests {
     fn in_workspace_specifiers_are_untouched() {
         let src = "import a from '../lib/a';\n";
         assert_eq!(rewrite(src), src);
+    }
+
+    fn may(text: &str) -> bool {
+        may_rewrite(
+            text,
+            Path::new("/ws/src/nested"),
+            Path::new("/ws/node_modules/.cache/svelte-check-native/svelte/src/nested"),
+            Path::new("/ws"),
+        )
+    }
+
+    #[test]
+    fn only_a_specifier_leaving_the_workspace_needs_the_parse() {
+        assert!(!may("import a from '../lib/a';\nconst p = 'a/../b';\n"));
+        assert!(may("import a from '../../../ext/a';\n"));
+        assert!(may("const u = `import \"../../../ext/x\"`;\n"));
+        // An escaped quote may end the run early: parse to be sure.
+        assert!(may("import a from '../lib/a\\'b';\n"));
     }
 }

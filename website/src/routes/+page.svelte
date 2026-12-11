@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import race, { source, type Lane } from '#lib/data/race.ts';
+	import race, { source, type Lane, type Scenario } from '#lib/data/race.ts';
 	import { benchmarks } from '#lib/data/benchmarks.ts';
 
 	let { data } = $props();
@@ -14,6 +14,13 @@
 	const LINES_PER_MS = 0.4;
 	const SPINNER = ['|', '/', '-', '\\'];
 	const AUTO_RUN_S = 5;
+	const SCENARIOS: { id: Scenario; label: string; title: string; chart: string }[] = [
+		{ id: 'cold', label: 'cold', title: 'real cold run', chart: 'cold run' },
+		{ id: 'warm', label: 'warm', title: 'real warm run, nothing changed', chart: 'warm run, nothing changed' },
+		{ id: 'edit', label: '1 file edit', title: 'real run after editing 1 file', chart: 'after editing 1 file' }
+	];
+	// The race can only replay a scenario every lane was recorded in.
+	const recorded = (s: Scenario) => race.lanes.every((l) => l.ms[s] !== undefined);
 
 	type Phase = 'idle' | 'typing' | 'running' | 'done';
 	let phase = $state<Phase>('idle');
@@ -21,6 +28,8 @@
 	let elapsed = $state(0);
 	let copied = $state(false);
 	let countdown = $state(AUTO_RUN_S);
+	let counting = $state(true);
+	let scenario = $state<Scenario>('cold');
 	let autoRun: ReturnType<typeof setInterval> | undefined;
 
 	onMount(() => {
@@ -32,9 +41,25 @@
 		return () => clearInterval(autoRun);
 	});
 
-	const slowest = Math.max(...race.lanes.map((l) => l.ms));
-	const fastest = Math.min(...race.lanes.map((l) => l.ms));
-	const ratio = slowest / fastest;
+	const current = $derived(SCENARIOS.find((s) => s.id === scenario)!);
+	const ms = (lane: Lane) => lane.ms[scenario] ?? 0;
+	const slowest = $derived(Math.max(...race.lanes.map(ms)));
+	const fastest = $derived(Math.min(...race.lanes.map(ms)));
+	const ratio = $derived(slowest / fastest);
+
+	function stopCountdown() {
+		clearInterval(autoRun);
+		counting = false;
+	}
+
+	function pick(s: Scenario) {
+		if (busy) return;
+		stopCountdown();
+		cancelAnimationFrame(frame);
+		scenario = s;
+		phase = 'idle';
+		elapsed = 0;
+	}
 
 	let frame = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -44,7 +69,7 @@
 	}
 
 	function run() {
-		clearInterval(autoRun);
+		stopCountdown();
 		cancelAnimationFrame(frame);
 		clearTimeout(timer);
 		elapsed = 0;
@@ -80,22 +105,25 @@
 	}
 
 	function laneTime(lane: Lane) {
-		return Math.min(elapsed, lane.ms);
+		return Math.min(elapsed, ms(lane));
 	}
 	function laneDone(lane: Lane) {
-		return phase === 'done' || (phase === 'running' && elapsed >= lane.ms);
+		return phase === 'done' || (phase === 'running' && elapsed >= ms(lane));
 	}
 	function shown(lane: Lane) {
 		if (phase === 'done') return lane.diagnostics.length;
 		if (!laneDone(lane)) return 0;
-		return Math.min(lane.diagnostics.length, Math.floor((elapsed - lane.ms) * LINES_PER_MS));
+		return Math.min(lane.diagnostics.length, Math.floor((elapsed - ms(lane)) * LINES_PER_MS));
 	}
 	function printed(lane: Lane) {
 		return laneDone(lane) && shown(lane) === lane.diagnostics.length;
 	}
 
-	function seconds(ms: number) {
-		return (ms / 1000).toFixed(2).padStart(5, '0') + 's';
+	function seconds(t: number) {
+		return (t / 1000).toFixed(2).padStart(5, '0') + 's';
+	}
+	function chartSeconds(s: number) {
+		return (s < 1 ? s.toFixed(2) : s.toFixed(1)) + 's';
 	}
 	function bar(value: number, max: number, cells: number) {
 		const full = Math.max(value > 0 ? 1 : 0, Math.round((value / max) * cells));
@@ -125,7 +153,7 @@
 
 	function onkeydown(e: KeyboardEvent) {
 		if (e.target instanceof HTMLElement && e.target.closest('a, button')) return;
-		if (e.key === 'Enter' && !busy) run();
+		if (e.key === 'Enter' && !busy && recorded(scenario)) run();
 	}
 
 	const fmt = new Intl.NumberFormat('en');
@@ -164,11 +192,28 @@
 
 	<section class="box race" aria-labelledby="race-title">
 		<h2 class="legend" id="race-title">
-			race <span class="dim">· real cold run on</span>
-			<a class="hl" href="{source.repo}/tree/{source.sha}/{source.path}">{source.name}</a>
+			{current.title} <span class="dim">on</span>
+			<a class="hl" href="{source.repo}/tree/{source.sha}/{source.path}" target="_blank" rel="noopener"
+				>{source.name}</a
+			>
 			<span class="dim">{source.detail} @</span>
-			<a class="sha" href="{source.repo}/commit/{source.sha}">{short}</a>
+			<a class="sha" href="{source.repo}/commit/{source.sha}" target="_blank" rel="noopener">{short}</a>
 		</h2>
+
+		<div class="pick" role="radiogroup" aria-label="scenario">
+			{#each SCENARIOS as s (s.id)}
+				<button
+					role="radio"
+					aria-checked={scenario === s.id}
+					class:on={scenario === s.id}
+					disabled={busy}
+					onclick={() => pick(s.id)}
+				>
+					<span aria-hidden="true">{scenario === s.id ? '(•)' : '( )'}</span>
+					{s.label}
+				</button>
+			{/each}
+		</div>
 
 		<div class="prompt">
 			<span class="ps1">~/app $</span>
@@ -177,8 +222,8 @@
 						class="cursor">█</span
 					>{/if}</span
 			>
-			<button class="run" onclick={run} disabled={busy}>
-				{busy ? 'RUNNING' : phase === 'done' ? 'RERUN' : `RUN (${countdown}s)`}
+			<button class="run" onclick={run} disabled={busy || !recorded(scenario)}>
+				{busy ? 'RUNNING' : counting ? `RUN (${countdown}s)` : 'RUN'}
 			</button>
 		</div>
 
@@ -193,7 +238,9 @@
 							>{bar(phase === 'idle' || phase === 'typing' ? 0 : laneTime(lane), slowest, 24)}</span
 						>
 						<span class="state">
-							{#if phase === 'idle' || phase === 'typing'}
+							{#if !recorded(scenario)}
+								<span class="dim">not recorded for this app yet</span>
+							{:else if phase === 'idle' || phase === 'typing'}
 								<span class="dim">waiting</span>
 							{:else if !done}
 								{SPINNER[Math.floor(elapsed / 90) % 4]} checking
@@ -225,7 +272,7 @@
 			{:else if phase === 'running' && elapsed >= fastest}
 				svelte-check-native done in <strong>{seconds(fastest)}</strong>
 				<span class="dim">· svelte-check still checking…</span>
-			{:else if phase === 'idle'}
+			{:else if phase === 'idle' && recorded(scenario)}
 				<span class="dim">press Enter to run now</span>
 			{:else}
 				&nbsp;
@@ -235,17 +282,17 @@
 
 	<footer>
 		{#each benchmarks as b (b.label)}
-			{@const max = Math.max(...b.rows.map((r) => r.seconds))}
+			{@const max = Math.max(...b.rows.map((r) => r.seconds[scenario]))}
 			<section class="box chart">
-				<h2 class="legend">cold check <span class="dim">· {b.label}</span></h2>
+				<h2 class="legend">{current.chart} <span class="dim">· {b.label}</span></h2>
 				<div class="scroll">
 				<table>
 					<tbody>
-						{#each [...b.rows].sort((x, y) => x.seconds - y.seconds) as r (r.tool)}
+						{#each [...b.rows].sort((x, y) => x.seconds[scenario] - y.seconds[scenario]) as r (r.tool)}
 							<tr class:native={r.tool === 'svelte-check-native'}>
 								<th scope="row">{r.tool}</th>
-								<td class="bar" aria-hidden="true">{bar(r.seconds, max, 30)}</td>
-								<td class="num">{r.seconds.toFixed(1)}s</td>
+								<td class="bar" aria-hidden="true">{bar(r.seconds[scenario], max, 30)}</td>
+								<td class="num">{chartSeconds(r.seconds[scenario])}</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -367,9 +414,30 @@
 
 	.race {
 		display: grid;
-		grid-template-rows: auto 1fr auto;
+		grid-template-rows: auto auto 1fr auto;
 		gap: 1.2lh;
 		min-height: 0;
+	}
+
+	.pick {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 2ch;
+		margin-bottom: -0.6lh;
+	}
+	.pick button {
+		border: none;
+		padding: 0;
+		color: var(--dim);
+	}
+	.pick button.on {
+		color: var(--accent);
+	}
+	.pick button:hover:not(:disabled) {
+		color: var(--fg);
+	}
+	.pick button:disabled {
+		cursor: default;
 	}
 
 	.prompt {

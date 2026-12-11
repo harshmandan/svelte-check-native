@@ -6,7 +6,9 @@
 		{
 			"tool": "svelte-check",
 			"version": "4.7.9",
-			"ms": 11377,
+			"ms": {
+				"cold": 11377
+			},
 			"diagnostics": [
 				{
 					"level": "WARNING",
@@ -642,7 +644,9 @@
 		{
 			"tool": "svelte-check-native",
 			"version": "1.17.0",
-			"ms": 1262,
+			"ms": {
+				"cold": 1262
+			},
 			"diagnostics": [
 				{
 					"level": "WARNING",

@@ -1,14 +1,21 @@
-// Records the race the site replays: svelte-check and svelte-check-native,
-// cold, on a real SvelteKit app, with each tool's real diagnostics.
+// Records the race the site replays: svelte-check and svelte-check-native
+// on a real SvelteKit app, in three scenarios, with each tool's real
+// diagnostics.
 //
 //   node scripts/record.mjs <path-to-app> <name> [runs]
 //
-// The app needs both tools installed in its node_modules. Every run starts
-// cold: svelte-check-native's caches are wiped first (svelte-check keeps
-// none). Writes src/lib/data/<name>.json.
+// The app needs both tools installed in its node_modules. Scenarios follow
+// scripts/bench.mjs in the repo root:
+//   cold  — svelte-check-native's caches wiped before each run
+//           (svelte-check keeps none)
+//   warm  — the run after a finished run, nothing changed
+//   edit  — one component gets a real content change before each run
+//           (the cache is keyed by content, so touching it is not enough);
+//           restored when the script exits
+// Writes src/lib/data/<name>.json.
 import { spawnSync } from 'node:child_process';
-import { rmSync, writeFileSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [appArg, name, runsArg] = process.argv.slice(2);
@@ -27,6 +34,28 @@ const wipe = () => {
 const version = (pkg) =>
 	JSON.parse(readFileSync(join(app, 'node_modules', pkg, 'package.json'), 'utf8')).version;
 
+function firstSvelteFile(root) {
+	const skip = new Set(['node_modules', 'build', 'dist']);
+	const queue = [root];
+	while (queue.length) {
+		const dir = queue.shift();
+		const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+		for (const e of entries) {
+			if (e.isDirectory() && !skip.has(e.name) && !e.name.startsWith('.')) queue.push(join(dir, e.name));
+			else if (e.isFile() && e.name.endsWith('.svelte')) return join(dir, e.name);
+		}
+	}
+	throw new Error(`no .svelte file under ${root}`);
+}
+
+const edited = firstSvelteFile(join(app, 'src'));
+const original = readFileSync(edited, 'utf8');
+const restore = () => writeFileSync(edited, original);
+process.on('exit', restore);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(130));
+let edits = 0;
+const editOne = () => writeFileSync(edited, `${original}\n<!-- bench edit ${++edits} -->\n`);
+
 // `machine` output: one line per diagnostic, then a COMPLETED summary.
 function parse(text) {
 	const diagnostics = [];
@@ -44,29 +73,47 @@ function parse(text) {
 	return { diagnostics, summary };
 }
 
-const lanes = [
-	{ tool: 'svelte-check', pkg: 'svelte-check', args: [] },
-	{ tool: 'svelte-check-native', pkg: 'svelte-check-native', args: [] }
+const scenarios = [
+	{ name: 'cold', setup: wipe },
+	{ name: 'warm', setup: () => {} },
+	{ name: 'edit', setup: editOne }
 ];
+const tools = ['svelte-check', 'svelte-check-native'];
 
-const result = { app: name, recordedAt: new Date().toISOString().slice(0, 10), runs, lanes: [] };
-for (const lane of lanes) {
-	const bin = join(app, 'node_modules', '.bin', lane.pkg);
-	const times = [];
-	let parsed;
-	for (let i = 0; i < runs; i++) {
-		wipe();
-		const t = performance.now();
-		const r = spawnSync(bin, [...lane.args, '--output', 'machine'], { cwd: app, encoding: 'utf8' });
-		times.push(performance.now() - t);
-		parsed = parse(r.stdout + r.stderr);
-		if (!parsed.summary) throw new Error(`${lane.tool} did not finish:\n${r.stdout}${r.stderr}`);
+const result = {
+	app: name,
+	recordedAt: new Date().toISOString().slice(0, 10),
+	runs,
+	editedFile: relative(app, edited),
+	lanes: []
+};
+for (const tool of tools) {
+	const bin = join(app, 'node_modules', '.bin', tool);
+	const lane = { tool, version: version(tool), ms: {}, diagnostics: null, summary: null };
+	wipe();
+	for (const s of scenarios) {
+		const times = [];
+		for (let i = 0; i < runs; i++) {
+			s.setup();
+			const t = performance.now();
+			const r = spawnSync(bin, ['--output', 'machine'], { cwd: app, encoding: 'utf8' });
+			times.push(performance.now() - t);
+			const parsed = parse(r.stdout + r.stderr);
+			if (!parsed.summary) throw new Error(`${tool} did not finish:\n${r.stdout}${r.stderr}`);
+			// Every scenario must report the same problems; the race shows one list.
+			const key = JSON.stringify(parsed.summary);
+			if (lane.summary && JSON.stringify(lane.summary) !== key)
+				throw new Error(`${tool} ${s.name} reported ${key}, earlier ${JSON.stringify(lane.summary)}`);
+			lane.summary = parsed.summary;
+			lane.diagnostics ??= parsed.diagnostics;
+		}
+		times.sort((a, b) => a - b);
+		lane.ms[s.name] = Math.round(times[Math.floor(times.length / 2)]);
+		console.log(`${tool} ${s.name}: ${lane.ms[s.name]} ms median of [${times.map(Math.round).join(', ')}]`);
 	}
-	times.sort((a, b) => a - b);
-	const ms = Math.round(times[Math.floor(times.length / 2)]);
-	result.lanes.push({ tool: lane.tool, version: version(lane.pkg), ms, ...parsed });
-	console.log(`${lane.tool} ${version(lane.pkg)}: ${ms} ms median of [${times.map(Math.round).join(', ')}]`, parsed.summary);
+	result.lanes.push(lane);
 }
 wipe();
+restore();
 writeFileSync(out, JSON.stringify(result, null, '\t') + '\n');
-console.log('wrote', out);
+console.log('wrote', out, 'edited', result.editedFile);

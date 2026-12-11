@@ -8,7 +8,7 @@ export const source = {
 	repo: 'https://github.com/immich-app/immich',
 	path: 'web',
 	sha: '40c93c25ade0e4d1b5c92200ab66cad5d203e859',
-	detail: 'web app, 414 .svelte files'
+	detail: 'web app'
 };
 
 export interface Diagnostic {
@@ -19,10 +19,13 @@ export interface Diagnostic {
 	message: string;
 }
 
+export type Scenario = 'cold' | 'warm' | 'edit';
+
 export interface Lane {
 	tool: string;
 	version: string;
-	ms: number;
+	// Median wall time per scenario; a scenario not recorded is absent.
+	ms: Partial<Record<Scenario, number>>;
 	diagnostics: Diagnostic[];
 	summary: { files: number; errors: number; warnings: number; filesWithProblems: number };
 }
@@ -31,6 +34,7 @@ export interface Race {
 	app: string;
 	recordedAt: string;
 	runs: number;
+	editedFile?: string;
 	lanes: Lane[];
 }
 

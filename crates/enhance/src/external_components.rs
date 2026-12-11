@@ -22,8 +22,9 @@
 //! The caller prepares them like the workspace's components that are out
 //! of the tsconfig's scope — overlay written, nothing reported, nothing
 //! counted — and reaches them the way `design/external_components/`
-//! locks: each directory outside the workspace joins `rootDirs` with its
-//! mirror, and each package specifier gets an exact `paths` entry.
+//! locks: the directories outside the workspace are reached through one
+//! `rootDirs` pair above them (`design/external_same_path/`), and each
+//! package specifier gets an exact `paths` entry.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -279,9 +280,9 @@ pub fn external_components_sharing(
                     if spec.starts_with('.') {
                         // A relative import of a module is found from
                         // the overlay through `rootDirs`, which joins
-                        // every root into one tree: the same relative
-                        // path under an earlier root (the app's own
-                        // `src/lib/types.d.ts`, say) would win. The
+                        // every root into one tree: the same path below
+                        // another root (the app's own
+                        // `src/lib/types.d.ts`, say) could win. The
                         // file's full path names it alone.
                         // Anything else (a component, an asset matched
                         // by an ambient `*.css` or `*?raw` module) stays

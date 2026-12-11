@@ -414,12 +414,15 @@ no-op on this machine.
    | 'events' | 'slots' | 'bindings' | 'exports']`.
 
    - **Runes component, not generic, no slots, no events:** Svelte's
-     own `Component<P, X, B>`, callable only (upstream's
-     `__sveltets_2_fn_component`). User code such as `Parameters<typeof
-     Comp>` or `(typeof Comp)[]` needs the missing `new` signature.
+     own `Component<P, X, B>`, callable only, built by the shim's
+     `__svn_fn_component` (upstream's `__sveltets_2_fn_component`).
+     User code such as `Parameters<typeof Comp>` or `(typeof Comp)[]`
+     needs the missing `new` signature.
 
      ```ts
-     const __svn_component_default: import('svelte').Component<P, X, B> = null as any;
+     const __svn_component_default = __svn_fn_component(null as any as {
+       props: P; exports: X; bindings: B });
+     type __svn_component_default = ReturnType<typeof __svn_component_default>;
      ```
 
    - **Any other non-generic component:** a call to the shim's
@@ -435,7 +438,7 @@ no-op on this machine.
      export default __svn_component_default;
      ```
 
-     Keep the surfaces inside the call's argument. tsgo builds the
+     In both call shapes, keep the surfaces inside the call's argument. tsgo builds the
      const's type from the global interface, so a `declaration` project
      can name it from any module that re-exports the component, and a
      prop typed by a component-local interface fails as TS4025 on the

@@ -1,0 +1,5 @@
+{
+    "errors": [],
+    "warnings": [],
+    "_note": "A runes component without generics, slots or events is typed by svelte-check as `__sveltets_2_fn_component($$render())`: the call builds the default export's type. Under `declaration: true`, `Card.svelte`'s props type reads a local value, so it stays inside the render function and cannot be named; the declaration writer reports that as TS4025 on the generated default-export const, which maps to no source position and is dropped. An annotation reading `typeof $$render` would instead report TS4060 at the `<script>` tag. `index.ts` exporting a map of `Plain` stays clean. Verified against svelte-check 4.7.9 --tsgo: 0 errors."
+}

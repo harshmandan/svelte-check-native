@@ -420,29 +420,19 @@ fn should_emit_fn_component_shape(
 /// events disqualify fn-shape entirely and go to the iso shape, which
 /// emits its own marker.
 fn emit_fn_component_default_export(buf: &mut EmitBuffer, render_name: &SmolStr) {
+    // Upstream's `__sveltets_2_fn_component($$render())`. The call builds
+    // the const's type, so a `declaration` project can name it from any
+    // module, and a prop typed by a component-local interface fails on
+    // this unmapped const as upstream's does; an annotation reading
+    // `typeof $$render` would report the render function instead
+    // (TS4060 at the `<script>` tag). `bindings` is the render function's
+    // `__svn_$$bindings('a', 'b')` union of `$bindable()` prop names,
+    // which consumers' `inst.$$bindings = 'NAME'` checks read.
+    let render = format!("Awaited<ReturnType<typeof {render_name}>>");
     let _ = writeln!(
         buf,
-        "const __svn_component_default: import('svelte').Component<"
+        "const __svn_component_default = __svn_fn_component(null as any as {{ props: {render}['props']; exports: {render}['exports']; bindings: {render}['bindings'] }});"
     );
-    let _ = writeln!(
-        buf,
-        "    Awaited<ReturnType<typeof {render_name}>>['props'],"
-    );
-    let _ = writeln!(
-        buf,
-        "    Awaited<ReturnType<typeof {render_name}>>['exports'],"
-    );
-    // Project the `bindings` field from the render fn. The render fn emits
-    // `__svn_$$bindings('a', 'b')` for runes-mode components (literal
-    // union of `$bindable()` prop names) — projecting it through the 3rd
-    // generic threads that union to consumer-side `inst.$$bindings =
-    // 'NAME'` post-instance checks, where TS2322 fires when NAME isn't
-    // bindable.
-    let _ = writeln!(
-        buf,
-        "    Awaited<ReturnType<typeof {render_name}>>['bindings']"
-    );
-    let _ = writeln!(buf, "> = null as any;");
     let _ = writeln!(
         buf,
         "type __svn_component_default = ReturnType<typeof __svn_component_default>;"

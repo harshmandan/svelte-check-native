@@ -291,6 +291,22 @@ interface __SvnIsomorphicComponent<
     z_$$bindings?: Bindings;
 }
 /**
+ * A runes component's default export when it has no generics, slots or
+ * events: upstream's `__sveltets_2_fn_component(render)`. Like
+ * `__svn_isomorphic_component`, the call builds the result type, so a
+ * `declaration` project can name it outside the component.
+ */
+declare function __svn_fn_component<
+    Props extends Record<string, any>,
+    Exports extends Record<string, any>,
+    Bindings extends string,
+>(klass: {
+    props: Props;
+    exports?: Exports;
+    bindings?: Bindings;
+}): import('svelte').Component<Props, Exports, Bindings>;
+declare const __sveltets_2_fn_component: typeof __svn_fn_component;
+/**
  * A TypeScript component's default export (non-generic): upstream's
  * `__sveltets_2_isomorphic_component(render)`. The result type is built
  * here, from the global interface, so a `declaration` project can name

@@ -12,11 +12,7 @@ function $$render_ce82e662() {
     return { props: undefined as any as ($$ComponentProps), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: __svn_$$bindings(''), exports: undefined as any as ({}) };
 }
 $$render_ce82e662;
-const __svn_component_default: import('svelte').Component<
-    Awaited<ReturnType<typeof $$render_ce82e662>>['props'],
-    Awaited<ReturnType<typeof $$render_ce82e662>>['exports'],
-    Awaited<ReturnType<typeof $$render_ce82e662>>['bindings']
-> = null as any;
+const __svn_component_default = __svn_fn_component(null as any as { props: Awaited<ReturnType<typeof $$render_ce82e662>>['props']; exports: Awaited<ReturnType<typeof $$render_ce82e662>>['exports']; bindings: Awaited<ReturnType<typeof $$render_ce82e662>>['bindings'] });
 type __svn_component_default = ReturnType<typeof __svn_component_default>;
 export default __svn_component_default;
 

@@ -32,8 +32,15 @@
 	let counting = $state(false);
 	let autoRun: ReturnType<typeof setInterval> | undefined;
 
+	let runButtons: HTMLButtonElement[] = $state([]);
+	// What the arrow keys last landed on; the counting-down button reads as
+	// selected until something else is.
+	let focused = $state<EventTarget | null>(null);
+	const armed = $derived(counting && (focused === null || focused === runButtons[0]));
+
 	onMount(() => {
 		if (!recorded('cold')) return;
+		runButtons[0]?.focus({ focusVisible: true } as FocusOptions);
 		counting = true;
 		// Count down only while the page is on screen, so nobody misses the start.
 		autoRun = setInterval(() => {
@@ -75,6 +82,12 @@
 			if (elapsed >= end) {
 				elapsed = end;
 				phase = 'done';
+				// The clicked button was disabled while running, which drops focus;
+				// give it back so arrow keys carry on from there.
+				if (document.activeElement === document.body) {
+					const at = SCENARIOS.findIndex((s) => s.id === scenario);
+					setTimeout(() => runButtons[at]?.focus({ focusVisible: true } as FocusOptions));
+				}
 				return;
 			}
 			frame = requestAnimationFrame(tick);
@@ -129,19 +142,49 @@
 		}
 	});
 
-	// Arrow keys move focus through every link and button on the page, in
-	// order, like moving between items in a terminal UI.
-	function onkeydown(e: KeyboardEvent) {
-		const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-		if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
-		const items = [...document.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)')].filter(
-			(el) => el.offsetParent !== null || el.closest(':popover-open')
+	// Arrow keys move focus between links and buttons by where they sit on
+	// screen: left/right within a row, up/down to the nearest item in the
+	// next row, like moving through a terminal UI.
+	function focusable() {
+		return [...document.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)')].filter(
+			(el) => el.getClientRects().length > 0
 		);
+	}
+
+	function onkeydown(e: KeyboardEvent) {
+		const dir = { ArrowRight: 'right', ArrowLeft: 'left', ArrowDown: 'down', ArrowUp: 'up' }[e.key];
+		if (!dir || e.altKey || e.ctrlKey || e.metaKey) return;
+		const items = focusable();
 		if (!items.length) return;
 		e.preventDefault();
-		const at = items.indexOf(document.activeElement as HTMLElement);
-		const next = at === -1 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length;
-		items[next].focus();
+		const from = document.activeElement as HTMLElement;
+		if (!items.includes(from)) {
+			items[0].focus();
+			return;
+		}
+		const c = from.getBoundingClientRect();
+		const cx = c.left + c.width / 2;
+		const rects = items.filter((el) => el !== from).map((el) => ({ el, r: el.getBoundingClientRect() }));
+		const sameRow = (r: DOMRect) => r.bottom > c.top + 2 && r.top < c.bottom - 2;
+		let pick: HTMLElement | undefined;
+		if (dir === 'left' || dir === 'right') {
+			const sign = dir === 'right' ? 1 : -1;
+			pick = rects
+				.filter(({ r }) => sameRow(r) && sign * (r.left + r.width / 2 - cx) > 0)
+				.sort((a, b) => sign * (a.r.left - b.r.left))[0]?.el;
+		} else {
+			const below = dir === 'down';
+			const ahead = rects.filter(({ r }) => (below ? r.top >= c.bottom - 2 : r.bottom <= c.top + 2));
+			if (ahead.length) {
+				// The nearest row first, then the item closest in that row.
+				const edge = below ? Math.min(...ahead.map(({ r }) => r.top)) : Math.max(...ahead.map(({ r }) => r.bottom));
+				const row = ahead.filter(({ r }) => (below ? r.top - edge : edge - r.bottom) < r.height);
+				pick = row.sort(
+					(a, b) => Math.abs(a.r.left + a.r.width / 2 - cx) - Math.abs(b.r.left + b.r.width / 2 - cx)
+				)[0]?.el;
+			}
+		}
+		pick?.focus();
 	}
 
 	const fmt = new Intl.NumberFormat('en');
@@ -157,7 +200,7 @@
 	/>
 </svelte:head>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onfocusin={(e) => (focused = e.target)} />
 
 <main class:open>
 	<header>
@@ -189,10 +232,12 @@
 		</h2>
 
 		<div class="controls">
-			{#each SCENARIOS as sc (sc.id)}
+			{#each SCENARIOS as sc, i (sc.id)}
 				<button
+					bind:this={runButtons[i]}
 					class="act"
 					class:on={open && scenario === sc.id}
+					class:armed={armed && sc.id === 'cold'}
 					onclick={() => runScenario(sc.id)}
 					disabled={busy || !recorded(sc.id)}
 					title={recorded(sc.id) ? undefined : 'not recorded for this app yet'}
@@ -375,7 +420,10 @@
 	a:focus-visible {
 		color: var(--accent);
 	}
-	:focus-visible {
+	/* The focused item is the selected one, as in a terminal menu, however it got focus. */
+	a:focus,
+	button:focus,
+	.act.armed {
 		outline: none;
 		background: var(--accent);
 		color: var(--bg) !important;

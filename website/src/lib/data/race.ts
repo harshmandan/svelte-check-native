@@ -2,8 +2,14 @@
 // the import to replay a different app.
 import race from './immich.json';
 
-// Shown above the race; say what the app is and how big.
-export const label = 'immich web app, 414 .svelte files';
+// The app the race was recorded on, shown and linked above the race.
+export const source = {
+	name: 'immich',
+	repo: 'https://github.com/immich-app/immich',
+	path: 'web',
+	sha: '40c93c25ade0e4d1b5c92200ab66cad5d203e859',
+	detail: 'web app, 414 .svelte files'
+};
 
 export interface Diagnostic {
 	level: 'ERROR' | 'WARNING';

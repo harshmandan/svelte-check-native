@@ -1,5 +1,6 @@
 <script lang="ts">
-	import race, { label as raceLabel, type Lane } from '#lib/data/race.ts';
+	import { onMount } from 'svelte';
+	import race, { source, type Lane } from '#lib/data/race.ts';
 	import { benchmarks } from '#lib/data/benchmarks.ts';
 
 	let { data } = $props();
@@ -12,12 +13,24 @@
 	// diagnostics scroll by like a terminal instead of appearing at once.
 	const LINES_PER_MS = 0.4;
 	const SPINNER = ['|', '/', '-', '\\'];
+	const AUTO_RUN_S = 5;
 
 	type Phase = 'idle' | 'typing' | 'running' | 'done';
 	let phase = $state<Phase>('idle');
 	let typed = $state('');
 	let elapsed = $state(0);
 	let copied = $state(false);
+	let countdown = $state(AUTO_RUN_S);
+	let autoRun: ReturnType<typeof setInterval> | undefined;
+
+	onMount(() => {
+		// Count down only while the page is on screen, so nobody misses the start.
+		autoRun = setInterval(() => {
+			if (document.hidden) return;
+			if (--countdown <= 0) run();
+		}, 1000);
+		return () => clearInterval(autoRun);
+	});
 
 	const slowest = Math.max(...race.lanes.map((l) => l.ms));
 	const fastest = Math.min(...race.lanes.map((l) => l.ms));
@@ -31,6 +44,7 @@
 	}
 
 	function run() {
+		clearInterval(autoRun);
 		cancelAnimationFrame(frame);
 		clearTimeout(timer);
 		elapsed = 0;
@@ -111,10 +125,12 @@
 
 	function onkeydown(e: KeyboardEvent) {
 		if (e.target instanceof HTMLElement && e.target.closest('a, button')) return;
-		if (e.key === 'Enter' && phase !== 'typing' && phase !== 'running') run();
+		if (e.key === 'Enter' && !busy) run();
 	}
 
 	const fmt = new Intl.NumberFormat('en');
+	const busy = $derived(phase === 'typing' || phase === 'running');
+	const short = source.sha.slice(0, 7);
 </script>
 
 <svelte:head>
@@ -142,14 +158,17 @@
 			<a href={REPO_URL}>[ github ]</a>
 			<span class="dim">
 				{#if data.stars !== null}{fmt.format(data.stars)} stars{/if}
-				{#if data.stars !== null && data.weekly !== null}·{/if}
-				{#if data.weekly !== null}{fmt.format(data.weekly)} downloads/week{/if}
 			</span>
 		</nav>
 	</header>
 
 	<section class="box race" aria-labelledby="race-title">
-		<h2 class="legend" id="race-title">race <span class="dim">· {raceLabel} · cold</span></h2>
+		<h2 class="legend" id="race-title">
+			race <span class="dim">· real cold run on</span>
+			<a class="hl" href="{source.repo}/tree/{source.sha}/{source.path}">{source.name}</a>
+			<span class="dim">{source.detail} @</span>
+			<a class="sha" href="{source.repo}/commit/{source.sha}">{short}</a>
+		</h2>
 
 		<div class="prompt">
 			<span class="ps1">~/app $</span>
@@ -158,8 +177,8 @@
 						class="cursor">█</span
 					>{/if}</span
 			>
-			<button class="run" onclick={run} disabled={phase === 'typing' || phase === 'running'}>
-				{phase === 'done' ? 'RERUN' : 'RUN'}
+			<button class="run" onclick={run} disabled={busy}>
+				{busy ? 'RUNNING' : phase === 'done' ? 'RERUN' : `RUN (${countdown}s)`}
 			</button>
 		</div>
 
@@ -201,13 +220,15 @@
 
 		<p class="verdict" aria-live="polite">
 			{#if phase === 'done'}
-				svelte-check-native finished <strong>{ratio.toFixed(1)}x sooner</strong>
-				<span class="dim">({seconds(fastest)} vs {seconds(slowest)}). Replay of a real cold run, recorded {race.recordedAt}.</span>
+				svelte-check-native finished <strong>{ratio.toFixed(1)}x faster</strong>
+				<span class="dim">({seconds(fastest)} vs {seconds(slowest)})</span>
 			{:else if phase === 'running' && elapsed >= fastest}
 				svelte-check-native done in <strong>{seconds(fastest)}</strong>
 				<span class="dim">· svelte-check still checking…</span>
+			{:else if phase === 'idle'}
+				<span class="dim">press Enter to run now</span>
 			{:else}
-				<span class="dim">press RUN or Enter. Replays a real recorded run of both tools, in real time.</span>
+				&nbsp;
 			{/if}
 		</p>
 	</section>
@@ -220,7 +241,7 @@
 				<div class="scroll">
 				<table>
 					<tbody>
-						{#each b.rows as r (r.tool)}
+						{#each [...b.rows].sort((x, y) => x.seconds - y.seconds) as r (r.tool)}
 							<tr class:native={r.tool === 'svelte-check-native'}>
 								<th scope="row">{r.tool}</th>
 								<td class="bar" aria-hidden="true">{bar(r.seconds, max, 30)}</td>
@@ -323,6 +344,15 @@
 		padding: 1lh 2ch 0.8lh;
 		min-width: 0;
 	}
+	.legend .hl {
+		color: var(--accent);
+		font-weight: 700;
+		text-decoration: underline dotted;
+		text-underline-offset: 3px;
+	}
+	.legend .sha {
+		color: var(--fg);
+	}
 	.legend {
 		position: absolute;
 		top: -0.75lh;
@@ -348,7 +378,7 @@
 		gap: 1ch;
 		border: 1px solid var(--line);
 		background: var(--panel);
-		padding: 0.4lh 1ch;
+		padding: 0.1lh 0.3ch 0.1lh 1ch;
 	}
 	.ps1 {
 		color: var(--accent);
@@ -383,8 +413,9 @@
 		background: var(--fg);
 		color: var(--bg);
 		border-color: var(--fg);
-		padding: 0.2lh 2ch;
+		padding: 0 1.5ch;
 		letter-spacing: 0.1em;
+		min-width: 12ch;
 	}
 	.run:hover:not(:disabled) {
 		background: var(--accent);

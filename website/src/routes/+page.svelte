@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import race, { source, type Lane, type Scenario } from '#lib/data/race.ts';
 	import { benchmarks } from '#lib/data/benchmarks.ts';
 
@@ -12,6 +13,7 @@
 	// diagnostics scroll by like a terminal instead of appearing at once.
 	const LINES_PER_MS = 0.4;
 	const SPINNER = ['|', '/', '-', '\\'];
+	const AUTO_RUN_S = 7;
 	const SCENARIOS: { id: Scenario; action: string; chart: string }[] = [
 		{ id: 'cold', action: 'run cold', chart: 'cold' },
 		{ id: 'warm', action: 'run warm', chart: 'warm' },
@@ -26,8 +28,22 @@
 	let elapsed = $state(0);
 	let copied = $state(false);
 	let scenario = $state<Scenario>('cold');
-	// The terminal stays folded away until a run is asked for.
+	// The terminal stays folded away until the first run, then stays open.
 	let open = $state(false);
+	let countdown = $state(AUTO_RUN_S);
+	let counting = $state(false);
+	let autoRun: ReturnType<typeof setInterval> | undefined;
+
+	onMount(() => {
+		if (!recorded('cold')) return;
+		counting = true;
+		// Count down only while the page is on screen, so nobody misses the start.
+		autoRun = setInterval(() => {
+			if (document.hidden) return;
+			if (--countdown <= 0) runScenario('cold');
+		}, 1000);
+		return () => clearInterval(autoRun);
+	});
 
 	const ms = (lane: Lane) => lane.ms[scenario] ?? 0;
 	const slowest = $derived(Math.max(...race.lanes.map(ms)));
@@ -35,19 +51,14 @@
 	const ratio = $derived(slowest / fastest);
 
 	function runScenario(s: Scenario) {
+		clearInterval(autoRun);
+		counting = false;
 		if (busy || !recorded(s)) return;
 		scenario = s;
 		open = true;
 		run();
 	}
 
-	function close() {
-		cancelAnimationFrame(frame);
-		clearTimeout(timer);
-		phase = 'idle';
-		elapsed = 0;
-		open = false;
-	}
 
 	let frame = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -138,6 +149,21 @@
 		}
 	});
 
+	// Arrow keys move focus through every link and button on the page, in
+	// order, like moving between items in a terminal UI.
+	function onkeydown(e: KeyboardEvent) {
+		const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+		if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+		const items = [...document.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)')].filter(
+			(el) => el.offsetParent !== null || el.closest(':popover-open')
+		);
+		if (!items.length) return;
+		e.preventDefault();
+		const at = items.indexOf(document.activeElement as HTMLElement);
+		const next = at === -1 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length;
+		items[next].focus();
+	}
+
 	const fmt = new Intl.NumberFormat('en');
 	const busy = $derived(phase === 'typing' || phase === 'running');
 	const short = source.sha.slice(0, 7);
@@ -150,6 +176,8 @@
 		content="A drop-in svelte-check replacement written in Rust and powered by TypeScript 7's native compiler. Same flags, same output, same errors and warnings, many times faster."
 	/>
 </svelte:head>
+
+<svelte:window {onkeydown} />
 
 <main class:open>
 	<header>
@@ -189,12 +217,13 @@
 					disabled={busy || !recorded(sc.id)}
 					title={recorded(sc.id) ? undefined : 'not recorded for this app yet'}
 				>
-					[ {busy && scenario === sc.id ? 'running…' : sc.action} ]
+					[ {busy && scenario === sc.id
+						? 'running…'
+						: counting && sc.id === 'cold'
+							? `${sc.action} (${countdown}s)`
+							: sc.action} ]
 				</button>
 			{/each}
-			{#if open}
-				<button class="act close" onclick={close}>[ close ]</button>
-			{/if}
 		</div>
 
 		{#if open}
@@ -363,8 +392,9 @@
 		color: var(--accent);
 	}
 	:focus-visible {
-		outline: 1px dashed var(--accent);
-		outline-offset: 2px;
+		outline: none;
+		background: var(--accent);
+		color: var(--bg) !important;
 	}
 
 	header {
@@ -457,10 +487,6 @@
 	.act.on:disabled {
 		color: var(--accent);
 		opacity: 1;
-	}
-	.close {
-		margin-left: auto;
-		color: var(--dim);
 	}
 	.term {
 		display: grid;

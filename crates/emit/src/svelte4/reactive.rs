@@ -351,8 +351,17 @@ fn classify_and_rewrite(
                 if !destructure_names.is_empty() {
                     let rhs_span = assign.right.span();
                     let rhs = &content[rhs_span.start as usize..rhs_span.end as usize];
-                    let (lead, trail) = line_breaks_around(content, full_start, full_end, rhs_span);
+                    let (_, trail) = line_breaks_around(content, full_start, full_end, rhs_span);
                     let lhs_span = assign.left.span();
+                    // The pattern is copied with its own line breaks, so
+                    // only those around it are written again: the ones
+                    // before it ahead of the declaration, the ones between
+                    // it and the right-hand side in front of that.
+                    let breaks = |from: u32, to: u32| {
+                        "\n".repeat(content[from as usize..to as usize].matches('\n').count())
+                    };
+                    let before = breaks(full_start as u32, lhs_span.start);
+                    let lead = breaks(lhs_span.end, rhs_span.start);
                     let lhs = &content[lhs_span.start as usize..lhs_span.end as usize];
                     // Strip an outer `(...)` wrap — the JS form
                     // `({a, b} = expr)` parenthesises the object pattern
@@ -373,7 +382,7 @@ fn classify_and_rewrite(
                             start: full_start,
                             end: full_end,
                             replacement: format!(
-                                "let {lhs_unwrap} = __svn_invalidate(() => ({lead}{rhs}{trail}));"
+                                "{before}let {lhs_unwrap} = __svn_invalidate(() => ({lead}{rhs}{trail}));"
                             ),
                         };
                     }
@@ -392,7 +401,7 @@ fn classify_and_rewrite(
                         start: full_start,
                         end: full_end,
                         replacement: format!(
-                            "{lets}({lhs_unwrap} = __svn_invalidate(() => ({lead}{rhs}{trail})));"
+                            "{before}{lets}({lhs_unwrap} = __svn_invalidate(() => ({lead}{rhs}{trail})));"
                         ),
                     };
                 }

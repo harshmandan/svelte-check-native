@@ -1,0 +1,24 @@
+{
+    "errors": [
+        {
+            "file": "input.svelte",
+            "line": 7,
+            "column": 10,
+            "code": 2532
+        },
+        {
+            "file": "input.svelte",
+            "line": 12,
+            "column": 10,
+            "code": 2532
+        },
+        {
+            "file": "input.svelte",
+            "line": 18,
+            "column": 10,
+            "code": 2532
+        }
+    ],
+    "warnings": [],
+    "_note": "A Svelte 4 reactive destructuring (`$: ({ \u2026 } = page);`) whose pattern or right-hand side spans several lines keeps every later line where it is: the line breaks inside the pattern stay in the pattern, those between `$:` and the pattern stay before the declaration, and only those between the pattern and the right-hand side pad the thunk. Counting all of them in front of the right-hand side pushed every later line down by the pattern's own line breaks. Positions verified against svelte-check 4.7.9 --tsgo."
+}

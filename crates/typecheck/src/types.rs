@@ -292,6 +292,9 @@ pub enum DiagnosticSource {
     Css,
     Scss,
     Less,
+    /// No source: TypeScript 7 mode leaves it off an error outside a
+    /// `.svelte` file, a tsconfig's or the program's included.
+    Unlabeled,
 }
 
 impl DiagnosticSource {
@@ -304,6 +307,7 @@ impl DiagnosticSource {
             Self::Css => "css",
             Self::Scss => "scss",
             Self::Less => "less",
+            Self::Unlabeled => "",
         }
     }
 }

@@ -305,7 +305,9 @@ fn print_machine(
                     serde_json::json!({ "href": href }),
                 );
             }
-            obj.insert("source".to_string(), serde_json::json!(d.source.as_str()));
+            if d.source != svn_typecheck::DiagnosticSource::Unlabeled {
+                obj.insert("source".to_string(), serde_json::json!(d.source.as_str()));
+            }
             let payload = serde_json::Value::Object(obj);
             outln!(out, "{now_ms} {payload}");
         } else {
@@ -369,8 +371,12 @@ fn print_human(
             d.line,
             d.column,
         );
-        // `(svelte)` / `(js)` / `(ts)` / `(css)`, as upstream prints it.
-        let source = d.source.as_str();
+        // `(svelte)` / `(js)` / `(ts)` / `(css)`, as upstream prints it,
+        // and nothing after the message's space when there is no source.
+        let source = match d.source {
+            svn_typecheck::DiagnosticSource::Unlabeled => String::new(),
+            source => format!("({})", source.as_str()),
+        };
         let label = match d.severity {
             svn_typecheck::Severity::Error => paint("Error", RED, color),
             svn_typecheck::Severity::Warning => paint("Warn", YELLOW, color),
@@ -396,12 +402,12 @@ fn print_human(
             };
             outln!(
                 out,
-                "{label}: {} ({source})\n{}",
+                "{label}: {} {source}\n{}",
                 d.message,
                 paint(frame.trim_end(), CYAN, color),
             );
         } else {
-            outln!(out, "{label}: {} ({source})", d.message);
+            outln!(out, "{label}: {} {source}", d.message);
         }
         outln!(out);
     }

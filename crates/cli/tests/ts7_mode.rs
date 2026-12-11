@@ -235,3 +235,55 @@ fn an_error_on_a_bind_key_covers_the_name_alone() {
         "{stdout}"
     );
 }
+
+#[test]
+fn an_error_outside_a_component_has_no_source() {
+    // svelte-check labels only a component's errors in this mode; a `.ts`
+    // file's come through with no source, and the human line ends at the
+    // message's space.
+    let tmp = tempfile::tempdir().unwrap();
+    let component = "<script lang=\"ts\">\n\tconst n: number = 'x';\n</script>\n";
+    if workspace_with(tmp.path(), true, component).is_none() {
+        return;
+    }
+    std::fs::write(
+        tmp.path().join("src/err.ts"),
+        "export const s: string = 1;\n",
+    )
+    .unwrap();
+    let output = |format: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+            .args([
+                "--workspace",
+                tmp.path().to_str().unwrap(),
+                "--experimental-ts7",
+                "--output",
+                format,
+            ])
+            .env_remove("TSGO_BIN")
+            .env("CLAUDECODE", "")
+            .env("NO_COLOR", "1")
+            .output()
+            .expect("binary should run");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let verbose = output("machine-verbose");
+    let line = |file: &str| {
+        verbose
+            .lines()
+            .find(|l| l.contains(&format!(r#""filename":"src/{file}""#)))
+            .unwrap_or_else(|| panic!("no error in {file}: {verbose}"))
+            .to_string()
+    };
+    assert!(!line("err.ts").contains(r#""source""#), "{verbose}");
+    assert!(line("App.svelte").contains(r#""source":"ts""#), "{verbose}");
+    let human = output("human");
+    assert!(
+        human.contains("Error: Type 'number' is not assignable to type 'string'. \n"),
+        "{human}"
+    );
+    assert!(
+        human.contains("Error: Type 'string' is not assignable to type 'number'. (ts)\n"),
+        "{human}"
+    );
+}

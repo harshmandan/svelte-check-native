@@ -472,9 +472,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             {
                 return true;
             }
-            let plan = &config_resolver
-                .for_path(&d.source_path)
-                .warning_filter_plan;
+            let plan = &config_resolver.for_path(&d.source_path).warning_filter_plan;
             !plan.should_drop(code, Some(&d.source_path))
         });
     }
@@ -598,7 +596,7 @@ fn to_check_diagnostic(
             svn_typecheck::DiagnosticSource::Js
         }
     } else {
-        svn_typecheck::DiagnosticSource::Ts
+        svn_typecheck::DiagnosticSource::Unlabeled
     };
     // Without a position, svelte-check reports an empty range at the
     // start of the file.
@@ -779,7 +777,7 @@ fn unresolved_svelte_imports(
                 } else if is_svelte(file) {
                     svn_typecheck::DiagnosticSource::Js
                 } else {
-                    svn_typecheck::DiagnosticSource::Ts
+                    svn_typecheck::DiagnosticSource::Unlabeled
                 },
                 code_description_url: None,
                 position_unknown: false,

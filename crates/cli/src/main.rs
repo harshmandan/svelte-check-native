@@ -3468,7 +3468,9 @@ fn check_project(
                 diagnostics.retain(|d| {
                     let ts = matches!(
                         d.source,
-                        svn_typecheck::DiagnosticSource::Ts | svn_typecheck::DiagnosticSource::Js
+                        svn_typecheck::DiagnosticSource::Ts
+                            | svn_typecheck::DiagnosticSource::Js
+                            | svn_typecheck::DiagnosticSource::Unlabeled
                     );
                     let svn_typecheck::DiagnosticCode::Numeric(code) = d.code else {
                         return true;

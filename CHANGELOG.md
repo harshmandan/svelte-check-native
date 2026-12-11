@@ -23,6 +23,10 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 - **Store errors name `SvelteStore`.** "Cannot use 'x' as a store"
   quoted our internal `__SvnStore<any>` where svelte-check says
   `SvelteStore<any>`.
+- **TypeScript 7 mode: errors outside `.svelte` files have no source**,
+  as svelte-check prints them there. Machine-verbose output dropped
+  `"source":"ts"` and human output dropped `(ts)` for errors in `.ts` /
+  `.js` files and the tsconfig.
 
 ## [1.17.0]
 

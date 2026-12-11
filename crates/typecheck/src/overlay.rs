@@ -166,15 +166,34 @@ pub fn build(
     for dir in stub_root_dirs {
         push_root(dir, &mut root_dirs, &mut seen);
     }
-    // TSGO-ENHANCEMENT: each directory outside the workspace that holds
-    // components with overlays joins as a pair, the directory then its
-    // mirror, as the workspace joins with `svelte/`. A relative import
-    // of one of its components, from anywhere, then reaches the
-    // generated types, and a generated file's own relative imports
-    // (`./utils`) reach back to the real directory.
+    // TSGO-ENHANCEMENT: a directory outside the workspace that holds
+    // components with overlays is reached through a pair, a directory
+    // above it then that directory's mirror, as the workspace joins
+    // with `svelte/`. A relative import of one of its components, from
+    // anywhere, then reaches the generated types, and a generated file's
+    // own relative imports (`./utils`) reach back to the real directory.
+    //
+    // The compiler takes an import's path below the longest root that
+    // holds it and tries that path under every root, so the pair can't
+    // be the package directory itself: `src/View.svelte` below one
+    // package is also below the app and below every other package, and
+    // whichever of those has it first wins. Measured from the filesystem
+    // root, the path names the package too. A root the list already has
+    // above the directory, outside the workspace (the tsconfig's own
+    // directory, a declared root), would be the longer match, so that
+    // one is paired instead.
     for dir in external_roots {
-        push_root(dir, &mut root_dirs, &mut seen);
-        push_root(&layout.mirror_path(dir), &mut root_dirs, &mut seen);
+        let declared = root_dirs
+            .iter()
+            .map(Path::new)
+            .filter(|r| !r.starts_with(&layout.workspace) && dir.starts_with(r))
+            .max_by_key(|r| r.as_os_str().len())
+            .map(Path::to_path_buf);
+        let Some(base) = declared.or_else(|| dir.ancestors().last().map(Path::to_path_buf)) else {
+            continue;
+        };
+        push_root(&base, &mut root_dirs, &mut seen);
+        push_root(&layout.mirror_path(&base), &mut root_dirs, &mut seen);
     }
 
     // Path aliases. Each value keeps its place and is followed by its

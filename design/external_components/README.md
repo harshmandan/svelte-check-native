@@ -20,7 +20,10 @@ Two overlay settings reach the mirror:
 
 - a `rootDirs` pair, the package directory then its mirror. It covers
   every relative import: the app's, the barrel's `./LinkList.svelte`,
-  and the generated file's own `./fmt`, which goes back to `ui/src`;
+  and the generated file's own `./fmt`, which goes back to `ui/src`.
+  The checker pairs a directory above the package instead, so that
+  components at the same path in two packages stay apart; see
+  `design/external_same_path/`;
 - an exact `paths` entry for each package specifier that resolves to a
   component: the real file, then its mirror, as for the user's own
   `paths`.

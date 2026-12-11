@@ -33,7 +33,10 @@ slot callbacks, SvelteKit file settings and TypeScript 7 mode output.
   results from being stored. Generated types are now compared by
   content. With `--incremental`, the compiler's build info is recorded
   as the compiler leaves it, so the next run replays instead of
-  starting the compiler again.
+  starting the compiler again. The SvelteKit file settings read by
+  loading a Vite config on Node are kept until the config, the files it
+  was bundled from or the Svelte config change, so a run no longer
+  starts Node and Vite for them each time.
 - **Faster component and import passes.** The import walk checks newly
   reached components in parallel and no longer resolves symbolic links
   the resolver already followed; the lint pass parses each component's
@@ -72,7 +75,8 @@ slot callbacks, SvelteKit file settings and TypeScript 7 mode output.
   looked for above the platform binary, which sits in a directory of
   its own there, so every run failed with "could not find the
   `typescript` package". It is now read beside the wrapper package, as
-  svelte-check reads it beside its own.
+  svelte-check reads it beside its own. A linked binary run without the
+  wrapper looks where the binary is installed.
 - **A Vite config written as `defineConfig(() => ({ … }))` is read** for
   the Svelte plugin's options, as it is for an object.
 - **SvelteKit's hooks and params paths come from its Vite plugin,

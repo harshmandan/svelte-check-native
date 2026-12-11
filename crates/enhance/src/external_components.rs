@@ -195,20 +195,33 @@ pub fn external_components_sharing(
                 reached(spec, path, allow_js)
             })
             .collect();
+        // Whether each component reached for the first time is taken,
+        // decided side by side: it is a stat or two, and a read for one
+        // outside the known set.
+        let mut first_reached: Vec<&PathBuf> = found
+            .iter()
+            .filter_map(|reached| match reached {
+                Reached::Component { path, .. } if !takes.contains_key(path) => Some(path),
+                _ => None,
+            })
+            .collect();
+        first_reached.sort();
+        first_reached.dedup();
+        let decided: Vec<(PathBuf, bool)> = first_reached
+            .into_par_iter()
+            .map(|path| {
+                let taken = !has_own_declaration(path)
+                    && (known.contains(path.as_path()) || is_typescript_component(path));
+                (path.clone(), taken)
+            })
+            .collect();
+        takes.extend(decided);
         frontier = Vec::new();
         for reached in found {
             match reached {
                 Reached::Component { specifier, path } => {
                     let is_known = known.contains(path.as_path());
-                    let taken = match takes.get(&path) {
-                        Some(taken) => *taken,
-                        None => {
-                            let taken = !has_own_declaration(&path)
-                                && (is_known || is_typescript_component(&path));
-                            takes.insert(path.clone(), taken);
-                            taken
-                        }
-                    };
+                    let taken = takes.get(&path).copied().unwrap_or(false);
                     if !taken {
                         continue;
                     }

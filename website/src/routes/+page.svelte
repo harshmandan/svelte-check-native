@@ -16,7 +16,7 @@
 	const SCENARIOS: { id: Scenario; action: string; chart: string }[] = [
 		{ id: 'cold', action: 'run cold', chart: 'cold' },
 		{ id: 'warm', action: 'run warm', chart: 'warm' },
-		{ id: 'edit', action: 'run warm w/ edits', chart: 'warm w/ edits' }
+		{ id: 'edit', action: 'run dirty', chart: 'dirty' }
 	];
 	// The race can only replay a scenario every lane was recorded in.
 	const recorded = (s: Scenario) => race.lanes.every((l) => l.ms[s] !== undefined);

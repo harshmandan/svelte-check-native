@@ -114,10 +114,11 @@ pub fn external_components_sharing(
     let known: HashSet<&Path> = known.iter().map(PathBuf::as_path).collect();
     let mut visited: HashSet<PathBuf> = entries.iter().map(|(f, _)| f.clone()).collect();
     let given = visited.clone();
+    let paths_patterns = paths_patterns(tsconfig);
     let mut components: HashSet<PathBuf> = HashSet::new();
     let mut aliases: HashMap<String, Option<PathBuf>> = HashMap::new();
     // Whether a reached component is taken: decided once per file.
-    let mut takes: HashMap<PathBuf, bool> = HashMap::new();
+    let mut takes: HashMap<PathBuf, Take> = HashMap::new();
     // Files reached by the walk, read here; the entries came read.
     let mut frontier: Vec<PathBuf> = Vec::new();
     let mut ready: Vec<(PathBuf, Vec<String>)> = entries;
@@ -129,7 +130,10 @@ pub fn external_components_sharing(
         // program admits only under `allowJs`.
         let taken =
             !has_own_declaration(component) && (allow_js || is_typescript_component(component));
-        takes.insert(component.clone(), taken);
+        takes.insert(
+            component.clone(),
+            if taken { Take::Always } else { Take::Never },
+        );
         if taken && components.insert(component.clone()) && visited.insert(component.clone()) {
             frontier.push(component.clone());
         }
@@ -188,11 +192,12 @@ pub fn external_components_sharing(
             })
             .collect();
         resolved.extend(results);
-        let found: Vec<Reached> = imports
+        let found: Vec<(Reached, bool)> = imports
             .into_iter()
             .filter_map(|(spec, key)| {
                 let path = resolved.get(&key)?.clone()?;
-                reached(spec, path, allow_js)
+                let loads_js = loads_as_javascript(&spec, &path, &paths_patterns);
+                Some((reached(spec, path, allow_js)?, loads_js))
             })
             .collect();
         // Whether each component reached for the first time is taken,
@@ -200,28 +205,39 @@ pub fn external_components_sharing(
         // outside the known set.
         let mut first_reached: Vec<&PathBuf> = found
             .iter()
-            .filter_map(|reached| match reached {
+            .filter_map(|(reached, _)| match reached {
                 Reached::Component { path, .. } if !takes.contains_key(path) => Some(path),
                 _ => None,
             })
             .collect();
         first_reached.sort();
         first_reached.dedup();
-        let decided: Vec<(PathBuf, bool)> = first_reached
+        let decided: Vec<(PathBuf, Take)> = first_reached
             .into_par_iter()
             .map(|path| {
-                let taken = !has_own_declaration(path)
-                    && (known.contains(path.as_path()) || is_typescript_component(path));
-                (path.clone(), taken)
+                let take = if has_own_declaration(path) {
+                    Take::Never
+                } else if known.contains(path.as_path()) || is_typescript_component(path) {
+                    Take::Always
+                } else if allow_js {
+                    Take::WhenLoadedAsJs
+                } else {
+                    Take::Never
+                };
+                (path.clone(), take)
             })
             .collect();
         takes.extend(decided);
         frontier = Vec::new();
-        for reached in found {
+        for (reached, loads_js) in found {
             match reached {
                 Reached::Component { specifier, path } => {
                     let is_known = known.contains(path.as_path());
-                    let taken = takes.get(&path).copied().unwrap_or(false);
+                    let taken = match takes.get(&path) {
+                        Some(Take::Always) => true,
+                        Some(Take::WhenLoadedAsJs) => loads_js,
+                        Some(Take::Never) | None => false,
+                    };
                     if !taken {
                         continue;
                     }
@@ -613,12 +629,54 @@ fn in_node_modules(path: &Path) -> bool {
         .any(|c| c.as_os_str() == svn_core::NODE_MODULES_DIR)
 }
 
-/// Only TypeScript components are taken. The default engine types a
-/// JavaScript one only when the compiler loads it as JavaScript: under
-/// `allowJs`, and never through `node_modules` (where it reports TS7016
-/// instead), and an overlay under the cache, itself in `node_modules`,
-/// would never be loaded that way. Left out, a JavaScript component gets
-/// what `--tsgo` gives it.
+/// Whether a reached component is taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Take {
+    /// A TypeScript component, or one with an overlay already.
+    Always,
+    /// A JavaScript component under `allowJs`. The default engine types
+    /// it when some import loads it as JavaScript
+    /// ([`loads_as_javascript`]); through any other it reports TS7016.
+    /// Its overlay's declaration pulls the JavaScript overlay in by a
+    /// `/// <reference path>`, which the cache's own place in
+    /// `node_modules` does not stop. Left out, it gets what `--tsgo`
+    /// gives it.
+    WhenLoadedAsJs,
+    /// A component with a declaration of its own, or a JavaScript one
+    /// without `allowJs`.
+    Never,
+}
+
+/// Whether the compiler loads a JavaScript file that an import of `spec`
+/// resolved to (`path`, symbolic links followed): not when the import is
+/// an external library import. A package specifier found by the
+/// `node_modules` lookup always is, even through a link to a workspace
+/// package; one a `paths` pattern maps, or a relative path, is when the
+/// file's real path is inside `node_modules`.
+fn loads_as_javascript(spec: &str, path: &Path, paths: &[String]) -> bool {
+    if in_node_modules(path) {
+        return false;
+    }
+    names_path(spec)
+        || paths.iter().any(|pattern| match pattern.split_once('*') {
+            Some((prefix, suffix)) => {
+                spec.len() >= prefix.len() + suffix.len()
+                    && spec.starts_with(prefix)
+                    && spec.ends_with(suffix)
+            }
+            None => pattern == spec,
+        })
+}
+
+/// The tsconfig's `paths` patterns.
+fn paths_patterns(tsconfig: &Path) -> Vec<String> {
+    let chain = svn_core::tsconfig::load_chain(tsconfig).unwrap_or_default();
+    svn_core::tsconfig::winning_field(&chain, |f| f.compiler_options.paths.as_ref())
+        .map(|(_, paths)| paths.keys().cloned().collect())
+        .unwrap_or_default()
+}
+
+/// Whether a component is TypeScript (`lang="ts"`).
 fn is_typescript_component(path: &Path) -> bool {
     std::fs::read_to_string(path).is_ok_and(|source| svn_parser::is_ts_svelte(&source))
 }

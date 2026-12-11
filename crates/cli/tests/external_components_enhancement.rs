@@ -259,6 +259,39 @@ fn a_javascript_component_gets_the_tsgo_output() {
 }
 
 #[test]
+fn a_javascript_component_loaded_as_javascript_is_typed() {
+    // Under `allowJs` the default engine types a JavaScript component the
+    // compiler loads as JavaScript: one reached by a relative import out
+    // of a barrel, whether a `paths` pattern or a `node_modules` link
+    // (followed to its real path) found the barrel.
+    let tag = "<script>\n\t/** @type {{ name: string; onpick: (name: string) => void }} */\n\
+               \tlet { name, onpick } = $props();\n</script>\n\n\
+               <button onclick={() => onpick(name)}>{name}</button>\n";
+    let tsconfig = r#"{ "compilerOptions": { "strict": true, "module": "ESNext",
+         "moduleResolution": "bundler", "target": "ES2022", "allowJs": true,
+         "verbatimModuleSyntax": true, "skipLibCheck": true, "noEmit": true,
+         "paths": { "$ui": ["../../packages/ui/src/index.ts"] } },
+         "include": ["src/**/*.ts", "src/**/*.svelte"] }"#;
+    for import in ["import { Tag } from '$ui';", "import { Tag } from '@repro/ui';"] {
+        let page = format!(
+            "<script lang=\"ts\">\n\t{import}\n</script>\n\n\
+             <Tag name=\"ok\" onpick={{(name) => name.toUpperCase()}} />\n"
+        );
+        let dir = monorepo(&[
+            ("packages/ui/src/Tag.svelte", tag),
+            (
+                "packages/ui/src/index.ts",
+                "export { default as Tag } from './Tag.svelte';\n",
+            ),
+            ("apps/web/tsconfig.json", tsconfig),
+            ("apps/web/src/routes/Page.svelte", &page),
+        ]);
+        let (diagnostics, _) = check(dir.path(), &[]);
+        assert_eq!(diagnostics, vec![], "{import}");
+    }
+}
+
+#[test]
 fn imports_inside_another_package_resolve_from_that_package() {
     // `dep` is a dependency of `packages/ui` alone, and `#lib/*` maps
     // through `packages/ui`'s own `imports` (the app maps it elsewhere).

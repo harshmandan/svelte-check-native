@@ -4,7 +4,15 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.18.0]
+
+Components of other workspace packages are typed only with
+`--external-components` now, which brings a plain run in line with
+`svelte-check --tsgo` and makes large monorepo checks several times
+faster. TypeScript gets more memory on large programs, unchanged runs
+are answered from the cache more often, and a set of parity fixes
+covers `bind:` with type assertions, declaration projects, slot
+callbacks, SvelteKit file settings and TypeScript 7 mode output.
 
 ### Changed
 
@@ -19,6 +27,19 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   for a package export that points at a `.svelte` file, and `any` for a
   component reached by a relative path or a barrel. The other checks that
   follow the default engine stay on.
+- **Unchanged runs are answered from the cache more often.** A run that
+  loads the project's Vite config makes SvelteKit rewrite
+  `.svelte-kit/types` with the same bytes, and that kept a cold run's
+  results from being stored. Generated types are now compared by
+  content. With `--incremental`, the compiler's build info is recorded
+  as the compiler leaves it, so the next run replays instead of
+  starting the compiler again.
+- **Faster component and import passes.** The import walk checks newly
+  reached components in parallel and no longer resolves symbolic links
+  the resolver already followed; the lint pass parses each component's
+  sections once; overlays are parsed for the external-import rewrite
+  only when a specifier leaves the workspace; and acorn-rs 0.3.1 reads
+  scripts 16% faster.
 
 ### Fixed
 
@@ -49,6 +70,44 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   as svelte-check prints them there. Machine-verbose output dropped
   `"source":"ts"` and human output dropped `(ts)` for errors in `.ts` /
   `.js` files and the tsconfig.
+- **`typescript` is found under pnpm's global virtual store.** It was
+  looked for above the platform binary, which sits in a directory of
+  its own there, so every run failed with "could not find the
+  `typescript` package". It is now read beside the wrapper package, as
+  svelte-check reads it beside its own.
+- **A Vite config written as `defineConfig(() => ({ … }))` is read** for
+  the Svelte plugin's options, as it is for an object.
+- **SvelteKit's hooks and params paths come from its Vite plugin,
+  resolved against the Vite root.** A nested app's own hooks and params
+  files no longer count toward `FILES` (12 extra on one large site).
+- **No false TS6059 for a SvelteKit file with nothing to inject.** Every
+  kit file now goes into the overlay, as svelte-check copies it; with
+  `outDir` set and no `rootDir`, a file left in place drew TS6059.
+- **Declaration projects report a component's unnameable types where
+  svelte-check does.** The default export is now built through a helper
+  call, as svelte2tsx builds it, so a module re-exporting a component
+  no longer gets TS4023 and a props type that cannot be named is not
+  reported at the script tag (TS4060).
+- **Slot callbacks:** a rest parameter hides a template name of the
+  same name, and an each item read in a parameter's default value is
+  typed from the item instead of falling to `any`.
+- **Svelte 4: a reactive destructuring over several lines keeps its
+  lines.** `$: ({ … } = page);` written across lines moved every
+  diagnostic after it down by the pattern's line breaks.
+- **`export_let_unused` no longer fires for a prop read only in a
+  parameter's default value**, in a function or a `{#snippet}`.
+- **`state_referenced_locally` warns once per member write** to a
+  reassigned `$state` at the top level (`obj.x = …`, `obj.x++`), as the
+  compiler does; it warned twice.
+- **`a11y_consider_explicit_label` no longer fires for a button or link
+  holding a dynamic component** (`<svelte:component>` or any `<svelte:…>`
+  other than `<svelte:element>`); the compiler assumes it renders
+  content.
+- **With `--external-components`:** a component imported by relative
+  path no longer resolves to one at the same path in another package or
+  the app, and a JavaScript component another package exports through a
+  relative import or a barrel is typed under `allowJs`, as the default
+  engine types it.
 
 ## [1.17.0]
 

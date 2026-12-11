@@ -290,6 +290,9 @@ fn walk_function_value(
     for param in &func.params.items {
         collect_pattern_idents(&param.pattern, shadowed);
     }
+    if let Some(rest) = &func.params.rest {
+        collect_pattern_idents(&rest.rest.argument, shadowed);
+    }
     walk_param_defaults(&func.params, lookup, shadowed, edits, bail);
     if let Some(body) = &func.body {
         collect_hoisted_for_function_body(&body.statements, shadowed);
@@ -556,6 +559,9 @@ fn walk_value_expr(
             let before = shadowed.len();
             for param in &arrow.params.items {
                 collect_pattern_idents(&param.pattern, shadowed);
+            }
+            if let Some(rest) = &arrow.params.rest {
+                collect_pattern_idents(&rest.rest.argument, shadowed);
             }
             walk_param_defaults(&arrow.params, lookup, shadowed, edits, bail);
             // Hoist `var` decls and FunctionDeclaration names to the
@@ -846,6 +852,9 @@ fn walk_statement_for_value_rewrite(
                 let before = shadowed.len();
                 for param in &fd.params.items {
                     collect_pattern_idents(&param.pattern, shadowed);
+                }
+                if let Some(rest) = &fd.params.rest {
+                    collect_pattern_idents(&rest.rest.argument, shadowed);
                 }
                 walk_param_defaults(&fd.params, lookup, shadowed, edits, bail);
                 collect_hoisted_for_function_body(&body.statements, shadowed);

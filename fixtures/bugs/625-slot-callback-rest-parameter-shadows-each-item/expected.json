@@ -1,0 +1,8 @@
+{
+    "errors": [
+        { "file": "Parent.svelte", "line": 5, "column": 26, "code": 2345 },
+        { "file": "Parent.svelte", "line": 5, "column": 38, "code": 2345 }
+    ],
+    "warnings": [],
+    "_note": "A slot prop's callback names its rest parameter after the `{#each}` item (`(...item: number[]) => item.length`, `(...[item]: boolean[]) => item`). Inside the callback the parameter hides the item, so `first` returns `boolean` and `checked={first(true)}` is fine; only the two wrongly typed arguments fail. svelte2tsx 0.7.64 rewrites the parameter name itself (`(...__sveltets_2_unwrapArr(items): number[])`), which does not parse: `svelte-check --tsgo` then checks nothing (0 errors) and the default engine loses the slot definition (one TS2339 on `let:join`). Neither is a usable target, so this locks the JavaScript scoping, as for plain parameters. Checked against svelte-check 4.7.9, both engines."
+}

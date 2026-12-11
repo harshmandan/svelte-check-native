@@ -3044,10 +3044,7 @@ fn check_project(
         // Kit files (`+server.ts`, `+page.ts`, hooks, params): run them
         // through the inject pass to splice in `$types` imports so the
         // user's handler destructures (`{url}` / `{request}` / …)
-        // type-check against `RequestEvent` / `LoadEvent` / etc. If
-        // `inject` returns `None` (no handlers matched), skip — the
-        // file type-checks as the user wrote it and the original path
-        // stays in tsgo's program via the normal `include` glob.
+        // type-check against `RequestEvent` / `LoadEvent` / etc.
         // Per-file read + oxc parse with no shared mutable state — fan
         // out over rayon like the `.svelte` emit above. rayon's Vec
         // collect preserves the caller's order, so `inputs` stays
@@ -3071,7 +3068,17 @@ fn check_project(
                             &read
                         }
                     };
-                    let injected = svn_emit::kit_inject::inject(file, source, &kit_inject_opts)?;
+                    // A kit file with nothing to add is copied unchanged,
+                    // as svelte-check copies every kit file: the original
+                    // leaves the program either way, and one left in place
+                    // sits outside the `rootDir` that an `outDir` without
+                    // one implies (the overlay's directory), so tsgo
+                    // reports it with TS6059.
+                    let injected = svn_emit::kit_inject::inject(file, source, &kit_inject_opts)
+                        .unwrap_or_else(|| svn_emit::kit_inject::Injected {
+                            text: source.to_string(),
+                            insertions: Vec::new(),
+                        });
                     let kit_col_shifts = kit_inject_col_shifts(&injected);
                     Some(session_ref.prepare(svn_typecheck::CheckInput {
                         source_path: file.clone(),

@@ -1,0 +1,4 @@
+{
+  "compilerOptions": { "strict": true, "allowJs": true, "checkJs": true, "outDir": "build", "module": "esnext", "moduleResolution": "bundler", "target": "esnext", "noEmit": true },
+  "include": ["src/**/*.js", "src/**/*.ts", "src/**/*.svelte"]
+}

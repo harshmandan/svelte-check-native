@@ -15,9 +15,9 @@
 	const SPINNER = ['|', '/', '-', '\\'];
 	const AUTO_RUN_S = 5;
 	const SCENARIOS: { id: Scenario; label: string; title: string; chart: string }[] = [
-		{ id: 'cold', label: 'cold', title: 'real cold run', chart: 'cold run' },
-		{ id: 'warm', label: 'warm', title: 'real warm run, nothing changed', chart: 'warm run, nothing changed' },
-		{ id: 'edit', label: '1 file edit', title: 'real run after editing 1 file', chart: 'after editing 1 file' }
+		{ id: 'cold', label: 'cold', title: 'real cold run', chart: 'cold' },
+		{ id: 'warm', label: 'warm', title: 'real warm run, nothing changed', chart: 'warm' },
+		{ id: 'edit', label: '1 file edit', title: 'real run after editing 1 file', chart: '1 file edit' }
 	];
 	// The race can only replay a scenario every lane was recorded in.
 	const recorded = (s: Scenario) => race.lanes.every((l) => l.ms[s] !== undefined);
@@ -52,13 +52,10 @@
 		counting = false;
 	}
 
-	function pick(s: Scenario) {
-		if (busy) return;
-		stopCountdown();
-		cancelAnimationFrame(frame);
+	function runScenario(s: Scenario) {
+		if (busy || !recorded(s)) return;
 		scenario = s;
-		phase = 'idle';
-		elapsed = 0;
+		run();
 	}
 
 	let frame = 0;
@@ -173,21 +170,21 @@
 
 <main>
 	<header>
-		<div class="title">
-			<h1>svelte-check-native</h1>
-			{#if data.version}<span class="dim">v{data.version}</span>{/if}
+		<div class="top">
+			<div class="title">
+				<h1>svelte-check-native</h1>
+				{#if data.version}<span class="dim">v{data.version}</span>{/if}
+			</div>
+			<nav>
+				<button class="link" popovertarget="install">[ npm ]</button>
+				<a href={REPO_URL} target="_blank" rel="noopener">[ github ]</a>
+				{#if data.stars !== null}<span class="dim">{fmt.format(data.stars)} stars</span>{/if}
+			</nav>
 		</div>
 		<p>
 			<span class="dim">svelte-check, rewritten in Rust on TypeScript 7's native compiler.</span>
 			Same flags, same output, same errors and warnings.
 		</p>
-		<nav>
-			<a href={NPM_URL}>[ npm ]</a>
-			<a href={REPO_URL}>[ github ]</a>
-			<span class="dim">
-				{#if data.stars !== null}{fmt.format(data.stars)} stars{/if}
-			</span>
-		</nav>
 	</header>
 
 	<section class="box race" aria-labelledby="race-title">
@@ -200,21 +197,6 @@
 			<a class="sha" href="{source.repo}/commit/{source.sha}" target="_blank" rel="noopener">{short}</a>
 		</h2>
 
-		<div class="pick" role="radiogroup" aria-label="scenario">
-			{#each SCENARIOS as s (s.id)}
-				<button
-					role="radio"
-					aria-checked={scenario === s.id}
-					class:on={scenario === s.id}
-					disabled={busy}
-					onclick={() => pick(s.id)}
-				>
-					<span aria-hidden="true">{scenario === s.id ? '(•)' : '( )'}</span>
-					{s.label}
-				</button>
-			{/each}
-		</div>
-
 		<div class="prompt">
 			<span class="ps1">~/app $</span>
 			<span class="cmd"
@@ -222,9 +204,25 @@
 						class="cursor">█</span
 					>{/if}</span
 			>
-			<button class="run" onclick={run} disabled={busy || !recorded(scenario)}>
-				{busy ? 'RUNNING' : counting ? `RUN (${countdown}s)` : 'RUN'}
-			</button>
+			<div class="runs">
+				{#each SCENARIOS as sc (sc.id)}
+					<button
+						class="run"
+						class:on={scenario === sc.id}
+						onclick={() => runScenario(sc.id)}
+						disabled={busy || !recorded(sc.id)}
+						title={recorded(sc.id) ? `run ${sc.label}` : 'not recorded for this app yet'}
+					>
+						{#if busy && scenario === sc.id}
+							RUNNING
+						{:else if counting && sc.id === scenario}
+							{sc.label.toUpperCase()} ({countdown}s)
+						{:else}
+							{sc.label.toUpperCase()}
+						{/if}
+					</button>
+				{/each}
+			</div>
 		</div>
 
 		<div class="lanes">
@@ -253,8 +251,7 @@
 						{#each lane.diagnostics.slice(0, shown(lane)) as d, n (n)}
 							<li class={d.level === 'ERROR' ? 'err' : 'warn'}>
 								<span class="lvl">{d.level === 'ERROR' ? 'Error' : 'Warn'}</span>
-								<span class="loc">{d.file}:{d.line}:{d.col}</span>
-								<span class="msg">{d.message}</span>
+								<span class="loc" title={d.message}>{d.file}:{d.line}:{d.col}</span>
 							</li>
 						{/each}
 					</ol>
@@ -282,30 +279,45 @@
 
 	<footer>
 		{#each benchmarks as b (b.label)}
-			{@const max = Math.max(...b.rows.map((r) => r.seconds[scenario]))}
+			{@const max = Math.max(...b.rows.flatMap((r) => SCENARIOS.map((sc) => r.seconds[sc.id])))}
 			<section class="box chart">
-				<h2 class="legend">{current.chart} <span class="dim">· {b.label}</span></h2>
+				<h2 class="legend">{b.label}</h2>
 				<div class="scroll">
-				<table>
-					<tbody>
-						{#each [...b.rows].sort((x, y) => x.seconds[scenario] - y.seconds[scenario]) as r (r.tool)}
-							<tr class:native={r.tool === 'svelte-check-native'}>
-								<th scope="row">{r.tool}</th>
-								<td class="bar" aria-hidden="true">{bar(r.seconds[scenario], max, 30)}</td>
-								<td class="num">{chartSeconds(r.seconds[scenario])}</td>
+					<table>
+						<thead>
+							<tr>
+								<th></th>
+								{#each SCENARIOS as sc (sc.id)}
+									<th scope="col" colspan="2" class="dim">{sc.chart}</th>
+								{/each}
 							</tr>
-						{/each}
-					</tbody>
-				</table>
+						</thead>
+						<tbody>
+							{#each [...b.rows].sort((x, y) => x.seconds.cold - y.seconds.cold) as r (r.tool)}
+								<tr class:native={r.tool === 'svelte-check-native'}>
+									<th scope="row">{r.tool}</th>
+									{#each SCENARIOS as sc (sc.id)}
+										<td class="bar" aria-hidden="true">{bar(r.seconds[sc.id], max, 12)}</td>
+										<td class="num">{chartSeconds(r.seconds[sc.id])}</td>
+									{/each}
+								</tr>
+							{/each}
+						</tbody>
+					</table>
 				</div>
 			</section>
 		{/each}
-		<div class="install">
-			<code><span class="ps1">$</span> {INSTALL}</code>
-			<button onclick={copy}>{copied ? 'copied' : 'copy'}</button>
-		</div>
 	</footer>
 </main>
+
+<div id="install" popover class="box install">
+	<h2 class="legend">install</h2>
+	<div class="row">
+		<code><span class="ps1">$</span> {INSTALL}</code>
+		<button onclick={copy}>{copied ? 'copied' : 'copy'}</button>
+	</div>
+	<a href={NPM_URL} target="_blank" rel="noopener">npmjs.com/package/svelte-check-native →</a>
+</div>
 
 <style>
 	:global(:root) {
@@ -333,12 +345,12 @@
 
 	main {
 		height: 100dvh;
-		max-width: 132ch;
+		max-width: 150ch;
 		margin: 0 auto;
 		padding: 1.5lh 2ch 1lh;
 		display: grid;
 		grid-template-rows: auto 1fr auto;
-		gap: 1.2lh;
+		gap: 2.2lh;
 	}
 
 	h1,
@@ -368,6 +380,13 @@
 	header {
 		display: grid;
 		gap: 0.3lh;
+	}
+	.top {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 0.3lh 2ch;
 	}
 	.title {
 		display: flex;
@@ -414,30 +433,15 @@
 
 	.race {
 		display: grid;
-		grid-template-rows: auto auto 1fr auto;
-		gap: 1.2lh;
+		grid-template-rows: auto 1fr auto;
+		gap: 1.4lh;
 		min-height: 0;
 	}
 
-	.pick {
+	.runs {
 		display: flex;
-		flex-wrap: wrap;
-		gap: 0 2ch;
-		margin-bottom: -0.6lh;
-	}
-	.pick button {
-		border: none;
-		padding: 0;
-		color: var(--dim);
-	}
-	.pick button.on {
-		color: var(--accent);
-	}
-	.pick button:hover:not(:disabled) {
-		color: var(--fg);
-	}
-	.pick button:disabled {
-		cursor: default;
+		gap: 1ch;
+		flex-shrink: 0;
 	}
 
 	.prompt {
@@ -447,12 +451,14 @@
 		border: 1px solid var(--line);
 		background: var(--panel);
 		padding: 0.1lh 0.3ch 0.1lh 1ch;
+		flex-wrap: wrap;
+		row-gap: 0.2lh;
 	}
 	.ps1 {
 		color: var(--accent);
 	}
 	.cmd {
-		flex: 1;
+		flex: 1 1 24ch;
 		min-width: 0;
 		white-space: nowrap;
 		overflow: hidden;
@@ -478,17 +484,26 @@
 		color: var(--accent);
 	}
 	.run {
-		background: var(--fg);
-		color: var(--bg);
-		border-color: var(--fg);
+		color: var(--fg);
 		padding: 0 1.5ch;
 		letter-spacing: 0.1em;
 		min-width: 12ch;
+	}
+	.run.on {
+		background: var(--fg);
+		border-color: var(--fg);
+		color: var(--bg);
 	}
 	.run:hover:not(:disabled) {
 		background: var(--accent);
 		border-color: var(--accent);
 		color: var(--bg);
+	}
+	.run.on:disabled {
+		opacity: 1;
+		background: var(--line);
+		border-color: var(--line);
+		color: var(--fg);
 	}
 	.run:disabled {
 		opacity: 0.35;
@@ -553,9 +568,6 @@
 		color: var(--warn);
 	}
 	.loc {
-		color: var(--fg);
-	}
-	.msg {
 		color: var(--dim);
 	}
 	.found {
@@ -572,7 +584,7 @@
 
 	footer {
 		display: grid;
-		gap: 1.2lh;
+		gap: 1.6lh;
 	}
 	table {
 		border-collapse: collapse;
@@ -583,8 +595,11 @@
 		font-weight: inherit;
 		padding-right: 2ch;
 	}
+	thead th {
+		padding-bottom: 0.4lh;
+	}
 	td.num {
-		padding-left: 1ch;
+		padding: 0 4ch 0 1ch;
 		text-align: right;
 		font-variant-numeric: tabular-nums;
 	}
@@ -596,7 +611,27 @@
 		overflow-x: auto;
 		scrollbar-width: none;
 	}
+	.link {
+		border: none;
+		padding: 0;
+	}
+	.link:hover {
+		color: var(--accent);
+	}
 	.install {
+		/* Under the header links, at the page's right edge. */
+		position: fixed;
+		inset: 3.2lh max(2ch, calc((100vw - 150ch) / 2 + 2ch)) auto auto;
+		margin: 0;
+		overflow: visible;
+		background: var(--bg);
+		color: var(--fg);
+		gap: 0.8lh;
+	}
+	.install:popover-open {
+		display: grid;
+	}
+	.install .row {
 		display: flex;
 		gap: 2ch;
 		align-items: center;
@@ -622,11 +657,11 @@
 		.out {
 			font-size: 11px;
 		}
-		.loc + .msg {
-			display: none;
-		}
 		td.bar {
-			font-size: 10px;
+			font-size: 8px;
+		}
+		td.num {
+			padding-right: 2ch;
 		}
 	}
 

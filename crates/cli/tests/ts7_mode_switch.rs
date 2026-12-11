@@ -172,3 +172,116 @@ fn typescript_is_read_beside_the_wrapper_package() {
     );
     assert!(stdout.contains(&expected), "{stdout}");
 }
+
+/// bun's isolated install: every package in `node_modules/.bun/<id>/`,
+/// its dependencies linked beside it, and one copy of each package
+/// hoisted into `node_modules/.bun/node_modules/` as a fallback for
+/// code that resolves from inside the store. Here the project's own
+/// `typescript` (linked beside the wrapper) is 6, the fallback 7.0.
+fn bun_layout(root: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let bun = root.join("node_modules/.bun");
+    let platform = format!(
+        "svelte-check-native-{}-{}",
+        match std::env::consts::OS {
+            "macos" => "darwin",
+            "windows" => "win32",
+            os => os,
+        },
+        match std::env::consts::ARCH {
+            "aarch64" => "arm64",
+            "x86_64" => "x64",
+            arch => arch,
+        }
+    );
+    let wrapper_store = bun.join("svelte-check-native@1.0.0+0123456789abcdef");
+    install(
+        &wrapper_store,
+        "svelte-check-native",
+        r#"{"name":"svelte-check-native","version":"1.0.0"}"#,
+    );
+    let wrapper = wrapper_store.join("node_modules/svelte-check-native");
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/templates/wrapper.js"),
+        wrapper.join("bin/svelte-check-native.js"),
+    )
+    .unwrap();
+    install(
+        &wrapper_store,
+        "typescript",
+        r#"{"name":"typescript","version":"6.0.2"}"#,
+    );
+    let platform_store = bun.join(format!("{platform}@1.0.0"));
+    install(
+        &platform_store,
+        &platform,
+        &format!(r#"{{"name":"{platform}","version":"1.0.0"}}"#),
+    );
+    let platform_pkg = platform_store.join("node_modules").join(&platform);
+    let binary = platform_pkg.join("bin").join(if cfg!(windows) {
+        "svelte-check-native.exe"
+    } else {
+        "svelte-check-native"
+    });
+    std::fs::copy(env!("CARGO_BIN_EXE_svelte-check-native"), &binary).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(
+        &platform_pkg,
+        wrapper_store.join("node_modules").join(&platform),
+    )
+    .unwrap();
+    #[cfg(not(unix))]
+    install(
+        &wrapper_store,
+        &platform,
+        &format!(r#"{{"name":"{platform}","version":"1.0.0"}}"#),
+    );
+    install(
+        &bun,
+        "typescript",
+        r#"{"name":"typescript","version":"7.0.2"}"#,
+    );
+    (wrapper.join("bin/svelte-check-native.js"), binary)
+}
+
+#[cfg(unix)]
+#[test]
+fn bun_store_fallback_is_not_the_projects_typescript() {
+    // Node's `require('typescript')` from the wrapper finds the 6 linked
+    // beside it, as svelte-check finds the one linked beside itself.
+    // From the platform binary, the nearest is bun's hoisted fallback.
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let ws = root.join("app");
+    project(&ws);
+    let (wrapper, binary) = bun_layout(&root);
+    let failure = "svelte-check found TypeScript 7.0.2 as `typescript`";
+
+    let direct = Command::new(&binary)
+        .args(["--workspace", ws.to_str().unwrap(), "--output", "machine"])
+        .env_remove("TSGO_BIN")
+        .env_remove("SVN_ENGINE")
+        .env_remove("SVN_PACKAGE_DIR")
+        .env("CLAUDECODE", "")
+        .output()
+        .expect("binary should run");
+    assert!(text(&direct.stdout).contains(failure), "{direct:?}");
+
+    let Ok(out) = Command::new("node")
+        .arg(&wrapper)
+        .args(["--workspace", ws.to_str().unwrap(), "--output", "machine"])
+        .env_remove("TSGO_BIN")
+        .env_remove("SVN_ENGINE")
+        .env_remove("SVN_PACKAGE_DIR")
+        .env("CLAUDECODE", "")
+        .output()
+    else {
+        eprintln!("skipping: node not found");
+        return;
+    };
+    let all = format!("{}{}", text(&out.stdout), text(&out.stderr));
+    assert!(!all.contains(failure), "{all}");
+    assert!(
+        !all.contains("could not find the `typescript` package"),
+        "{all}"
+    );
+}

@@ -15,7 +15,7 @@ It reports everything `svelte-check` reports: TypeScript errors, Svelte compiler
 
 Use it in place of `svelte-check` in check scripts, CI, and pre-commit hooks. It supports familiar flags and output formats, with [compatibility differences](#compatibility) documented below.
 
-[Performance](#performance) · [Quick start](#quick-start) · [Compatibility](#compatibility) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Contributing](./CONTRIBUTING.md)
+[Website](https://svelte-check-native.harsh.ink) · [Performance](#performance) · [Quick start](#quick-start) · [Compatibility](#compatibility) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Contributing](./CONTRIBUTING.md)
 
 ## Performance
 

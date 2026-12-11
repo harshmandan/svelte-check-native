@@ -1,13 +1,18 @@
 {
 	"app": "immich",
+	"pick": "best",
 	"recordedAt": "2026-12-11",
-	"runs": 5,
+	"runs": 3,
+	"editedFile": "src/routes/+error.svelte",
 	"lanes": [
 		{
 			"tool": "svelte-check",
 			"version": "4.7.9",
+			"race": true,
 			"ms": {
-				"cold": 11377
+				"cold": 11241,
+				"warm": 10973,
+				"edit": 10959
 			},
 			"diagnostics": [
 				{
@@ -642,10 +647,30 @@
 			}
 		},
 		{
-			"tool": "svelte-check-native",
-			"version": "1.17.0",
+			"tool": "svelte-check --tsgo",
+			"version": "4.7.9",
+			"race": false,
 			"ms": {
-				"cold": 1262
+				"cold": 3743,
+				"warm": 3778,
+				"edit": 3768
+			},
+			"diagnostics": [],
+			"summary": {
+				"files": 492,
+				"errors": 5,
+				"warnings": 86,
+				"filesWithProblems": 55
+			}
+		},
+		{
+			"tool": "svelte-check-native",
+			"version": "1.18.0",
+			"race": true,
+			"ms": {
+				"cold": 1305,
+				"warm": 29,
+				"edit": 1197
 			},
 			"diagnostics": [
 				{
@@ -918,20 +943,6 @@
 					"level": "WARNING",
 					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
 					"line": 58,
-					"col": 5,
-					"message": "This reference only captures the initial value of `configToEdit`. Did you mean to reference it inside a closure instead?"
-				},
-				{
-					"level": "WARNING",
-					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
-					"line": 58,
-					"col": 5,
-					"message": "This reference only captures the initial value of `configToEdit`. Did you mean to reference it inside a closure instead?"
-				},
-				{
-					"level": "WARNING",
-					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
-					"line": 59,
 					"col": 5,
 					"message": "This reference only captures the initial value of `configToEdit`. Did you mean to reference it inside a closure instead?"
 				},
@@ -1290,20 +1301,20 @@
 					"file": "src/routes/auth/logout/page.spec.ts",
 					"line": 11,
 					"col": 16,
-					"message": "Argument of type '$$IsomorphicComponent' is not assignable to parameter of type 'PageComponent'."
+					"message": "Argument of type '__SvnIsomorphicComponent<Record<string, never>, { [evt: string]: CustomEvent<any>; }, {}, {}, string>' is not assignable to parameter of type 'PageComponent'."
 				},
 				{
 					"level": "ERROR",
 					"file": "src/routes/page.spec.ts",
 					"line": 18,
 					"col": 18,
-					"message": "Argument of type '$$IsomorphicComponent' is not assignable to parameter of type 'PageComponent'."
+					"message": "Argument of type '__SvnIsomorphicComponent<Record<string, never>, { [evt: string]: CustomEvent<any>; }, {}, {}, string>' is not assignable to parameter of type 'PageComponent'."
 				}
 			],
 			"summary": {
 				"files": 492,
 				"errors": 5,
-				"warnings": 88,
+				"warnings": 86,
 				"filesWithProblems": 55
 			}
 		}

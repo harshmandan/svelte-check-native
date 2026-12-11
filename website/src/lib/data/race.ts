@@ -24,7 +24,10 @@ export type Scenario = 'cold' | 'warm' | 'edit';
 export interface Lane {
 	tool: string;
 	version: string;
-	// Median wall time per scenario; a scenario not recorded is absent.
+	// Raced on the page; a lane with race false is timed for the chart only
+	// and carries no diagnostics.
+	race?: boolean;
+	// Best wall time per scenario; a scenario not recorded is absent.
 	ms: Partial<Record<Scenario, number>>;
 	diagnostics: Diagnostic[];
 	summary: { files: number; errors: number; warnings: number; filesWithProblems: number };
@@ -39,3 +42,5 @@ export interface Race {
 }
 
 export default race as Race;
+
+export const raceLanes = (race as Race).lanes.filter((l) => l.race !== false);

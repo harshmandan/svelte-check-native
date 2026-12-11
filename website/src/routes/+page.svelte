@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import race, { source, type Lane, type Scenario } from '#lib/data/race.ts';
-	import { benchmarks } from '#lib/data/benchmarks.ts';
+	import race, { raceLanes, source, type Lane, type Scenario } from '#lib/data/race.ts';
 
 	let { data } = $props();
 
@@ -19,7 +18,7 @@
 		{ id: 'edit', action: 'run dirty', chart: 'dirty' }
 	];
 	// The race can only replay a scenario every lane was recorded in.
-	const recorded = (s: Scenario) => race.lanes.every((l) => l.ms[s] !== undefined);
+	const recorded = (s: Scenario) => raceLanes.every((l) => l.ms[s] !== undefined);
 
 	type Phase = 'idle' | 'running' | 'done';
 	let phase = $state<Phase>('idle');
@@ -51,9 +50,11 @@
 	});
 
 	const ms = (lane: Lane) => lane.ms[scenario] ?? 0;
-	const slowest = $derived(Math.max(...race.lanes.map(ms)));
-	const fastest = $derived(Math.min(...race.lanes.map(ms)));
+	const slowest = $derived(Math.max(...raceLanes.map(ms)));
+	const fastest = $derived(Math.min(...raceLanes.map(ms)));
 	const ratio = $derived(slowest / fastest);
+	// One decimal while it matters; whole numbers once the gap is 10x or more.
+	const ratioText = $derived(ratio >= 10 ? ratio.toFixed(0) : ratio.toFixed(1));
 
 	function runScenario(s: Scenario) {
 		clearInterval(autoRun);
@@ -80,7 +81,7 @@
 	function start() {
 		phase = 'running';
 		const t0 = performance.now();
-		const end = slowest + Math.max(...race.lanes.map((l) => l.diagnostics.length)) / LINES_PER_MS;
+		const end = slowest + Math.max(...raceLanes.map((l) => l.diagnostics.length)) / LINES_PER_MS;
 		const tick = (now: number) => {
 			elapsed = now - t0;
 			if (elapsed >= end) {
@@ -139,7 +140,7 @@
 	// Keep each pane scrolled to its newest line, like a terminal.
 	let panes: HTMLElement[] = $state([]);
 	$effect(() => {
-		for (const [i, lane] of race.lanes.entries()) {
+		for (const [i, lane] of raceLanes.entries()) {
 			shown(lane);
 			const pane = panes[i];
 			if (pane) pane.scrollTop = pane.scrollHeight;
@@ -193,6 +194,8 @@
 
 	const busy = $derived(phase === 'running');
 	const short = source.sha.slice(0, 7);
+	// One scale for every bar in the chart, so cells compare across columns.
+	const chartMax = Math.max(...race.lanes.flatMap((l) => SCENARIOS.map((sc) => l.ms[sc.id] ?? 0)));
 </script>
 
 <svelte:head>
@@ -261,7 +264,7 @@
 		{:else if open}
 			<div class="term">
 				<div class="lanes">
-					{#each race.lanes as lane, i (lane.tool)}
+					{#each raceLanes as lane, i (lane.tool)}
 						{@const done = laneDone(lane)}
 						<div class="box lane" class:native={lane.tool === 'svelte-check-native'}>
 							<h3 class="legend">{lane.tool} <span class="dim">{lane.version}</span></h3>
@@ -298,9 +301,9 @@
 
 				<p class="verdict" aria-live="polite">
 					{#if phase === 'done'}
-						{@const chars = [...`${ratio.toFixed(1)}x faster`]}
+						{@const chars = [...`${ratioText}x faster`]}
 						svelte-check-native finished
-						<strong aria-label="{ratio.toFixed(1)}x faster"
+						<strong aria-label="{ratioText}x faster"
 							>{#each chars as ch, n (n)}<span
 									class="wave"
 									aria-hidden="true"
@@ -320,43 +323,42 @@
 	</section>
 
 	<footer>
-		{#each benchmarks as b (b.label)}
-			{@const max = Math.max(...b.rows.flatMap((r) => SCENARIOS.map((sc) => r.seconds[sc.id])))}
-			<section class="box chart">
-				<h2 class="legend">{b.label}</h2>
-				<table>
-					<colgroup>
-						<col class="label" />
-						{#each SCENARIOS as sc (sc.id)}<col />{/each}
-					</colgroup>
-					<thead>
-						<tr>
-							<th></th>
+		<section class="box chart">
+			<h2 class="legend">{source.name} <span class="dim">{source.detail}, best of {race.runs} runs</span></h2>
+			<table>
+				<colgroup>
+					<col class="label" />
+					{#each SCENARIOS as sc (sc.id)}<col />{/each}
+				</colgroup>
+				<thead>
+					<tr>
+						<th></th>
+						{#each SCENARIOS as sc (sc.id)}
+							<th scope="col" class="dim">{sc.chart}</th>
+						{/each}
+					</tr>
+				</thead>
+				<tbody>
+					{#each [...race.lanes].sort((x, y) => (x.ms.cold ?? 0) - (y.ms.cold ?? 0)) as l (l.tool)}
+						<tr class:native={l.tool === 'svelte-check-native'}>
+							<th scope="row">{l.tool}</th>
 							{#each SCENARIOS as sc (sc.id)}
-								<th scope="col" class="dim">{sc.chart}</th>
-							{/each}
-						</tr>
-					</thead>
-					<tbody>
-						{#each [...b.rows].sort((x, y) => x.seconds.cold - y.seconds.cold) as r (r.tool)}
-							<tr class:native={r.tool === 'svelte-check-native'}>
-								<th scope="row">{r.tool}</th>
-								{#each SCENARIOS as sc (sc.id)}
-									<td>
+								<td>
+									{#if l.ms[sc.id] !== undefined}
 										<span class="cell">
 											<span class="meter" aria-hidden="true"
-												><i style:width="{(r.seconds[sc.id] / max) * 100}%"></i></span
+												><i style:width="{(l.ms[sc.id]! / chartMax) * 100}%"></i></span
 											>
-											<span class="num">{chartSeconds(r.seconds[sc.id])}</span>
+											<span class="num">{chartSeconds(l.ms[sc.id]! / 1000)}</span>
 										</span>
-									</td>
-								{/each}
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</section>
-		{/each}
+									{/if}
+								</td>
+							{/each}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</section>
 	</footer>
 </main>
 
@@ -569,7 +571,13 @@
 	}
 	/* The progress block keeps its width; the tool name gets the rest. */
 	.lane > .legend:first-of-type {
-		max-width: calc(100% - 37ch);
+		max-width: calc(100% - 30ch);
+	}
+	/* Mid-width lanes are too narrow for name, version and progress at once. */
+	@media (max-width: 1100px) {
+		.lane > .legend:first-of-type .dim {
+			display: none;
+		}
 	}
 	.legend.right {
 		left: auto;

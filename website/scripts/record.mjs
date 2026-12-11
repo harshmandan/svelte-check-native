@@ -12,6 +12,13 @@
 //   edit  — one component gets a real content change before each run
 //           (the cache is keyed by content, so touching it is not enough);
 //           restored when the script exits
+// Every tool is timed for the chart; `svelte-check --tsgo` is not raced.
+//
+// NATIVE_BIN=<path> times a local svelte-check-native build instead of the
+// app's installed one, reported as NATIVE_VERSION (e.g. an unreleased
+// version about to ship). The build reads the app's typescript, as the npm
+// wrapper makes it do.
+//
 // Writes src/lib/data/<name>.json.
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -78,25 +85,44 @@ const scenarios = [
 	{ name: 'warm', setup: () => {} },
 	{ name: 'edit', setup: editOne }
 ];
-const tools = ['svelte-check', 'svelte-check-native'];
+const tools = [
+	{ tool: 'svelte-check', pkg: 'svelte-check', args: [], race: true },
+	{ tool: 'svelte-check --tsgo', pkg: 'svelte-check', args: ['--tsgo'], race: false },
+	{ tool: 'svelte-check-native', pkg: 'svelte-check-native', args: [], race: true }
+];
+const nativeBin = process.env.NATIVE_BIN ? resolve(process.env.NATIVE_BIN) : null;
+if (nativeBin && !process.env.NATIVE_VERSION) {
+	console.error('NATIVE_BIN needs NATIVE_VERSION, the version to report it as');
+	process.exit(2);
+}
 
 const result = {
 	app: name,
+	pick: 'best',
 	recordedAt: new Date().toISOString().slice(0, 10),
 	runs,
 	editedFile: relative(app, edited),
 	lanes: []
 };
-for (const tool of tools) {
-	const bin = join(app, 'node_modules', '.bin', tool);
-	const lane = { tool, version: version(tool), ms: {}, diagnostics: null, summary: null };
+for (const { tool, pkg, args, race } of tools) {
+	const local = pkg === 'svelte-check-native' && nativeBin;
+	const bin = local ? nativeBin : join(app, 'node_modules', '.bin', pkg);
+	const env = local ? { ...process.env, SVN_PACKAGE_DIR: app } : process.env;
+	const lane = {
+		tool,
+		version: local ? process.env.NATIVE_VERSION : version(pkg),
+		race,
+		ms: {},
+		diagnostics: null,
+		summary: null
+	};
 	wipe();
 	for (const s of scenarios) {
 		const times = [];
 		for (let i = 0; i < runs; i++) {
 			s.setup();
 			const t = performance.now();
-			const r = spawnSync(bin, ['--output', 'machine'], { cwd: app, encoding: 'utf8' });
+			const r = spawnSync(bin, [...args, '--output', 'machine'], { cwd: app, encoding: 'utf8', env });
 			times.push(performance.now() - t);
 			const parsed = parse(r.stdout + r.stderr);
 			if (!parsed.summary) throw new Error(`${tool} did not finish:\n${r.stdout}${r.stderr}`);
@@ -105,11 +131,12 @@ for (const tool of tools) {
 			if (lane.summary && JSON.stringify(lane.summary) !== key)
 				throw new Error(`${tool} ${s.name} reported ${key}, earlier ${JSON.stringify(lane.summary)}`);
 			lane.summary = parsed.summary;
-			lane.diagnostics ??= parsed.diagnostics;
+			// Only a raced lane replays its output on the page.
+			lane.diagnostics ??= race ? parsed.diagnostics : [];
 		}
-		times.sort((a, b) => a - b);
-		lane.ms[s.name] = Math.round(times[Math.floor(times.length / 2)]);
-		console.log(`${tool} ${s.name}: ${lane.ms[s.name]} ms median of [${times.map(Math.round).join(', ')}]`);
+		// Each tool's best run, by the same rule for every tool.
+		lane.ms[s.name] = Math.round(Math.min(...times));
+		console.log(`${tool} ${s.name}: ${lane.ms[s.name]} ms best of [${times.map(Math.round).join(', ')}]`);
 	}
 	result.lanes.push(lane);
 }

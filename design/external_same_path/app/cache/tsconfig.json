@@ -1,0 +1,26 @@
+{
+	"compilerOptions": {
+		"strict": true,
+		"noEmit": true,
+		"skipLibCheck": true,
+		"module": "esnext",
+		"target": "esnext",
+		"moduleResolution": "bundler",
+		"lib": [
+			"ES2022",
+			"DOM"
+		],
+		"allowArbitraryExtensions": true,
+		"allowImportingTsExtensions": true,
+		"rootDirs": [
+			"..",
+			"./svelte",
+			"../..",
+			"./svelte/__external"
+		]
+	},
+	"include": [
+		"../src",
+		"../ambient.d.ts"
+	]
+}

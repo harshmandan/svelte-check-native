@@ -233,6 +233,8 @@ pub(crate) struct ReplayContext {
     /// Hashes of the fingerprinted files, being taken while the
     /// compiler runs (see [`Self::hash_before_run`]).
     before: Option<std::thread::JoinHandle<std::collections::HashMap<String, u64>>>,
+    /// The compiler's build info, which it rewrites as it finishes.
+    tsbuildinfo: PathBuf,
 }
 
 impl ReplayContext {
@@ -283,6 +285,7 @@ impl ReplayContext {
             fingerprint,
             previous,
             before: None,
+            tsbuildinfo: layout.tsbuildinfo.clone(),
         })
     }
 
@@ -354,6 +357,7 @@ impl ReplayContext {
             .and_then(|hashing| hashing.join().ok())
             .unwrap_or_default();
         self.fingerprint.record_content_hashes(&before);
+        refresh_stat(&mut self.fingerprint.walked, &self.tsbuildinfo);
         let cache = ReplayCache {
             fingerprint: self.fingerprint,
             diagnostics: diagnostics.to_vec(),
@@ -362,6 +366,24 @@ impl ReplayContext {
             let _ = crate::cache::write_if_changed(&self.cache_path, &text);
         }
     }
+}
+
+/// Replace `path`'s entry in the sorted `stats` with its stat now, with
+/// the hash of its bytes when they are hashed. An incremental compiler
+/// rewrites its build info as it finishes, after the fingerprint was
+/// taken; stored with the stat from before, the next run would find it
+/// changed and run the compiler again with nothing changed.
+fn refresh_stat(stats: &mut Vec<FileStat>, path: &Path) {
+    let key = path.to_string_lossy();
+    stats.retain(|s| s.path != key);
+    let Some(mut now) = stat_file(path) else {
+        return;
+    };
+    if is_hashed(path) {
+        now.content_hash = hash_if_unchanged(&now);
+    }
+    let at = stats.partition_point(|s| s.path < now.path);
+    stats.insert(at, now);
 }
 
 fn stat_file(path: &Path) -> Option<FileStat> {
@@ -485,10 +507,10 @@ fn walk_include_roots(overlay: &serde_json::Value, layout: &CacheLayout) -> Vec<
         })
         .collect();
     stats.extend(single_files.iter().filter_map(|f| stat_file(f)));
-    // The buildinfo itself changes only when the program did; keying
-    // on it here costs at most one spurious run after tsgo rewrites
-    // it, and covers anything the walk heuristics might miss about
-    // tsgo's own view of the program.
+    // The buildinfo itself changes only when the program did, and
+    // keying on it covers anything the walk heuristics might miss about
+    // tsgo's own view of the program. A run stores it as tsgo left it
+    // (see `refresh_stat`).
     stats.extend(stat_file(&layout.tsbuildinfo));
     stats.sort_by(|a, b| a.path.cmp(&b.path));
     stats.dedup();
@@ -730,6 +752,30 @@ mod tests {
         set_mtime(&f, 2_000);
         fp.record_content_hashes(&Default::default());
         assert_eq!(fp.program[0].content_hash, None);
+    }
+
+    #[test]
+    fn build_info_is_stored_as_the_compiler_left_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("a.ts");
+        std::fs::write(&src, "export const a = 1;").unwrap();
+        let info = tmp.path().join("tsbuildinfo.json");
+        std::fs::write(&info, "{}").unwrap();
+        set_mtime(&info, 1_000);
+        let mut walked = vec![stat_file(&src).unwrap(), stat_file(&info).unwrap()];
+        walked.sort_by(|a, b| a.path.cmp(&b.path));
+        // The compiler rewrites it as it finishes.
+        std::fs::write(&info, "{\"version\":1}").unwrap();
+        set_mtime(&info, 2_000);
+        refresh_stat(&mut walked, &info);
+        let mut now = vec![stat_file(&src).unwrap(), stat_file(&info).unwrap()];
+        now.sort_by(|a, b| a.path.cmp(&b.path));
+        assert!(stats_match(&walked, &now));
+
+        // Written for the first time by this run.
+        let mut walked = vec![stat_file(&src).unwrap()];
+        refresh_stat(&mut walked, &info);
+        assert!(stats_match(&walked, &now));
     }
 
     /// A fingerprint whose only file is one statted before the run.

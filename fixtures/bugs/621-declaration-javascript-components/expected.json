@@ -1,0 +1,7 @@
+{
+    "errors": [
+        { "file": "index.ts", "line": 7, "column": 13, "code": 2322 }
+    ],
+    "warnings": [],
+    "_note": "JavaScript components under `checkJs` and `declaration: true`, re-exported from `index.ts`. `Card.svelte` (runes) and `Legacy.svelte` (legacy) type their props with a JSDoc typedef that reads a local value, so it cannot be named outside the component. The JavaScript overlay writes the default export as a JSDoc-annotated const, not svelte2tsx's helper call, but TypeScript reports no declaration error for either shape here, so the output is the same: only the planted TS2322, which shows the check ran. Verified against svelte-check 4.7.9 --tsgo."
+}

@@ -439,11 +439,19 @@ fn run() -> ExitCode {
         _ => workspace.clone(),
     };
     let engine_pinned = std::env::var_os("TSGO_BIN").is_some();
-    // svelte-check reads `typescript` from its own install location.
-    let own_location = std::env::current_exe()
-        .ok()
-        .and_then(|exe| dunce::canonicalize(exe).ok())
-        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+    // svelte-check reads `typescript` from its own install location. Ours
+    // is the wrapper package, which names its directory: the platform
+    // binary is a package of its own, and where each package has a
+    // directory of its own (pnpm's global virtual store) no directory
+    // above the binary holds the peers linked beside the wrapper.
+    let own_location = std::env::var_os("SVN_PACKAGE_DIR")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        })
+        .and_then(|dir| dunce::canonicalize(dir).ok())
         .unwrap_or_else(|| project_dir.clone());
     let implied_ts7 = if cli.experimental_ts7 || engine_pinned {
         None

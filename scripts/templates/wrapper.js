@@ -51,7 +51,14 @@ function resolveBinary() {
 }
 
 const binary = resolveBinary();
-const result = spawnSync(binary, process.argv.slice(2), { stdio: 'inherit' });
+// The binary reads `typescript` from this package's directory, as
+// svelte-check reads it from its own: the peers are linked beside this
+// package, which under pnpm's global virtual store is not above the
+// platform package.
+const result = spawnSync(binary, process.argv.slice(2), {
+  stdio: 'inherit',
+  env: { ...process.env, SVN_PACKAGE_DIR: path.dirname(__dirname) },
+});
 
 if (result.error) {
   process.stderr.write(`svelte-check-native: failed to execute binary at ${binary}: ${result.error.message}\n`);

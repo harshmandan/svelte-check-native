@@ -382,3 +382,77 @@ fn a_component_the_tsconfig_lists_from_another_package_is_checked() {
     let (diagnostics, _) = check(dir.path(), &["--disable-enhance"]);
     assert_eq!(diagnostics, vec![]);
 }
+
+const CLEAN_LINK_LIST: &str = r#"<script lang="ts">
+	let { keys, href }: { keys: string[]; href: (key: string) => string } = $props();
+</script>
+
+{#each keys as key}<a href={href(key)}>{key}</a>{/each}
+"#;
+
+#[test]
+fn components_at_the_same_path_in_two_packages_keep_their_own_types() {
+    // `packages/other` has a component at the same path as `packages/ui`'s
+    // (`src/LinkList.svelte`), with other props, behind its own barrel.
+    // Each import must get its own package's component.
+    let dir = monorepo(&[
+        ("packages/ui/src/LinkList.svelte", CLEAN_LINK_LIST),
+        (
+            "packages/other/package.json",
+            r#"{ "name": "@repro/other", "version": "0.0.0", "type": "module",
+                 "exports": { ".": "./src/index.ts" } }"#,
+        ),
+        (
+            "packages/other/src/LinkList.svelte",
+            "<script lang=\"ts\">\n\tlet { count }: { count: number } = $props();\n</script>\n\n<p>{count}</p>\n",
+        ),
+        (
+            "packages/other/src/index.ts",
+            "export { default as LinkList } from './LinkList.svelte';\n",
+        ),
+        (
+            "apps/web/src/routes/Page.svelte",
+            "<script lang=\"ts\">\n\timport { LinkList } from '@repro/ui';\n\
+             \timport { LinkList as Other } from '@repro/other';\n</script>\n\n\
+             <LinkList keys={['a']} href={(key) => key.toUpperCase()} />\n\
+             <Other count={1} />\n<Other count=\"nope\" />\n",
+        ),
+    ]);
+    let link = dir.path().join("apps/web/node_modules/@repro/other");
+    std::os::unix::fs::symlink("../../../../packages/other", &link).unwrap();
+    let (diagnostics, completed) = check(dir.path(), &[]);
+    assert_eq!(diagnostics, vec![at(7, 7, "2322")]);
+    assert_eq!(
+        completed,
+        "COMPLETED 1 FILES 1 ERRORS 0 WARNINGS 1 FILES_WITH_PROBLEMS"
+    );
+}
+
+#[test]
+fn an_app_component_at_the_same_path_as_the_one_it_wraps_is_not_its_own_import() {
+    // The app's `src/LinkList.svelte` wraps the package's, which sits at
+    // the same path relative to its package. The package's barrel must
+    // reach the package's component, not the app's wrapper.
+    let dir = monorepo(&[
+        ("packages/ui/src/LinkList.svelte", CLEAN_LINK_LIST),
+        (
+            "apps/web/src/LinkList.svelte",
+            "<script lang=\"ts\">\n\timport { LinkList } from '@repro/ui';\n</script>\n\n\
+             <LinkList keys={['a']} href={(key) => key.toUpperCase()} />\n\
+             <LinkList keys={['a']} href={(key) => key.toFixed()} />\n",
+        ),
+        (
+            "apps/web/src/routes/Page.svelte",
+            "<script lang=\"ts\">\n\timport Wrapper from '../LinkList.svelte';\n</script>\n\n<Wrapper />\n",
+        ),
+    ]);
+    let (diagnostics, completed) = check(dir.path(), &[]);
+    assert_eq!(
+        diagnostics,
+        vec![("src/LinkList.svelte".to_string(), 5, 42, "2551".to_string())]
+    );
+    assert_eq!(
+        completed,
+        "COMPLETED 2 FILES 1 ERRORS 0 WARNINGS 1 FILES_WITH_PROBLEMS"
+    );
+}

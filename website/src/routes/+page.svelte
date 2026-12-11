@@ -246,7 +246,15 @@
 
 				<p class="verdict" aria-live="polite">
 					{#if phase === 'done'}
-						svelte-check-native finished <strong>{ratio.toFixed(1)}x faster</strong>
+						{@const chars = [...`${ratio.toFixed(1)}x faster`]}
+						svelte-check-native finished
+						<strong aria-label="{ratio.toFixed(1)}x faster"
+							>{#each chars as ch, n (n)}<span
+									class="wave"
+									aria-hidden="true"
+									style:animation-delay="{-(chars.length - n) * 90}ms">{ch}</span
+								>{/each}</strong
+						>
 						<span class="dim">({seconds(fastest)} vs {seconds(slowest)})</span>
 					{:else if phase === 'running' && elapsed >= fastest}
 						svelte-check-native done in <strong>{seconds(fastest)}</strong>
@@ -573,6 +581,26 @@
 	.verdict strong {
 		color: var(--accent);
 		font-weight: 700;
+	}
+	/* Each character steps between bright and dark orange, a little behind
+	   the one to its left, so the color sweeps left to right. */
+	.wave {
+		white-space: pre;
+		animation: wave 1.4s steps(5, jump-none) infinite;
+	}
+	@keyframes wave {
+		0%,
+		100% {
+			color: #ffb36b;
+		}
+		50% {
+			color: #b8480c;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.wave {
+			animation: none;
+		}
 	}
 
 	footer {

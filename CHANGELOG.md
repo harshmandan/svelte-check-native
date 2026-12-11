@@ -9,10 +9,10 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 Components of other workspace packages are typed only with
 `--external-components` now, which brings a plain run in line with
 `svelte-check --tsgo` and makes large monorepo checks several times
-faster. TypeScript gets more memory on large programs, unchanged runs
-are answered from the cache more often, and a set of parity fixes
-covers `bind:` with type assertions, declaration projects, slot
-callbacks, SvelteKit file settings and TypeScript 7 mode output.
+faster. TypeScript runs with Go's own garbage collector settings,
+unchanged runs are answered from the cache more often, and a set of
+parity fixes covers `bind:` with type assertions, declaration projects,
+slot callbacks, SvelteKit file settings and TypeScript 7 mode output.
 
 ### Changed
 
@@ -40,17 +40,15 @@ callbacks, SvelteKit file settings and TypeScript 7 mode output.
   sections once; overlays are parsed for the external-import rewrite
   only when a specifier leaves the workspace; and acorn-rs 0.3.1 reads
   scripts 16% faster.
+- **TypeScript runs with Go's own garbage collector settings.** The
+  compiler was started with `GOGC=off` and `GOMEMLIMIT=4GiB`. A program
+  that kept close to 4 GiB alive then spent most of its CPU collecting,
+  and any larger cap risks a container's memory limit. Nothing is set
+  now; `GOGC` and `GOMEMLIMIT` in the environment reach the compiler as
+  they are.
 
 ### Fixed
 
-- **Large programs no longer run TypeScript against a 4 GiB memory
-  cap.** The compiler was started with a fixed `GOMEMLIMIT=4GiB`; a
-  program that keeps close to that alive spent most of its CPU in the
-  garbage collector. The cap is now half the machine's memory (the
-  container's, under a cgroup limit), and at least 4 GiB. A 16,500-file
-  monorepo app with typed sibling-package components went from 17.0s to
-  11.4s, and from 87s to 30s of CPU time. `GOGC` / `GOMEMLIMIT` set by
-  the user still win.
 - **A double type assertion in `bind:` no longer hides every type
   error.** `bind:value={x as unknown as string}` (or `satisfies` before
   `as`) was written as `x as unknown = …`, as svelte2tsx writes it. That
@@ -80,6 +78,9 @@ callbacks, SvelteKit file settings and TypeScript 7 mode output.
 - **SvelteKit's hooks and params paths come from its Vite plugin,
   resolved against the Vite root.** A nested app's own hooks and params
   files no longer count toward `FILES` (12 extra on one large site).
+  Options that only loading the config can tell are kept until the
+  config or a file it was bundled from changes, so later runs skip the
+  load.
 - **No false TS6059 for a SvelteKit file with nothing to inject.** Every
   kit file now goes into the overlay, as svelte-check copies it; with
   `outDir` set and no `rootDir`, a file left in place drew TS6059.

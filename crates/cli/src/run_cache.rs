@@ -294,9 +294,7 @@ pub(crate) fn key(parts: &[&str]) -> String {
         add(part.as_bytes());
     }
     let mut variables: Vec<(String, String)> = std::env::vars()
-        .filter(|(name, _)| {
-            name.starts_with("SVN_") || matches!(name.as_str(), "TSGO_BIN" | "GOGC" | "GOMEMLIMIT")
-        })
+        .filter(|(name, _)| name.starts_with("SVN_") || name == "TSGO_BIN")
         .collect();
     variables.sort();
     add(format!("{variables:?}").as_bytes());

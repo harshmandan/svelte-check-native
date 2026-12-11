@@ -5330,14 +5330,9 @@ impl<'b> ScriptWalker<'b> {
                 });
             }
             AssignmentTarget::StaticMemberExpression(m) => {
-                // foo.bar = …  → mutation of base
+                // foo.bar = …  → mutation of base. The base is one
+                // reference, which the walk of the object records.
                 if let Some(base) = base_identifier(&m.object) {
-                    self.record_ref_id(
-                        base.0,
-                        base.1,
-                        base.2,
-                        RefParentKind::MemberObjectOfAssignment,
-                    );
                     self.tree.pending_updates.push(PendingUpdate {
                         scope: self.cur_scope(),
                         name: SmolStr::from(base.0),
@@ -5345,16 +5340,10 @@ impl<'b> ScriptWalker<'b> {
                         is_reassign: false,
                     });
                 }
-                self.visit_expr(&m.object);
+                self.visit_member_object(&m.object);
             }
             AssignmentTarget::ComputedMemberExpression(m) => {
                 if let Some(base) = base_identifier(&m.object) {
-                    self.record_ref_id(
-                        base.0,
-                        base.1,
-                        base.2,
-                        RefParentKind::MemberObjectOfAssignment,
-                    );
                     self.tree.pending_updates.push(PendingUpdate {
                         scope: self.cur_scope(),
                         name: SmolStr::from(base.0),
@@ -5362,7 +5351,7 @@ impl<'b> ScriptWalker<'b> {
                         is_reassign: false,
                     });
                 }
-                self.visit_expr(&m.object);
+                self.visit_member_object(&m.object);
                 self.visit_expr(&m.expression);
             }
             AssignmentTarget::ArrayAssignmentTarget(arr) => {
@@ -5585,12 +5574,6 @@ impl<'b> ScriptWalker<'b> {
             }
             SimpleAssignmentTarget::StaticMemberExpression(m) => {
                 if let Some(base) = base_identifier(&m.object) {
-                    self.record_ref_id(
-                        base.0,
-                        base.1,
-                        base.2,
-                        RefParentKind::MemberObjectOfAssignment,
-                    );
                     self.tree.pending_updates.push(PendingUpdate {
                         scope: self.cur_scope(),
                         name: SmolStr::from(base.0),
@@ -5598,16 +5581,10 @@ impl<'b> ScriptWalker<'b> {
                         is_reassign: false,
                     });
                 }
-                self.visit_expr(&m.object);
+                self.visit_member_object(&m.object);
             }
             SimpleAssignmentTarget::ComputedMemberExpression(m) => {
                 if let Some(base) = base_identifier(&m.object) {
-                    self.record_ref_id(
-                        base.0,
-                        base.1,
-                        base.2,
-                        RefParentKind::MemberObjectOfAssignment,
-                    );
                     self.tree.pending_updates.push(PendingUpdate {
                         scope: self.cur_scope(),
                         name: SmolStr::from(base.0),
@@ -5615,7 +5592,7 @@ impl<'b> ScriptWalker<'b> {
                         is_reassign: false,
                     });
                 }
-                self.visit_expr(&m.object);
+                self.visit_member_object(&m.object);
                 self.visit_expr(&m.expression);
             }
             _ => {}

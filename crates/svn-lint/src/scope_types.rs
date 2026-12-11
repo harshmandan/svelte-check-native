@@ -190,8 +190,6 @@ pub enum RefParentKind {
     AssignmentLeft,
     /// `foo++` / `++foo` — reassignment target.
     UpdateTarget,
-    /// `foo.x = …` — mutation (not reassignment).
-    MemberObjectOfAssignment,
 }
 
 #[derive(Clone, Debug)]

@@ -1,6 +1,6 @@
 {
     "errors": [
-        { "file": "tsconfig.json", "line": 1, "column": 1, "code": 6059 }
+        { "file": "tsconfig.json", "line": 0, "column": 0, "code": 6059 }
     ],
     "warnings": [],
     "_note": "With `outDir` set and no `rootDir`, TypeScript takes the overlay tsconfig's own directory as `rootDir` and reports TS6059 for every program file outside it that would be emitted. svelte-check copies every SvelteKit file into its overlay, even one it adds nothing to (this `+page.js`, whose `load` takes no event), and leaves the original out of the program, so only `src/lib/unused.ts` is reported. Verified against svelte-check 4.7.9 --tsgo."

@@ -4,6 +4,26 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **A double type assertion in `bind:` no longer hides every type
+  error.** `bind:value={x as unknown as string}` (or `satisfies` before
+  `as`) was written as `x as unknown = …`, as svelte2tsx writes it. That
+  does not parse, and TypeScript then skips semantic checking for the
+  whole project, so `svelte-check` passes with real errors in the code
+  (sveltejs/language-tools#3270). Every wrapper and parenthesis now comes
+  off the bound variable.
+- **No false `bind_invalid_value` for `bind:value={x as T}`** on a plain
+  `let` in a legacy component. The compiler strips the assertion and
+  accepts it.
+- **TypeScript 7 mode: an error on a `bind:` directive's name ends at the
+  name.** Its range included the `=` after it.
+- **Store errors name `SvelteStore`.** "Cannot use 'x' as a store"
+  quoted our internal `__SvnStore<any>` where svelte-check says
+  `SvelteStore<any>`.
+
 ## [1.17.0]
 
 A round of parity fixes against svelte-check: closing-tag and

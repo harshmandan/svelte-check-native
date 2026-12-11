@@ -325,7 +325,7 @@ fn file_diagnostics(
             let Some(target) = resolver
                 .resolve(dir, &r.specifier)
                 .ok()
-                .map(|resolution| canonical(resolution.path()))
+                .map(|resolution| resolution.path().to_path_buf())
             else {
                 continue;
             };
@@ -760,8 +760,11 @@ fn exports(
                     add(&mut names, name.name().as_str());
                 }
                 None => {
-                    let target = resolver.resolve(dir, all.source.value.as_str()?).ok()?;
-                    let target = canonical(target.path());
+                    let target = resolver
+                        .resolve(dir, all.source.value.as_str()?)
+                        .ok()?
+                        .path()
+                        .to_path_buf();
                     if !visited.insert(target.clone()) {
                         continue;
                     }

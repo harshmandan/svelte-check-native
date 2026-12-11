@@ -417,7 +417,7 @@ pub fn components_imported_by(
         let dir = file.parent().unwrap_or_else(|| Path::new("."));
         refs.iter()
             .filter_map(|r| resolver.resolve(dir, &r.specifier).ok())
-            .map(|resolution| canonical(resolution.path()))
+            .map(|resolution| resolution.path().to_path_buf())
             .filter(|target| wanted.contains(target))
             .collect()
     };

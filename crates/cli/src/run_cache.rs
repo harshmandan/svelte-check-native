@@ -28,7 +28,11 @@
 //!   were never checked against.
 //! - **SvelteKit's generated types**: `.svelte-kit/types` is listed and
 //!   statted, because the copies of them the compiler reads are only
-//!   refreshed by a full run.
+//!   refreshed by a full run. SvelteKit rewrites these files with the
+//!   same bytes whenever it syncs (`svelte-kit sync`, or a run loading
+//!   the project's Vite config), so each is stored with a hash of its
+//!   bytes too, and a file whose timestamp moved still counts as
+//!   unchanged when its bytes are the same.
 //! - **Everything else a pass consulted**: the files Node loaded for the
 //!   Svelte config and the style preprocessors, each place a config was
 //!   looked for (found or not, so a new one is seen), and the files
@@ -41,7 +45,9 @@
 //!
 //! A run is stored only when it can be trusted as an answer to the next
 //! one: not when a file changed while it ran (a stat taken afterwards
-//! would describe bytes the run never read), and not when it printed a
+//! would describe bytes the run never read), except for a generated
+//! type rewritten with the bytes it had before the run began, and not
+//! when it printed a
 //! note about something that may not hold next time (see
 //! [`svn_core::notes`]). `SVN_DISABLE_REPLAY` turns this off together
 //! with the type check's replay.
@@ -53,7 +59,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 /// Bumped when what is stored changes shape or meaning.
-const SCHEMA: u32 = 1;
+const SCHEMA: u32 = 2;
 
 /// A file's modification time (nanoseconds since the epoch) and size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,11 +125,131 @@ struct Stored {
     /// (`None`: no file there).
     others: Vec<(PathBuf, Option<Stat>)>,
     /// The declaration files under `.svelte-kit/types`, sorted.
-    kit_types: Vec<(PathBuf, Stat)>,
+    kit_types: Vec<KitType>,
     /// The type check this run's results came with (see
     /// [`type_check_state`]).
     type_check: [Option<Stat>; 2],
     results: Results,
+}
+
+/// A declaration file under `.svelte-kit/types`: its stat, and the hash
+/// of the bytes that stat describes when they could be read without the
+/// file changing meanwhile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct KitType {
+    path: PathBuf,
+    stat: Stat,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hash: Option<String>,
+}
+
+/// The hash of a file's bytes.
+fn content_hash(path: &Path) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    Some(blake3::hash(&bytes).to_hex().to_string())
+}
+
+/// The hash of the file's bytes when it still has `then` once they are
+/// read: hash first, stat second, so the bytes hashed are the bytes the
+/// stat describes.
+fn hash_if_unchanged(path: &Path, then: Stat) -> Option<String> {
+    let hash = content_hash(path)?;
+    (stat(path) == Some(then)).then_some(hash)
+}
+
+/// The generated types as a run found them before it did anything that
+/// can make SvelteKit write them again. Taken on its own thread; see
+/// [`snapshot_kit_types`].
+pub(crate) struct KitTypesSnapshot(Option<std::thread::JoinHandle<Vec<KitType>>>);
+
+impl KitTypesSnapshot {
+    fn join(self) -> Option<Vec<KitType>> {
+        self.0?.join().ok()
+    }
+}
+
+/// Start recording the generated types with their bytes' hashes, so a
+/// file SvelteKit rewrites with the same bytes while the run goes on is
+/// still one the stored results can vouch for (see [`save`]).
+pub(crate) fn snapshot_kit_types(workspace: &Path) -> KitTypesSnapshot {
+    let workspace = workspace.to_path_buf();
+    KitTypesSnapshot(
+        std::thread::Builder::new()
+            .name("svn-kit-types-snapshot".into())
+            .spawn(move || {
+                kit_types(&workspace)
+                    .into_par_iter()
+                    .map(|(path, stat)| {
+                        let hash = hash_if_unchanged(&path, stat);
+                        KitType { path, stat, hash }
+                    })
+                    .collect()
+            })
+            .ok(),
+    )
+}
+
+/// Whether the generated types are as they were stored: the same files,
+/// each with the same stat, or with the same size and bytes when only
+/// its timestamp moved.
+fn kit_types_match(stored: &[KitType], current: &[(PathBuf, Stat)]) -> bool {
+    stored.len() == current.len()
+        && stored
+            .par_iter()
+            .zip(current.par_iter())
+            .all(|(then, (path, now))| {
+                then.path == *path
+                    && (then.stat == *now
+                        || (then.stat.size == now.size
+                            && then
+                                .hash
+                                .as_deref()
+                                .is_some_and(|h| content_hash(path).as_deref() == Some(h))))
+            })
+}
+
+/// The generated types to store for a run that began at `started_ns`,
+/// or `None` when one of them changed while it ran. With a snapshot, a
+/// file whose timestamp moved is kept when the snapshot found it
+/// untouched since before the run began and its bytes are still those;
+/// a file that appeared or went away meanwhile is a change.
+fn settled_kit_types(
+    current: Vec<(PathBuf, Stat)>,
+    snapshot: Option<&[KitType]>,
+    started_ns: u128,
+) -> Option<Vec<KitType>> {
+    if let Some(snapshot) = snapshot
+        && (snapshot.len() != current.len()
+            || snapshot
+                .iter()
+                .zip(&current)
+                .any(|(s, (p, _))| s.path != *p))
+    {
+        return None;
+    }
+    current
+        .into_par_iter()
+        .enumerate()
+        .map(|(i, (path, stat))| {
+            let before = snapshot.map(|s| &s[i]);
+            let hash = if settled_before(stat.mtime_ns, started_ns) {
+                before
+                    .filter(|b| b.stat == stat)
+                    .and_then(|b| b.hash.clone())
+            } else {
+                let before = before?;
+                let hash = before.hash.clone()?;
+                if !settled_before(before.stat.mtime_ns, started_ns)
+                    || before.stat.size != stat.size
+                    || hash_if_unchanged(&path, stat).as_deref() != Some(&hash)
+                {
+                    return None;
+                }
+                Some(hash)
+            };
+            Some(KitType { path, stat, hash })
+        })
+        .collect()
 }
 
 fn cache_file(workspace: &Path) -> PathBuf {
@@ -208,15 +334,16 @@ pub(crate) fn load(
             .others
             .par_iter()
             .all(|(path, then)| stat(path) == *then)
-        && kit_types(workspace) == stored.kit_types
+        && kit_types_match(&stored.kit_types, &kit_types(workspace))
         && svn_typecheck::type_check_is_current(workspace, tsconfig, include_suggestions);
     unchanged.then_some(stored.results)
 }
 
 /// Store a finished run's results for [`load`]. `started` is when the
-/// run began and `others` the paths it consulted besides the discovered
-/// files and what the compiler reads. Nothing is stored when a file
-/// changed while the run was going; the caller leaves out a run that
+/// run began, `others` the paths it consulted besides the discovered
+/// files and what the compiler reads, and `kit_snapshot` the generated
+/// types as the run found them. Nothing is stored when a file changed
+/// while the run was going; the caller leaves out a run that
 /// printed a passing note (see the module docs). Best effort:
 /// a failed write only costs the next run its shortcut.
 pub(crate) fn save(
@@ -225,6 +352,7 @@ pub(crate) fn save(
     started: SystemTime,
     discovered: Discovered<'_>,
     mut others: Vec<PathBuf>,
+    kit_snapshot: KitTypesSnapshot,
     results: Results,
 ) {
     let started_ns = started
@@ -241,15 +369,14 @@ pub(crate) fn save(
             (path, stat)
         })
         .collect();
-    let kit_types = kit_types(workspace);
-    if !discovered_stats.iter().all(settled)
-        || !others.iter().all(|(_, s)| settled(s))
-        || !kit_types
-            .iter()
-            .all(|(_, s)| settled_before(s.mtime_ns, started_ns))
-    {
+    if !discovered_stats.iter().all(settled) || !others.iter().all(|(_, s)| settled(s)) {
         return;
     }
+    let snapshot = kit_snapshot.join();
+    let Some(kit_types) = settled_kit_types(kit_types(workspace), snapshot.as_deref(), started_ns)
+    else {
+        return;
+    };
     let stored = Stored {
         schema: SCHEMA,
         key: key.to_string(),
@@ -372,6 +499,10 @@ mod tests {
     }
 
     fn store(fx: &Fixture, started_secs: u64) {
+        store_with(fx, started_secs, snapshot_kit_types(&fx.workspace));
+    }
+
+    fn store_with(fx: &Fixture, started_secs: u64, kit_snapshot: KitTypesSnapshot) {
         let svelte = vec![fx.component.clone()];
         save(
             &fx.workspace,
@@ -383,8 +514,27 @@ mod tests {
                 scripts: &[],
             },
             vec![fx.absent_config.clone()],
+            kit_snapshot,
             results(),
         );
+    }
+
+    fn kit_type(fx: &Fixture) -> PathBuf {
+        fx.workspace
+            .join(".svelte-kit/types/src/routes/$types.d.ts")
+    }
+
+    /// Rewrite a file with `bytes`, timestamped `secs`.
+    fn rewrite(path: &Path, bytes: &str, secs: u64) {
+        std::fs::write(path, bytes).unwrap();
+        set_mtime(path, secs);
+    }
+
+    /// A snapshot taken now, joined, as a finished thread would hand it
+    /// to `save`.
+    fn snapshot_now(fx: &Fixture) -> KitTypesSnapshot {
+        let taken = snapshot_kit_types(&fx.workspace).join();
+        KitTypesSnapshot(Some(std::thread::spawn(move || taken.unwrap())))
     }
 
     /// Our half of [`load`]: everything but the compiler's fingerprint.
@@ -397,7 +547,7 @@ mod tests {
             && stored.svelte == svelte
             && stored.discovered_stats == svelte.iter().map(|p| stat(p)).collect::<Vec<_>>()
             && stored.others.iter().all(|(path, then)| stat(path) == *then)
-            && kit_types(&fx.workspace) == stored.kit_types
+            && kit_types_match(&stored.kit_types, &kit_types(&fx.workspace))
     }
 
     #[test]
@@ -462,6 +612,61 @@ mod tests {
             "key",
             std::slice::from_ref(&fx.component)
         ));
+    }
+
+    #[test]
+    fn kit_types_rewritten_with_the_same_bytes_still_match() {
+        let fx = fixture();
+        store(&fx, 2_000);
+        rewrite(&kit_type(&fx), "export {};", 3_000);
+        assert!(stored_matches(
+            &fx,
+            "key",
+            std::slice::from_ref(&fx.component)
+        ));
+    }
+
+    #[test]
+    fn a_run_is_stored_when_kit_types_were_rewritten_with_the_same_bytes_during_it() {
+        let fx = fixture();
+        let snapshot = snapshot_now(&fx);
+        rewrite(&kit_type(&fx), "export {};", 2_500);
+        store_with(&fx, 2_000, snapshot);
+        assert!(stored_matches(
+            &fx,
+            "key",
+            std::slice::from_ref(&fx.component)
+        ));
+    }
+
+    #[test]
+    fn a_run_is_not_stored_when_kit_types_changed_during_it() {
+        let fx = fixture();
+        let snapshot = snapshot_now(&fx);
+        rewrite(&kit_type(&fx), "export {}; ", 2_500);
+        store_with(&fx, 2_000, snapshot);
+        assert!(!cache_file(&fx.workspace).exists());
+    }
+
+    #[test]
+    fn a_run_is_not_stored_when_a_kit_type_appeared_during_it() {
+        let fx = fixture();
+        let snapshot = snapshot_now(&fx);
+        let other = fx.workspace.join(".svelte-kit/types/src/$types.d.ts");
+        rewrite(&other, "export {};", 1_000);
+        store_with(&fx, 2_000, snapshot);
+        assert!(!cache_file(&fx.workspace).exists());
+    }
+
+    #[test]
+    fn a_kit_type_already_rewritten_when_the_snapshot_was_taken_is_a_change() {
+        let fx = fixture();
+        // Rewritten after the run began, before the snapshot: the bytes
+        // the snapshot hashed may not be the ones the run read.
+        rewrite(&kit_type(&fx), "export {};", 2_500);
+        let snapshot = snapshot_now(&fx);
+        store_with(&fx, 2_000, snapshot);
+        assert!(!cache_file(&fx.workspace).exists());
     }
 
     #[test]

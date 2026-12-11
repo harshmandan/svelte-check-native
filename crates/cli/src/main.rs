@@ -2535,6 +2535,11 @@ fn check_project(
             file_order: stored.file_order,
         });
     }
+    // The generated types as this run finds them, before anything below
+    // can make SvelteKit write them again (see `run_cache::save`).
+    let kit_types_snapshot = run_cache_key
+        .as_ref()
+        .map(|_| run_cache::snapshot_kit_types(workspace));
     // The other paths this run consults, for the stored results.
     let mut consulted: Vec<PathBuf> = explicit_config.iter().map(|p| p.to_path_buf()).collect();
 
@@ -3702,6 +3707,7 @@ fn check_project(
         Vec::new()
     };
     if let Some(key) = &run_cache_key
+        && let Some(kit_types_snapshot) = kit_types_snapshot
         && !svn_core::notes::said_something_once()
     {
         run_cache::save(
@@ -3710,6 +3716,7 @@ fn check_project(
             started,
             discovered_lists,
             consulted,
+            kit_types_snapshot,
             run_cache::Results {
                 diagnostics: diagnostics.clone(),
                 entries: entries.clone(),

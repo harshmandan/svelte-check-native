@@ -1,0 +1,4 @@
+{
+  "fixture": "615-bind-through-type-assertions",
+  "reason": "svelte2tsx removes only the outermost type wrapper of a bind: expression and writes `x as unknown = …`, a syntax error that makes TypeScript skip semantic checking for the whole program, so svelte-check reports nothing. We remove every wrapper and report the component's real TS2322."
+}

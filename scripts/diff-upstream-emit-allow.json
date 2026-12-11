@@ -139,6 +139,22 @@
       "ours": "`string${mixed}string`",
       "upstream": "` ${mixed} `",
       "reason": "Static text in a style directive's template value: svelte2tsx replaces it with a space, we keep it. A template literal is a string either way."
+    },
+    {
+      "status": "intended",
+      "sample": "bugs/615-bind-through-type-assertions",
+      "kind": "bind",
+      "ours": "x",
+      "upstream": "xasunknown",
+      "reason": "svelte2tsx removes only the outermost type wrapper from a bind: target, so `x as unknown as string` becomes `x as unknown = …`: a syntax error that makes TypeScript skip semantic checking for the whole program (sveltejs/language-tools#3270). We remove every wrapper and assign to the variable."
+    },
+    {
+      "status": "intended",
+      "sample": "bugs/615-bind-through-type-assertions",
+      "kind": "bind",
+      "ours": "y",
+      "upstream": "ysatisfiesnumber",
+      "reason": "svelte2tsx removes only the outermost type wrapper from a bind: target, so `x as unknown as string` becomes `x as unknown = …`: a syntax error that makes TypeScript skip semantic checking for the whole program (sveltejs/language-tools#3270). We remove every wrapper and assign to the variable."
     }
   ]
 }

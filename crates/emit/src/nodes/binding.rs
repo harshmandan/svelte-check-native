@@ -321,32 +321,38 @@ pub(crate) fn emit_element_bind_checks_inline(
     }
 }
 
-/// A bind target split the way upstream's `getEnd` splits it: a single
-/// TypeScript wrapper (`x as T`, `x satisfies T`, `x!`) is not part of
-/// the assignment target, so upstream writes `x = value as T;` rather
-/// than assigning to the wrapper, which TypeScript rejects.
+/// A bind target split the way upstream's `getEnd` splits it: the
+/// TypeScript wrappers (`x as T`, `x satisfies T`, `x!`) are not part of
+/// the assignment target, so it writes `x = value as T;` rather than
+/// assigning to a wrapper, which TypeScript rejects.
 pub(crate) struct BindTarget<'a> {
     text: &'a str,
     range: Option<svn_core::Range>,
-    head_len: usize,
+    head: (usize, usize),
+    /// The wrappers after the target, when they are the rest of the
+    /// text (no parentheses were taken off): written after the value.
+    tail: bool,
 }
 
 impl<'a> BindTarget<'a> {
     pub(crate) fn new(text: &'a str, range: Option<svn_core::Range>) -> Self {
-        let head_len = ts_wrapped_operand_len(text).unwrap_or(text.len());
+        let (start, end, tail) = bind_operand(text).unwrap_or((0, text.len(), true));
         Self {
             text,
             range,
-            head_len,
+            head: (start, end),
+            tail,
         }
     }
 
     pub(crate) fn write_head(&self, buf: &mut EmitBuffer) {
-        self.write_part(buf, 0, self.head_len);
+        self.write_part(buf, self.head.0, self.head.1);
     }
 
     pub(crate) fn write_tail(&self, buf: &mut EmitBuffer) {
-        self.write_part(buf, self.head_len, self.text.len());
+        if self.tail {
+            self.write_part(buf, self.head.1, self.text.len());
+        }
     }
 
     fn write_part(&self, buf: &mut EmitBuffer, from: usize, to: usize) {
@@ -364,9 +370,15 @@ impl<'a> BindTarget<'a> {
     }
 }
 
-/// Byte length of the operand of `expr`'s outermost TypeScript wrapper
-/// (`as`, `satisfies`, non-null), or `None` when `expr` has none.
-fn ts_wrapped_operand_len(expr: &str) -> Option<usize> {
+/// Where the assignment target inside `expr`'s outer parentheses and
+/// TypeScript wrappers (`as`, `satisfies`, non-null) starts and ends,
+/// and whether the text after it is the wrappers alone (`None` when
+/// `expr` has neither). The compiler's parser keeps no parentheses, so
+/// `(y as number)` binds `y` there; and svelte2tsx strips only the
+/// outermost wrapper, which leaves `x as unknown = …` for
+/// `x as unknown as T`: a syntax error that makes TypeScript skip
+/// semantic checking for the whole program. Every layer goes here.
+fn bind_operand(expr: &str) -> Option<(usize, usize, bool)> {
     use oxc_ast::ast::{Expression, Statement};
     use oxc_span::GetSpan;
     let wrapped = format!("({expr});");
@@ -378,14 +390,30 @@ fn ts_wrapped_operand_len(expr: &str) -> Option<usize> {
     let Expression::ParenthesizedExpression(paren) = &stmt.expression else {
         return None;
     };
-    let operand_end = match &paren.expression {
-        Expression::TSAsExpression(e) => e.expression.span().end,
-        Expression::TSSatisfiesExpression(e) => e.expression.span().end,
-        Expression::TSNonNullExpression(e) => e.expression.span().end,
-        _ => return None,
-    };
+    let mut operand = &paren.expression;
+    let mut stripped = false;
+    let mut parenthesized = false;
+    loop {
+        operand = match operand {
+            Expression::ParenthesizedExpression(e) => {
+                parenthesized = true;
+                &e.expression
+            }
+            Expression::TSAsExpression(e) => &e.expression,
+            Expression::TSSatisfiesExpression(e) => &e.expression,
+            Expression::TSNonNullExpression(e) => &e.expression,
+            _ if stripped => break,
+            _ => return None,
+        };
+        stripped = true;
+    }
     // `wrapped` starts with the `(` added above.
-    Some(operand_end as usize - 1)
+    let span = operand.span();
+    Some((
+        span.start as usize - 1,
+        span.end as usize - 1,
+        !parenthesized,
+    ))
 }
 
 /// Extract the `this={EXPR}` expression text + source range from a

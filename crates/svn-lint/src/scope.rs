@@ -1551,9 +1551,9 @@ impl TreeBuilder {
                 origin: WriteOrigin::Template,
             });
         }
-        // Bare identifier → also push a reassignment for
-        // `non_reactive_update`.
-        if let Expression::Identifier(id) = expr {
+        // Bare identifier, once the TypeScript wrappers are gone → also
+        // a reassignment (`bind_invalid_value`, `non_reactive_update`).
+        if let Expression::Identifier(id) = target {
             self.pending_updates.push(PendingUpdate {
                 scope: ctx.scope,
                 name: SmolStr::from(id.name.as_str()),

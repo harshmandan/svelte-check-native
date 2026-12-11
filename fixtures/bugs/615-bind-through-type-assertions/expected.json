@@ -1,0 +1,11 @@
+{
+    "errors": [
+        {
+            "file": "input.svelte",
+            "line": 3,
+            "column": 7,
+            "code": 2322
+        }
+    ],
+    "_note": "A bind: expression's type wrappers are removed before the assignment check is written. `x as unknown as string` and `y satisfies number as unknown` keep only their operand (`x = \u2026`, `y = \u2026`); svelte2tsx removes the outermost wrapper alone and writes `x as unknown = \u2026`, a syntax error that makes TypeScript skip semantic checking for the whole program, so the TS2322 on line 4 would vanish. The compiler also strips the wrappers before it validates the binding, so in this legacy component `x` and `y` are written to by the binds and get no bind_invalid_value."
+}

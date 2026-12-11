@@ -44,7 +44,7 @@
 //!   flow tracking.
 
 use oxc_ast::ast::BindingPattern;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 use smol_str::SmolStr;
 use svn_core::Range;
 use svn_parser::{Component, Element, Fragment, Node, SvelteElement};
@@ -372,25 +372,30 @@ fn walk(
             // the new entries).
             let before_len = out.bindings.len();
             walk(&asn.left, offset, inside_rest, path, out);
-            let right_span = asn.right.span();
-            let start = (right_span.start as i32 + offset).max(0) as u32;
-            let end = (right_span.end as i32 + offset).max(0) as u32;
-            let default_range = Range::new(start, end);
-            for b in out.bindings.iter_mut().skip(before_len) {
-                b.has_default = true;
-                // Store the default's range so the resolver can union
-                // its typeof-derived type into the projected leaf.
-                // Innermost-wins: a leaf already carrying a default
-                // range came from a nested AssignmentPattern, whose
-                // default is the more specific one — don't overwrite it
-                // with this outer pattern's range.
-                if b.default_value_range.is_none() {
-                    b.default_value_range = Some(default_range);
-                }
-            }
-            out.default_value_ranges.push(default_range);
+            mark_default(out, before_len, asn.right.span(), offset);
         }
     }
+}
+
+/// Record a default value (`= right`) for the leaves added to `out`
+/// since `before_len`, and its range for the caller to walk.
+fn mark_default(out: &mut PatternBindings, before_len: usize, right_span: Span, offset: i32) {
+    let start = (right_span.start as i32 + offset).max(0) as u32;
+    let end = (right_span.end as i32 + offset).max(0) as u32;
+    let default_range = Range::new(start, end);
+    for b in out.bindings.iter_mut().skip(before_len) {
+        b.has_default = true;
+        // Store the default's range so the resolver can union
+        // its typeof-derived type into the projected leaf.
+        // Innermost-wins: a leaf already carrying a default
+        // range came from a nested AssignmentPattern, whose
+        // default is the more specific one — don't overwrite it
+        // with this outer pattern's range.
+        if b.default_value_range.is_none() {
+            b.default_value_range = Some(default_range);
+        }
+    }
+    out.default_value_ranges.push(default_range);
 }
 
 // =====================================================================
@@ -1299,8 +1304,14 @@ fn collect_pattern_bindings_from_slice(source: &str, range: Range) -> PatternBin
     let mut out = PatternBindings::default();
     for param in &arrow.params.items {
         let pb = collect_pattern_bindings(&param.pattern, offset);
+        let before_len = out.bindings.len();
         out.bindings.extend(pb.bindings);
         out.default_value_ranges.extend(pb.default_value_ranges);
+        // oxc keeps a parameter's own default (`{#snippet row(x = y)}`)
+        // beside its pattern, not as an AssignmentPattern in it.
+        if let Some(default) = &param.initializer {
+            mark_default(&mut out, before_len, default.span(), offset);
+        }
     }
     // Stamp the OUTER pattern's source range on every
     // leaf binding so the resolver can emit upstream's

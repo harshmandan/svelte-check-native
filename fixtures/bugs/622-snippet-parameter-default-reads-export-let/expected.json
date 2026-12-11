@@ -1,0 +1,5 @@
+{
+    "errors": [],
+    "warnings": [],
+    "_note": "An `export let` read only as a snippet parameter's default (`{#snippet row(label = fallback)}`) is used, so `export_let_unused` must not fire. Snippet parameters are parsed as an arrow function's parameters, and oxc keeps a parameter's own default beside its pattern (`FormalParameter::initializer`), not as an `AssignmentPattern` inside it, so the default's range has to be collected from there for the lint to walk. Verified against svelte-check 4.7.9 --tsgo: 0 warnings."
+}

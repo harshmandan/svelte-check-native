@@ -625,7 +625,33 @@ fn run() -> ExitCode {
         cli.config.is_some(),
         analysed_config.is_some(),
     );
-    let kit_files_settings = svelte_config_summary.kit_files_settings;
+    // The config svelte-check reads the kit file settings from: the
+    // explicit one, else the workspace's own (a vite.config first).
+    let kit_config = match cli.config.as_deref() {
+        Some(_) => analysed_config.clone(),
+        None => svelte_config::find_vite_config(&workspace),
+    };
+    let kit_files_settings = match kit_config
+        .as_deref()
+        .and_then(|config| svelte_config::sveltekit_plugin(config).map(|plugin| (config, plugin)))
+    {
+        Some((config, plugin)) => {
+            // Options the static reading could not resolve (not read from
+            // this config, or a computed `files`) are read by loading the
+            // config, as svelte-check does.
+            let read_statically = analysed_config.as_deref() == Some(config)
+                && !svelte_config_summary.kit_files_unresolved;
+            let settings = if plugin.has_options && !read_statically {
+                svelte_config::execute_vite_kit_files(config)
+                    .unwrap_or(svelte_config_summary.kit_files_settings)
+            } else {
+                svelte_config_summary.kit_files_settings
+            };
+            let root = plugin.root;
+            settings.resolved_against(&dunce::canonicalize(&root).unwrap_or(root))
+        }
+        None => svelte_config_summary.kit_files_settings,
+    };
     // Key `$$render_<hash>` names to workspace-relative paths so the
     // emitted overlay (and the committed emit snapshots) don't depend
     // on where the checkout lives on disk.

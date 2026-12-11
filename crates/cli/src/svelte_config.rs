@@ -798,6 +798,52 @@ fn merge_json(under: &mut serde_json::Value, over: serde_json::Value) {
 /// argument yields `None`, so we never guess: the caller falls back to
 /// `svelte.config.js` exactly as upstream does when the plugin exposes
 /// no inline options.
+/// SvelteKit's Vite plugin in a `vite.config.*`.
+pub struct SveltekitPlugin {
+    /// What the plugin resolves the kit file paths against, and hands
+    /// them on resolved: the Vite root, the config's directory.
+    pub root: PathBuf,
+    /// `sveltekit(...)` is given options (`sveltekit()` takes the
+    /// defaults).
+    pub has_options: bool,
+}
+
+/// SvelteKit's plugin, when `config_path` is a `vite.config.*` whose
+/// plugins (an array literal, or a top-level variable holding one) call
+/// `sveltekit(...)`: svelte-check then reads the kit file settings from
+/// that plugin.
+pub fn sveltekit_plugin(config_path: &Path) -> Option<SveltekitPlugin> {
+    if !is_vite_config_file(config_path) {
+        return None;
+    }
+    let source = std::fs::read_to_string(config_path).ok()?;
+    let source_type = SourceType::from_path(config_path).unwrap_or_default();
+    let alloc = Allocator::default();
+    let parsed = Parser::new(&alloc, &source, source_type).parse();
+    let root = default_export_config_object(&parsed.program)?;
+    let plugins = match lookup_object_property(root, "plugins")? {
+        Expression::Identifier(id) => top_level_const_init(&parsed.program, &id.name)?,
+        other => other,
+    };
+    let Expression::ArrayExpression(plugins) = plugins else {
+        return None;
+    };
+    let call = plugins.elements.iter().find_map(|element| {
+        match element.as_expression().map(|e| e.get_inner_expression()) {
+            Some(Expression::CallExpression(call))
+                if matches!(&call.callee, Expression::Identifier(id) if id.name == "sveltekit") =>
+            {
+                Some(call)
+            }
+            _ => None,
+        }
+    })?;
+    Some(SveltekitPlugin {
+        root: config_path.parent()?.to_path_buf(),
+        has_options: !call.arguments.is_empty(),
+    })
+}
+
 fn find_vite_svelte_plugin_options<'a>(
     program: &'a oxc_ast::ast::Program<'a>,
 ) -> Option<(&'a ObjectExpression<'a>, bool)> {
@@ -1463,11 +1509,59 @@ process.exit(0);
     if !matches!(ext, "js" | "cjs" | "mjs") {
         return None;
     }
+    run_kit_files_script(SCRIPT, &[config_path.as_os_str()], config_path)
+}
+
+/// The kit file settings of a `vite.config.*` whose `sveltekit(...)`
+/// options can't be read statically, by loading it as svelte-check
+/// does (`@sveltejs/load-config`: Vite resolves the config and the
+/// plugin hands on its options, every path resolved against the Vite
+/// root). `None` when Node can't be started; the defaults when the
+/// config fails to load, as svelte-check falls back to them.
+pub fn execute_vite_kit_files(config_path: &Path) -> Option<KitFilesSettings> {
+    const READ: &str = r#"
+let out = {};
+try {
+    const result = await loadConfigFromFile(process.argv[2]);
+    const config = result && 'config' in result ? result.config : null;
+    const kit = config && ('files' in config ? config : config.kit);
+    const files = kit?.files;
+    const str = (v) => (v === undefined || v === null ? null : String(v));
+    if (files) {
+        out = {
+            params: str(files.params),
+            server: str(files.hooks?.server),
+            client: str(files.hooks?.client),
+            universal: str(files.hooks?.universal)
+        };
+    }
+} catch {}
+process.stdout.write('\n' + JSON.stringify(out) + '\n');
+process.exit(0);
+"#;
+    let script = format!("{}{READ}", svn_svelte_compiler::LOAD_CONFIG_JS);
+    run_kit_files_script(
+        &script,
+        &[
+            std::ffi::OsStr::new(r#"{"explicit":null}"#),
+            config_path.as_os_str(),
+        ],
+        config_path,
+    )
+}
+
+/// Runs a script that prints a config's kit file settings as its last
+/// `{…}` line, from the config's directory, and reads them.
+fn run_kit_files_script(
+    script: &str,
+    args: &[&std::ffi::OsStr],
+    config_path: &Path,
+) -> Option<KitFilesSettings> {
     let mut child = std::process::Command::new("node")
         .arg("--input-type=module")
         .arg("-e")
-        .arg(SCRIPT)
-        .arg(config_path)
+        .arg(script)
+        .args(args)
         .current_dir(config_path.parent()?)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())

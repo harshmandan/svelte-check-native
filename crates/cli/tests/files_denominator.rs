@@ -321,3 +321,102 @@ fn symlinked_files_are_discovered_but_symlinked_dirs_are_not() {
         "symlinked files must count once; symlinked dirs must not be descended. stdout:\n{stdout}"
     );
 }
+
+/// Runs the check on `root` with only Svelte diagnostics, returning the
+/// `<N> FILES` count.
+fn files_with_svelte_sources(root: &Path) -> Option<u64> {
+    let output = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+        .args([
+            "--workspace",
+            root.to_str().unwrap(),
+            "--output",
+            "machine",
+            "--diagnostic-sources",
+            "svelte",
+        ])
+        .output()
+        .expect("binary should run");
+    completed_files(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Hooks and params files of the project, and copies of them in a
+/// nested example app (as the svelte.dev tutorial keeps its apps).
+fn project_with_nested_example_app(root: &Path) {
+    write(
+        &root.join("tsconfig.json"),
+        r#"{ "include": ["src/**/*"] }"#,
+    );
+    for dir in ["", "examples/app/"] {
+        write(
+            &root.join(format!("{dir}src/hooks.server.js")),
+            "export const handle = ({ event, resolve }) => resolve(event);\n",
+        );
+        write(
+            &root.join(format!("{dir}src/server-hooks.js")),
+            "export const handle = ({ event, resolve }) => resolve(event);\n",
+        );
+        write(
+            &root.join(format!("{dir}src/params/slug.js")),
+            "export const match = (param) => param.length > 0;\n",
+        );
+    }
+}
+
+#[test]
+fn sveltekit_plugin_paths_are_the_projects_own() {
+    // SvelteKit's Vite plugin resolves every `files` path against the
+    // Vite root, and svelte-check reads them from the plugin, so only
+    // the project's own `src/hooks.server` and `src/params` are kit
+    // files; the example app's copies, which end the same way, are not.
+    let ws = workspace_temp();
+    let root = ws.path();
+    project_with_nested_example_app(root);
+    write(
+        &root.join("vite.config.js"),
+        "import { sveltekit } from '@sveltejs/kit/vite';\n\
+         export default { plugins: [sveltekit()] };\n",
+    );
+    assert_eq!(files_with_svelte_sources(root), Some(2));
+}
+
+#[test]
+fn sveltekit_plugin_options_paths_are_the_projects_own() {
+    let ws = workspace_temp();
+    let root = ws.path();
+    project_with_nested_example_app(root);
+    write(
+        &root.join("vite.config.js"),
+        "import { sveltekit } from '@sveltejs/kit/vite';\n\
+         export default { plugins: [sveltekit({ files: { hooks: { server: 'src/server-hooks' } } })] };\n",
+    );
+    assert_eq!(files_with_svelte_sources(root), Some(2));
+}
+
+#[test]
+fn svelte_config_paths_match_anywhere() {
+    // A `svelte.config.js` is read as written: its relative paths (and
+    // the defaults) match a file in any directory that ends with them.
+    let ws = workspace_temp();
+    let root = ws.path();
+    project_with_nested_example_app(root);
+    write(&root.join("svelte.config.js"), "export default {};\n");
+    assert_eq!(files_with_svelte_sources(root), Some(4));
+}
+
+#[test]
+fn sveltekit_plugin_found_through_a_plugins_variable() {
+    // svelte.dev's shape: the plugins in a top-level variable, the
+    // SvelteKit plugin behind a TypeScript assertion.
+    let ws = workspace_temp();
+    let root = ws.path();
+    project_with_nested_example_app(root);
+    write(
+        &root.join("vite.config.ts"),
+        "import { sveltekit } from '@sveltejs/kit/vite';\n\
+         import type { PluginOption, UserConfig } from 'vite';\n\
+         const plugins: PluginOption[] = [sveltekit() as PluginOption];\n\
+         const config: UserConfig = { plugins };\n\
+         export default config;\n",
+    );
+    assert_eq!(files_with_svelte_sources(root), Some(2));
+}

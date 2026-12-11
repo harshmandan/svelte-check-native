@@ -62,6 +62,35 @@ pub struct KitFilesSettings {
     pub universal_hooks_path: String,
 }
 
+impl KitFilesSettings {
+    /// The settings as SvelteKit's Vite plugin hands them on: each path
+    /// resolved against the Vite root, as `process_config` resolves them
+    /// with `path.resolve`. The suffix matching then only accepts the
+    /// project's own files, not a copy in a nested app whose path ends
+    /// the same way.
+    pub fn resolved_against(&self, root: &Path) -> Self {
+        let resolve = |value: &str| {
+            let mut out = std::path::PathBuf::new();
+            for part in root.join(value).components() {
+                match part {
+                    std::path::Component::CurDir => {}
+                    std::path::Component::ParentDir => {
+                        out.pop();
+                    }
+                    other => out.push(other),
+                }
+            }
+            normalise_path_seps(&out.to_string_lossy()).into_owned()
+        };
+        Self {
+            params_path: resolve(&self.params_path),
+            server_hooks_path: resolve(&self.server_hooks_path),
+            client_hooks_path: resolve(&self.client_hooks_path),
+            universal_hooks_path: resolve(&self.universal_hooks_path),
+        }
+    }
+}
+
 impl Default for KitFilesSettings {
     fn default() -> Self {
         Self {
@@ -735,6 +764,21 @@ mod tests {
             "hooks.server.ts",
             &settings().server_hooks_path
         ));
+    }
+
+    #[test]
+    fn settings_resolve_against_the_root_like_path_resolve() {
+        let settings = KitFilesSettings {
+            params_path: "./src/m/".into(),
+            server_hooks_path: "../shared/hooks.server".into(),
+            client_hooks_path: "/abs/hooks.client".into(),
+            universal_hooks_path: "src/hooks".into(),
+        };
+        let resolved = settings.resolved_against(Path::new("/w/app"));
+        assert_eq!(resolved.params_path, "/w/app/src/m");
+        assert_eq!(resolved.server_hooks_path, "/w/shared/hooks.server");
+        assert_eq!(resolved.client_hooks_path, "/abs/hooks.client");
+        assert_eq!(resolved.universal_hooks_path, "/w/app/src/hooks");
     }
 
     #[test]

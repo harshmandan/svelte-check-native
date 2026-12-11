@@ -754,17 +754,47 @@
 		:global(html, body) {
 			font-size: 12px;
 		}
-		main {
+		/* A phone cannot fit both lanes on one screen; let the page scroll
+		   and give each lane a fixed height instead. */
+		main,
+		main.open {
+			height: auto;
+			min-height: 100dvh;
 			padding: 1lh 1.5ch 0.8lh;
-			gap: 1lh;
+			gap: 1.6lh;
 		}
 		.box {
 			padding: 0.9lh 1.5ch 0.6lh;
 		}
 		.lanes {
-			grid-template-columns: 1fr;
-			grid-template-rows: 1fr 1fr;
-			gap: 1.2lh;
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: none;
+			gap: 1.6lh;
+		}
+		.lane {
+			height: 13lh;
+		}
+		/* Room on the frame for the name and the time: drop the version and bar. */
+		.lane > .legend:first-of-type .dim,
+		.legend.right .bar {
+			display: none;
+		}
+		.lane > .legend:first-of-type {
+			max-width: calc(100% - 20ch);
+		}
+		.found {
+			display: block;
+			white-space: normal;
+		}
+		.found .time {
+			margin-right: 1ch;
+		}
+		/* Numbers first on a phone; the runs scroll below them. */
+		footer {
+			order: 1;
+		}
+		.try {
+			order: 2;
 		}
 		.out {
 			font-size: 11px;

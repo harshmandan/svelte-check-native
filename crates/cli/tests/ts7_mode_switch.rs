@@ -130,3 +130,45 @@ fn the_banner_names_the_typescript_it_runs() {
         "{out:?}"
     );
 }
+
+#[test]
+fn typescript_is_read_beside_the_wrapper_package() {
+    // pnpm's global virtual store keeps each package in a directory of
+    // its own, with its peers linked beside it: `typescript` sits next
+    // to the wrapper package, and nowhere above the platform binary.
+    // svelte-check reads it from its own package, so the wrapper names
+    // its directory. TypeScript 7.0 there is the failure this reports.
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let ws = root.join("app");
+    project(&ws);
+    let store = root.join("store");
+    install(
+        &store,
+        "svelte-check-native",
+        r#"{"name":"svelte-check-native","version":"0.0.0"}"#,
+    );
+    install(
+        &store,
+        "typescript",
+        r#"{"name":"typescript","version":"7.0.2"}"#,
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+        .args(["--workspace", ws.to_str().unwrap(), "--output", "machine"])
+        .env_remove("TSGO_BIN")
+        .env_remove("SVN_ENGINE")
+        .env("CLAUDECODE", "")
+        .env(
+            "SVN_PACKAGE_DIR",
+            store.join("node_modules/svelte-check-native"),
+        )
+        .output()
+        .expect("binary should run");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let stdout = text(&out.stdout);
+    let expected = format!(
+        "svelte-check found TypeScript 7.0.2 as `typescript` ({})",
+        store.join("node_modules/typescript/package.json").display()
+    );
+    assert!(stdout.contains(&expected), "{stdout}");
+}

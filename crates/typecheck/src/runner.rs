@@ -219,7 +219,10 @@ pub fn run_with(
     // memory on a small CI box knows better than our default.
     if std::env::var_os("GOGC").is_none() && std::env::var_os("GOMEMLIMIT").is_none() {
         cmd.env("GOGC", "off");
-        cmd.env("GOMEMLIMIT", "4GiB");
+        cmd.env(
+            "GOMEMLIMIT",
+            format!("{}MiB", memory_limit_mib(physical_memory_bytes())),
+        );
     }
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
@@ -286,6 +289,66 @@ fn listed_files(stdout: &str) -> Vec<PathBuf> {
         .filter(|l| Path::new(l).is_absolute() && Path::new(l).is_file())
         .map(PathBuf::from)
         .collect()
+}
+
+/// The smallest heap cap the compiler runs under, in MiB.
+const MIN_MEMORY_LIMIT_MIB: u64 = 4096;
+
+/// The heap cap for the compiler, in MiB: half the machine's memory,
+/// and never under 4 GiB.
+///
+/// The cap has to sit well above what the program keeps alive. With the
+/// collector off, a heap that reaches the cap is collected continuously
+/// from then on: a 16,500-file program holding 3.8 GB took 16.9s under
+/// a fixed 4 GiB cap and 11.4s under 8 GiB, with three times the CPU
+/// time. Half of memory is as far as the cap can go without the heap
+/// crowding out everything else on the machine, and 4 GiB is what a
+/// machine of unknown size gets.
+fn memory_limit_mib(physical_bytes: Option<u64>) -> u64 {
+    let half = physical_bytes.map_or(0, |bytes| bytes / 2 / (1024 * 1024));
+    half.max(MIN_MEMORY_LIMIT_MIB)
+}
+
+/// The memory this process may use, in bytes: the machine's, or the
+/// container's when a cgroup allows less. `None` where it can't be read
+/// without platform calls (Windows).
+fn physical_memory_bytes() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    {
+        let total = meminfo_total_bytes(&std::fs::read_to_string("/proc/meminfo").ok()?)?;
+        let cgroup = std::fs::read_to_string("/sys/fs/cgroup/memory.max")
+            .ok()
+            .and_then(|text| cgroup_limit_bytes(&text));
+        Some(cgroup.map_or(total, |limit| limit.min(total)))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = Command::new("/usr/sbin/sysctl")
+            .args(["-n", "hw.memsize"])
+            .output()
+            .ok()?;
+        String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        None
+    }
+}
+
+/// `MemTotal` of `/proc/meminfo`, which is in kB.
+#[cfg(any(target_os = "linux", test))]
+fn meminfo_total_bytes(meminfo: &str) -> Option<u64> {
+    let rest = meminfo
+        .lines()
+        .find_map(|line| line.strip_prefix("MemTotal:"))?;
+    let kb: u64 = rest.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    Some(kb * 1024)
+}
+
+/// A cgroup v2 `memory.max`: a byte count, or `max` for no limit.
+#[cfg(any(target_os = "linux", test))]
+fn cgroup_limit_bytes(memory_max: &str) -> Option<u64> {
+    memory_max.trim().parse().ok()
 }
 
 /// Resolve the per-invocation tsgo timeout. `SVN_TSGO_TIMEOUT_SECS`
@@ -467,6 +530,29 @@ fn extract_extended_diagnostics(stdout: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn memory_limit_is_half_of_memory_and_at_least_four_gib() {
+        const GIB: u64 = 1024 * 1024 * 1024;
+        assert_eq!(memory_limit_mib(None), 4096);
+        assert_eq!(memory_limit_mib(Some(4 * GIB)), 4096);
+        assert_eq!(memory_limit_mib(Some(8 * GIB)), 4096);
+        assert_eq!(memory_limit_mib(Some(16 * GIB)), 8192);
+        assert_eq!(memory_limit_mib(Some(64 * GIB)), 32768);
+    }
+
+    #[test]
+    fn meminfo_total_is_read_in_bytes() {
+        let meminfo = "MemTotal:       16303428 kB\nMemFree:         1234 kB\n";
+        assert_eq!(meminfo_total_bytes(meminfo), Some(16_303_428 * 1024));
+        assert_eq!(meminfo_total_bytes("MemFree: 1 kB\n"), None);
+    }
+
+    #[test]
+    fn cgroup_limit_is_a_byte_count_or_unlimited() {
+        assert_eq!(cgroup_limit_bytes("8589934592\n"), Some(8_589_934_592));
+        assert_eq!(cgroup_limit_bytes("max\n"), None);
+    }
 
     #[test]
     fn extracts_trailing_stats_block() {

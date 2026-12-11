@@ -8,6 +8,14 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Large programs no longer run TypeScript against a 4 GiB memory
+  cap.** The compiler was started with a fixed `GOMEMLIMIT=4GiB`; a
+  program that keeps close to that alive spent most of its CPU in the
+  garbage collector. The cap is now half the machine's memory (the
+  container's, under a cgroup limit), and at least 4 GiB. A 16,500-file
+  monorepo app with typed sibling-package components went from 17.0s to
+  11.4s, and from 87s to 30s of CPU time. `GOGC` / `GOMEMLIMIT` set by
+  the user still win.
 - **A double type assertion in `bind:` no longer hides every type
   error.** `bind:value={x as unknown as string}` (or `satisfies` before
   `as`) was written as `x as unknown = …`, as svelte2tsx writes it. That

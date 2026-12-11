@@ -454,14 +454,17 @@ fn run() -> ExitCode {
     // binary is a package of its own, and where each package has a
     // directory of its own (pnpm's global virtual store) no directory
     // above the binary holds the peers linked beside the wrapper.
+    // Without the wrapper it is the binary's own directory, links
+    // followed first: a binary linked into another directory is still
+    // installed where the link points.
     let own_location = std::env::var_os("SVN_PACKAGE_DIR")
-        .map(PathBuf::from)
+        .and_then(|dir| dunce::canonicalize(dir).ok())
         .or_else(|| {
             std::env::current_exe()
                 .ok()
+                .and_then(|exe| dunce::canonicalize(exe).ok())
                 .and_then(|exe| exe.parent().map(Path::to_path_buf))
         })
-        .and_then(|dir| dunce::canonicalize(dir).ok())
         .unwrap_or_else(|| project_dir.clone());
     let implied_ts7 = if cli.experimental_ts7 || engine_pinned {
         None
@@ -652,7 +655,14 @@ fn run() -> ExitCode {
             let read_statically = analysed_config.as_deref() == Some(config)
                 && !svelte_config_summary.kit_files_unresolved;
             let settings = if plugin.has_options && !read_statically {
-                svelte_config::execute_vite_kit_files(config)
+                // Loading it starts Node and Vite, so the answer is kept
+                // beside the other caches until a file it came from changes.
+                let stored = (!run_cache::disabled()).then(|| {
+                    svn_typecheck::cache::CacheLayout::for_workspace(&workspace)
+                        .root
+                        .join("kit-files.json")
+                });
+                svelte_config::execute_vite_kit_files(config, stored.as_deref())
                     .unwrap_or(svelte_config_summary.kit_files_settings)
             } else {
                 svelte_config_summary.kit_files_settings

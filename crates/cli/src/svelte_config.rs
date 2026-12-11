@@ -1518,7 +1518,14 @@ process.exit(0);
 /// plugin hands on its options, every path resolved against the Vite
 /// root). `None` when Node can't be started; the defaults when the
 /// config fails to load, as svelte-check falls back to them.
-pub fn execute_vite_kit_files(config_path: &Path) -> Option<KitFilesSettings> {
+///
+/// A loaded config's answer is stored in `stored` and read from there
+/// while the files it came from are unchanged, so that only the first
+/// run after a change pays for Node and Vite.
+pub fn execute_vite_kit_files(
+    config_path: &Path,
+    stored: Option<&Path>,
+) -> Option<KitFilesSettings> {
     const READ: &str = r#"
 let out = {};
 try {
@@ -1527,27 +1534,128 @@ try {
     const kit = config && ('files' in config ? config : config.kit);
     const files = kit?.files;
     const str = (v) => (v === undefined || v === null ? null : String(v));
+    if (config) {
+        out.loaded = true;
+        out.dependencies = (result.configFileDependencies ?? []).map(String);
+    }
     if (files) {
-        out = {
-            params: str(files.params),
-            server: str(files.hooks?.server),
-            client: str(files.hooks?.client),
-            universal: str(files.hooks?.universal)
-        };
+        out.params = str(files.params);
+        out.server = str(files.hooks?.server);
+        out.client = str(files.hooks?.client);
+        out.universal = str(files.hooks?.universal);
     }
 } catch {}
 process.stdout.write('\n' + JSON.stringify(out) + '\n');
 process.exit(0);
 "#;
+    if let Some(settings) = stored.and_then(|file| stored_kit_files(file, config_path)) {
+        return Some(settings);
+    }
+    // Statted before the load, so a file changed while it runs is seen
+    // as changed by the next run.
+    let root = config_path.parent()?;
+    let mut sources: Vec<(PathBuf, Option<FileStamp>)> = std::iter::once(config_path.to_path_buf())
+        .chain(
+            ["js", "mjs", "cjs", "ts", "mts"]
+                .iter()
+                .map(|ext| root.join(format!("svelte.config.{ext}"))),
+        )
+        .map(|path| {
+            let stamp = file_stamp(&path);
+            (path, stamp)
+        })
+        .collect();
     let script = format!("{}{READ}", svn_svelte_compiler::LOAD_CONFIG_JS);
-    run_kit_files_script(
+    let Some(value) = run_config_script(
         &script,
         &[
             std::ffi::OsStr::new(r#"{"explicit":null}"#),
             config_path.as_os_str(),
         ],
         config_path,
-    )
+    )?
+    else {
+        return Some(KitFilesSettings::default());
+    };
+    let settings = kit_files_from(&value);
+    // Only an answer the config gave is kept: one that failed to load
+    // may load next time for a reason no file here shows.
+    if let Some(file) = stored
+        && value.get("loaded").and_then(|v| v.as_bool()) == Some(true)
+    {
+        let dependencies = value.get("dependencies").and_then(|v| v.as_array());
+        for dependency in dependencies.into_iter().flatten() {
+            let Some(dependency) = dependency.as_str() else {
+                continue;
+            };
+            let path = root.join(dependency);
+            if sources.iter().all(|(known, _)| *known != path) {
+                let stamp = file_stamp(&path);
+                sources.push((path, stamp));
+            }
+        }
+        store_kit_files(file, &sources, &settings);
+    }
+    Some(settings)
+}
+
+/// A file's modification time (nanoseconds since the epoch) and size.
+type FileStamp = (String, u64);
+
+fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let meta = std::fs::metadata(path).ok().filter(|m| m.is_file())?;
+    let modified = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    Some((modified.as_nanos().to_string(), meta.len()))
+}
+
+fn store_kit_files(
+    file: &Path,
+    sources: &[(PathBuf, Option<FileStamp>)],
+    settings: &KitFilesSettings,
+) {
+    let stored = serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "sources": sources,
+        "settings": [
+            settings.params_path,
+            settings.server_hooks_path,
+            settings.client_hooks_path,
+            settings.universal_hooks_path,
+        ],
+    });
+    // Best effort: a failed write only costs the next run the load.
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(file, stored.to_string());
+}
+
+/// The settings [`store_kit_files`] kept for `config_path`, when every
+/// file they came from is as it was (one that was absent still absent).
+fn stored_kit_files(file: &Path, config_path: &Path) -> Option<KitFilesSettings> {
+    let stored: serde_json::Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    if stored.get("version")?.as_str()? != env!("CARGO_PKG_VERSION") {
+        return None;
+    }
+    let sources: Vec<(PathBuf, Option<FileStamp>)> =
+        serde_json::from_value(stored.get("sources")?.clone()).ok()?;
+    if sources.first()?.0 != config_path
+        || sources.iter().any(|(path, then)| file_stamp(path) != *then)
+    {
+        return None;
+    }
+    let [params, server, client, universal]: [String; 4] =
+        serde_json::from_value(stored.get("settings")?.clone()).ok()?;
+    Some(KitFilesSettings {
+        params_path: params,
+        server_hooks_path: server,
+        client_hooks_path: client,
+        universal_hooks_path: universal,
+    })
 }
 
 /// Runs a script that prints a config's kit file settings as its last
@@ -1557,6 +1665,20 @@ fn run_kit_files_script(
     args: &[&std::ffi::OsStr],
     config_path: &Path,
 ) -> Option<KitFilesSettings> {
+    Some(match run_config_script(script, args, config_path)? {
+        Some(value) => kit_files_from(&value),
+        None => KitFilesSettings::default(),
+    })
+}
+
+/// Runs a script from the config's directory and reads the last `{…}`
+/// line it prints. `None` when Node can't be started or printed no such
+/// line; `Some(None)` when the script did not finish in time.
+fn run_config_script(
+    script: &str,
+    args: &[&std::ffi::OsStr],
+    config_path: &Path,
+) -> Option<Option<serde_json::Value>> {
     let mut child = std::process::Command::new("node")
         .arg("--input-type=module")
         .arg("-e")
@@ -1588,14 +1710,19 @@ fn run_kit_files_script(
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Some(KitFilesSettings::default());
+                return Some(None);
             }
         }
     }
     let stdout = reader.join().ok()?;
     // The config may print; the result is the last line.
     let line = stdout.lines().rev().find(|l| l.starts_with('{'))?;
-    let value: serde_json::Value = serde_json::from_str(line).ok()?;
+    Some(Some(serde_json::from_str(line).ok()?))
+}
+
+/// The kit file settings in a script's answer; the default for each one
+/// it left out.
+fn kit_files_from(value: &serde_json::Value) -> KitFilesSettings {
     let mut settings = KitFilesSettings::default();
     let field = |key: &str| value.get(key).and_then(|v| v.as_str()).map(str::to_string);
     if let Some(p) = field("params") {
@@ -1610,7 +1737,7 @@ fn run_kit_files_script(
     if let Some(p) = field("universal") {
         settings.universal_hooks_path = p;
     }
-    Some(settings)
+    settings
 }
 
 /// Look up a property by its static key (`a`, `'a'`, `['a']`, `` [`a`] ``)
@@ -2694,6 +2821,38 @@ export default { plugins: [sveltekit({ compilerOptions: { runes: true } })] };
             let s = s.unwrap_or_else(|| panic!("not read: {config}"));
             assert!(s.experimental_async, "{config}");
         }
+    }
+
+    #[test]
+    fn stored_kit_files_last_until_a_source_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("vite.config.js");
+        let absent = dir.path().join("svelte.config.js");
+        std::fs::write(&config, "export default {};").unwrap();
+        let stored = dir.path().join("cache/kit-files.json");
+        let settings = KitFilesSettings {
+            params_path: "/w/src/matchers".into(),
+            ..KitFilesSettings::default()
+        };
+        let sources = vec![
+            (config.clone(), file_stamp(&config)),
+            (absent.clone(), file_stamp(&absent)),
+        ];
+        store_kit_files(&stored, &sources, &settings);
+        let read = stored_kit_files(&stored, &config).expect("unchanged sources");
+        assert_eq!(read.params_path, "/w/src/matchers");
+        assert_eq!(read.universal_hooks_path, settings.universal_hooks_path);
+
+        // Stored for another config.
+        assert!(stored_kit_files(&stored, &dir.path().join("vite.config.ts")).is_none());
+        // A file that was absent appears.
+        std::fs::write(&absent, "export default {};").unwrap();
+        assert!(stored_kit_files(&stored, &config).is_none());
+        std::fs::remove_file(&absent).unwrap();
+        assert!(stored_kit_files(&stored, &config).is_some());
+        // The config changes.
+        std::fs::write(&config, "export default { plugins: [] };").unwrap();
+        assert!(stored_kit_files(&stored, &config).is_none());
     }
 
     #[test]

@@ -971,8 +971,9 @@ fn emit_dom_bind_attribute(buf: &mut EmitBuffer, parts: DomBindAttribute<'_>, de
         // svelte2tsx inserts the opening quote, copies the name, and
         // writes the closing quote over the `=`. A diagnostic on the
         // key therefore runs between wherever the opening quote landed
-        // and the `=`.
-        Some(equals) => {
+        // and the `=`. A span map (the content mapper) has no segment
+        // for either quote, so there it covers the name alone, as below.
+        Some(equals) if !crate::util::content_mapper_mode() => {
             buf.append_with_source(
                 "\"",
                 svn_core::Range::new(parts.key_anchor, parts.key_anchor + 1),
@@ -982,9 +983,9 @@ fn emit_dom_bind_attribute(buf: &mut EmitBuffer, parts: DomBindAttribute<'_>, de
                 svn_core::Range::new(equals - parts.key_text.len() as u32, equals + 1),
             );
         }
-        // The shorthand's quoted key: with a span map (the content
-        // mapper) svelte2tsx maps it to the whole `bind:NAME`.
-        None => buf.append_with_source(
+        // The quoted key: with a span map (the content mapper)
+        // svelte2tsx maps it to the name, `bind:NAME`.
+        _ => buf.append_with_source(
             &format!("\"{}\"", parts.key_text),
             svn_core::Range::new(
                 parts.key_anchor,

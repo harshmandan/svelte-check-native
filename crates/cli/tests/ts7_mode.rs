@@ -206,3 +206,32 @@ fn the_default_mode_does_not_run_a_declared_content_mapper() {
     );
     assert!(stdout.contains("COMPLETED 2 FILES 2 ERRORS"), "{stdout}");
 }
+
+#[test]
+fn an_error_on_a_bind_key_covers_the_name_alone() {
+    // The content mapper's span map has no segment for the key's quotes,
+    // so the range is `bind:checked`, not `bind:checked=` (svelte-check's
+    // own range in this mode).
+    let tmp = tempfile::tempdir().unwrap();
+    let component = "<script lang=\"ts\">\n\tlet count = $state(0);\n</script>\n\n<input bind:checked={count} type=\"checkbox\" />\n";
+    if workspace_with(tmp.path(), true, component).is_none() {
+        return;
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+        .args([
+            "--workspace",
+            tmp.path().to_str().unwrap(),
+            "--experimental-ts7",
+            "--output",
+            "machine-verbose",
+        ])
+        .env_remove("TSGO_BIN")
+        .env("CLAUDECODE", "")
+        .output()
+        .expect("binary should run");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains(r#""start":{"line":4,"character":7},"end":{"line":4,"character":19}"#),
+        "{stdout}"
+    );
+}

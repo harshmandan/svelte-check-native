@@ -1,0 +1,17 @@
+{
+    "errors": [
+        {
+            "file": "input.svelte",
+            "line": 4,
+            "column": 7,
+            "code": 2322
+        },
+        {
+            "file": "input.svelte",
+            "line": 5,
+            "column": 9,
+            "code": 2322
+        }
+    ],
+    "_note": "An error on a bind: directive's attribute key starts at `bind:`. In TypeScript 7 mode the span map covers the name alone, so the error ends before the `=` (its range is `bind:checked`); without a span map svelte2tsx writes the key's closing quote over the `=`, which the range then includes."
+}

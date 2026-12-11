@@ -1251,7 +1251,9 @@ fn top_level_const_init<'a>(
 
 /// Strip common one-level wrappers that don't change the underlying
 /// config object: `defineConfig(X)` → `X`; `X satisfies T` → `X`;
-/// `(X as T)` / `<T>X` → `X`.
+/// `(X as T)` / `<T>X` → `X`; and a function `defineConfig` is given
+/// (Vite calls it for the config) → the object it returns, when
+/// [`returned_config`] can read it.
 fn unwrap_config_wrapper<'a>(expr: &'a Expression<'a>) -> &'a Expression<'a> {
     match expr {
         Expression::CallExpression(call) => {
@@ -1263,7 +1265,17 @@ fn unwrap_config_wrapper<'a>(expr: &'a Expression<'a>) -> &'a Expression<'a> {
             };
             if is_define_config && call.arguments.len() == 1 {
                 if let Some(arg) = call.arguments[0].as_expression() {
-                    return unwrap_config_wrapper(arg);
+                    let config = match arg.without_parentheses() {
+                        Expression::ArrowFunctionExpression(af) => match &af.body {
+                            ArrowFunctionBody::FunctionBody(block) => returned_config(block),
+                            concise => concise.as_expression(),
+                        },
+                        Expression::FunctionExpression(fe) => {
+                            fe.body.as_deref().and_then(returned_config)
+                        }
+                        _ => Some(arg),
+                    };
+                    return config.map_or(expr, unwrap_config_wrapper);
                 }
             }
             expr
@@ -1273,6 +1285,37 @@ fn unwrap_config_wrapper<'a>(expr: &'a Expression<'a>) -> &'a Expression<'a> {
         Expression::TSTypeAssertion(t) => unwrap_config_wrapper(&t.expression),
         Expression::ParenthesizedExpression(p) => unwrap_config_wrapper(&p.expression),
         _ => expr,
+    }
+}
+
+/// What a config function's body returns, when that can be read
+/// without running it: declarations, then one `return` as the last
+/// statement. A returned name declared in the body is followed to its
+/// value. Any other statement (a branch, a call that might change the
+/// object) leaves it unread, so the caller falls back rather than guess.
+fn returned_config<'a>(body: &'a FunctionBody<'a>) -> Option<&'a Expression<'a>> {
+    let (last, declarations) = body.statements.split_last()?;
+    let Statement::ReturnStatement(ret) = last else {
+        return None;
+    };
+    let returned = ret.argument.as_ref()?;
+    let mut named: std::collections::HashMap<&str, &Expression<'_>> =
+        std::collections::HashMap::new();
+    for stmt in declarations {
+        let Statement::VariableDeclaration(vd) = stmt else {
+            return None;
+        };
+        for d in &vd.declarations {
+            if let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &d.id
+                && let Some(init) = &d.init
+            {
+                named.insert(id.name.as_str(), init);
+            }
+        }
+    }
+    match returned.without_parentheses() {
+        Expression::Identifier(id) => named.get(id.name.as_str()).copied(),
+        _ => Some(returned),
     }
 }
 
@@ -2540,7 +2583,8 @@ export default { plugins: [sveltekit({ compilerOptions: { runes: true } })] };
     fn vite_function_form_define_config_is_read() {
         // Vite calls a function given to `defineConfig` for the config;
         // the object it returns holds the plugins.
-        let plugins = "plugins: [sveltekit({ compilerOptions: { experimental: { async: true } } })]";
+        let plugins =
+            "plugins: [sveltekit({ compilerOptions: { experimental: { async: true } } })]";
         for config in [
             format!("defineConfig(({{ mode }}) => {{\n  return {{ {plugins} }};\n}})"),
             format!("defineConfig(() => ({{ {plugins} }}))"),

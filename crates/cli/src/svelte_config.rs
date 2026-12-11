@@ -2536,6 +2536,43 @@ export default { plugins: [sveltekit({ compilerOptions: { runes: true } })] };
         assert_eq!(s.runes, Some(true));
     }
 
+    #[test]
+    fn vite_function_form_define_config_is_read() {
+        // Vite calls a function given to `defineConfig` for the config;
+        // the object it returns holds the plugins.
+        let plugins = "plugins: [sveltekit({ compilerOptions: { experimental: { async: true } } })]";
+        for config in [
+            format!("defineConfig(({{ mode }}) => {{\n  return {{ {plugins} }};\n}})"),
+            format!("defineConfig(() => ({{ {plugins} }}))"),
+            format!("defineConfig(async () => {{ return {{ {plugins} }}; }})"),
+            format!("defineConfig(function () {{ return {{ {plugins} }}; }})"),
+            format!("defineConfig(() => {{ const config = {{ {plugins} }}; return config; }})"),
+        ] {
+            let s = vite_summary(&format!(
+                "import {{ sveltekit }} from '@sveltejs/kit/vite';\n\
+                 import {{ defineConfig }} from 'vite';\n\
+                 export default {config};\n"
+            ));
+            let s = s.unwrap_or_else(|| panic!("not read: {config}"));
+            assert!(s.experimental_async, "{config}");
+        }
+    }
+
+    #[test]
+    fn vite_function_form_with_two_returns_is_not_guessed() {
+        let s = vite_summary(
+            r#"
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vite';
+export default defineConfig(({ mode }) => {
+  if (mode === 'test') return { plugins: [] };
+  return { plugins: [sveltekit({ compilerOptions: { experimental: { async: true } } })] };
+});
+"#,
+        );
+        assert!(s.is_none());
+    }
+
     fn analyse_cjs(src: &str) -> SvelteConfigSummary {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("svelte.config.cjs");

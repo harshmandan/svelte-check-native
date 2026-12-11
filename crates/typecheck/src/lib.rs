@@ -713,17 +713,6 @@ impl CheckSession {
             }
             InputKind::KitFile => layout.kit_overlay_path(&input.source_path),
         };
-        // When the source's script-lang toggles between JS and TS
-        // across runs, the previously-written sibling (`.svn.ts` when
-        // we now emit `.svn.js`, or vice versa) becomes stale. TS's
-        // bundler resolver prefers `.ts` when `./foo.svelte.svn.js` is
-        // imported, so a stale `.svn.ts` wins and tsgo reads outdated
-        // emit. Remove the other-extension sibling on every write —
-        // cheap `fs::remove_file` ignored-not-found.
-        if !self.fresh && matches!(input.kind, InputKind::Svelte | InputKind::SvelteAuxiliary) {
-            let sibling = layout.generated_path_with_lang(&input.source_path, !input.is_ts_overlay);
-            let _ = std::fs::remove_file(&sibling);
-        }
         // The DISK copy gets the external-import rewrite; everything
         // the diagnostic mapper reads stays in emit space. See
         // [`overlay_disk_text`] for the space invariant and
@@ -973,6 +962,11 @@ impl CheckSession {
         // under `svelte_dir` is orphaned. Best-effort delete — a held
         // file (Windows process lock, antivirus scan) leaves the orphan
         // for next run and doesn't break this one.
+        // This is also what removes the overlay a component's previous
+        // run wrote under the other extension (`.svn.ts` when it now
+        // gets `.svn.js`, or the reverse) when its script changed
+        // language: the compiler prefers `.ts` when the `.js` overlay is
+        // imported, so a stale one would be read in place of the new.
         // A cache that began empty holds only what this run wrote.
         if !self.fresh {
             gc_orphaned_overlays(&layout.svelte_dir, &written_paths);

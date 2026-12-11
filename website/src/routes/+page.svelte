@@ -58,11 +58,15 @@
 	function runScenario(s: Scenario) {
 		clearInterval(autoRun);
 		counting = false;
-		if (busy || !recorded(s)) return;
+		if (busy) return;
 		scenario = s;
 		open = true;
-		run();
+		cancelAnimationFrame(frame);
+		phase = 'idle';
+		elapsed = 0;
+		if (recorded(s)) run();
 	}
+
 
 
 	let frame = 0;
@@ -239,8 +243,8 @@
 					class:on={open && scenario === sc.id}
 					class:armed={armed && sc.id === 'cold'}
 					onclick={() => runScenario(sc.id)}
-					disabled={busy || !recorded(sc.id)}
-					title={recorded(sc.id) ? undefined : 'not recorded for this app yet'}
+					class:unrec={!recorded(sc.id)}
+					disabled={busy}
 				>
 					[ {busy && scenario === sc.id
 						? 'running…'
@@ -251,7 +255,12 @@
 			{/each}
 		</div>
 
-		{#if open}
+		{#if open && !recorded(scenario)}
+			<p class="dim">
+				No {SCENARIOS.find((sc) => sc.id === scenario)?.action.replace('run ', '')} run is recorded for this app
+				yet.
+			</p>
+		{:else if open}
 			<div class="term">
 				<div class="lanes">
 					{#each race.lanes as lane, i (lane.tool)}
@@ -510,6 +519,9 @@
 	}
 	.act.on {
 		color: var(--accent);
+	}
+	.act.unrec:not(:focus) {
+		color: var(--dim);
 	}
 	.act:disabled {
 		color: var(--dim);

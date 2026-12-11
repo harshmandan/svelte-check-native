@@ -8,7 +8,6 @@
 	const REPO_URL = 'https://github.com/harshmandan/svelte-check-native';
 	const NPM_URL = 'https://www.npmjs.com/package/svelte-check-native';
 	const INSTALL = 'npm i -D svelte-check-native';
-	const COMMAND = 'svelte-check & svelte-check-native';
 	// Lines a finished tool prints per millisecond, so a few hundred
 	// diagnostics scroll by like a terminal instead of appearing at once.
 	const LINES_PER_MS = 0.4;
@@ -22,9 +21,8 @@
 	// The race can only replay a scenario every lane was recorded in.
 	const recorded = (s: Scenario) => race.lanes.every((l) => l.ms[s] !== undefined);
 
-	type Phase = 'idle' | 'typing' | 'running' | 'done';
+	type Phase = 'idle' | 'running' | 'done';
 	let phase = $state<Phase>('idle');
-	let typed = $state('');
 	let elapsed = $state(0);
 	let copied = $state(false);
 	let scenario = $state<Scenario>('cold');
@@ -61,29 +59,11 @@
 
 
 	let frame = 0;
-	let timer: ReturnType<typeof setTimeout> | undefined;
-
-	function reducedMotion() {
-		return matchMedia('(prefers-reduced-motion: reduce)').matches;
-	}
 
 	function run() {
 		cancelAnimationFrame(frame);
-		clearTimeout(timer);
 		elapsed = 0;
-		typed = '';
-		phase = 'typing';
-		if (reducedMotion()) {
-			typed = COMMAND;
-			start();
-			return;
-		}
-		let i = 0;
-		const type = () => {
-			typed = COMMAND.slice(0, ++i);
-			timer = i < COMMAND.length ? setTimeout(type, 28) : setTimeout(start, 220);
-		};
-		type();
+		start();
 	}
 
 	function start() {
@@ -165,7 +145,7 @@
 	}
 
 	const fmt = new Intl.NumberFormat('en');
-	const busy = $derived(phase === 'typing' || phase === 'running');
+	const busy = $derived(phase === 'running');
 	const short = source.sha.slice(0, 7);
 </script>
 
@@ -228,18 +208,22 @@
 
 		{#if open}
 			<div class="term">
-				<div class="prompt">
-					<span class="ps1">~/app $</span>
-					<span class="cmd"
-						>{typed}{#if phase === 'typing'}<span class="cursor">█</span>{/if}</span
-					>
-				</div>
-
 				<div class="lanes">
 					{#each race.lanes as lane, i (lane.tool)}
 						{@const done = laneDone(lane)}
 						<div class="box lane" class:native={lane.tool === 'svelte-check-native'}>
 							<h3 class="legend">{lane.tool} <span class="dim">{lane.version}</span></h3>
+							<p class="legend right status">
+								<span class="time">{seconds(laneTime(lane))}</span>
+								<span class="bar" aria-hidden="true">{bar(laneTime(lane), slowest, 16)}</span>
+								<span class="state">
+									{#if !done}
+										{SPINNER[Math.floor(elapsed / 90) % 4]} checking
+									{:else}
+										done
+									{/if}
+								</span>
+							</p>
 							<ol class="out" bind:this={panes[i]}>
 								{#each lane.diagnostics.slice(0, shown(lane)) as d, n (n)}
 									<li class={d.level === 'ERROR' ? 'err' : 'warn'}>
@@ -248,28 +232,14 @@
 									</li>
 								{/each}
 							</ol>
-							{#if printed(lane)}
-								<p class="status found">
+							<p class="found">
+								{#if printed(lane)}
 									<span class="time">{seconds(ms(lane))}</span>
 									<span>{found(lane)}</span>
-								</p>
-							{:else}
-								<div class="status">
-									<span class="time">{seconds(phase === 'typing' ? 0 : laneTime(lane))}</span>
-									<span class="bar" aria-hidden="true"
-										>{bar(phase === 'typing' ? 0 : laneTime(lane), slowest, 24)}</span
-									>
-									<span class="state">
-										{#if phase === 'typing'}
-											<span class="dim">waiting</span>
-										{:else if !done}
-											{SPINNER[Math.floor(elapsed / 90) % 4]} checking
-										{:else}
-											done
-										{/if}
-									</span>
-								</div>
-							{/if}
+								{:else}
+									&nbsp;
+								{/if}
+							</p>
 						</div>
 					{/each}
 				</div>
@@ -496,37 +466,13 @@
 	}
 	.term {
 		display: grid;
-		grid-template-rows: auto 1fr auto;
+		grid-template-rows: 1fr auto;
 		gap: 1.2lh;
 		min-height: 0;
 	}
 
-	.prompt {
-		display: flex;
-		align-items: center;
-		gap: 1ch;
-		border: 1px solid var(--line);
-		background: var(--panel);
-		padding: 0.1lh 0.3ch 0.1lh 1ch;
-		flex-wrap: wrap;
-		row-gap: 0.2lh;
-	}
 	.ps1 {
 		color: var(--accent);
-	}
-	.cmd {
-		flex: 1 1 24ch;
-		min-width: 0;
-		white-space: nowrap;
-		overflow: hidden;
-	}
-	.cursor {
-		animation: blink 1s steps(1) infinite;
-	}
-	@keyframes blink {
-		50% {
-			opacity: 0;
-		}
 	}
 	button {
 		font: inherit;
@@ -555,10 +501,29 @@
 	.lane.native .legend {
 		color: var(--accent);
 	}
-	.status {
+	.lane > .legend:first-of-type {
+		max-width: 40%;
+	}
+	.legend.right {
+		left: auto;
+		right: 1.5ch;
+		max-width: 58%;
+	}
+	.found {
 		display: flex;
+		gap: 1.5ch;
+		white-space: nowrap;
 		border-top: 1px dashed var(--line);
 		padding-top: 0.4lh;
+	}
+	.found .time {
+		color: var(--accent);
+	}
+	.verdict {
+		margin-top: -0.6lh;
+	}
+	.status {
+		display: flex;
 		gap: 1.5ch;
 		white-space: nowrap;
 		overflow: hidden;
@@ -727,11 +692,12 @@
 		.meter {
 			display: none;
 		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.cursor {
-			animation: none;
+		thead th {
+			text-align: right;
+		}
+		.cell {
+			justify-content: flex-end;
 		}
 	}
+
 </style>

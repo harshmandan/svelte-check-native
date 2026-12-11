@@ -290,6 +290,7 @@ fn walk_function_value(
     for param in &func.params.items {
         collect_pattern_idents(&param.pattern, shadowed);
     }
+    walk_param_defaults(&func.params, lookup, shadowed, edits, bail);
     if let Some(body) = &func.body {
         collect_hoisted_for_function_body(&body.statements, shadowed);
         for stmt in &body.statements {
@@ -556,6 +557,7 @@ fn walk_value_expr(
             for param in &arrow.params.items {
                 collect_pattern_idents(&param.pattern, shadowed);
             }
+            walk_param_defaults(&arrow.params, lookup, shadowed, edits, bail);
             // Hoist `var` decls and FunctionDeclaration names to the
             // function-scope at body entry. JS scopes these to the
             // enclosing function (not the block) — the inner-block
@@ -845,6 +847,7 @@ fn walk_statement_for_value_rewrite(
                 for param in &fd.params.items {
                     collect_pattern_idents(&param.pattern, shadowed);
                 }
+                walk_param_defaults(&fd.params, lookup, shadowed, edits, bail);
                 collect_hoisted_for_function_body(&body.statements, shadowed);
                 for stmt in &body.statements {
                     walk_statement_for_value_rewrite(stmt, lookup, shadowed, edits, bail);
@@ -1035,6 +1038,62 @@ fn collect_hoisted_in_stmt(stmt: &oxc_ast::ast::Statement<'_>, shadowed: &mut Ve
         | Statement::TSExportAssignment(_)
         | Statement::TSNamespaceExportDeclaration(_) => {}
         Statement::WithStatement(_) => {}
+    }
+}
+
+/// Rewrite the template names read by a function's parameter defaults,
+/// with the parameters already in `shadowed` (a default can read an
+/// earlier parameter). oxc keeps a parameter's own default
+/// (`(x = item) => …`) beside its pattern; a destructured one's
+/// (`({ x = item }) => …`) sits in an `AssignmentPattern` inside it.
+fn walk_param_defaults(
+    params: &oxc_ast::ast::FormalParameters<'_>,
+    lookup: &impl Fn(&str) -> Option<Option<ResolvedSlotExpr>>,
+    shadowed: &mut Vec<String>,
+    edits: &mut Vec<(usize, usize, String)>,
+    bail: &mut bool,
+) {
+    for param in &params.items {
+        walk_pattern_defaults(&param.pattern, lookup, shadowed, edits, bail);
+        if let Some(default) = &param.initializer {
+            walk_value_expr(default, lookup, shadowed, edits, bail, false);
+        }
+    }
+    if let Some(rest) = &params.rest {
+        walk_pattern_defaults(&rest.rest.argument, lookup, shadowed, edits, bail);
+    }
+}
+
+fn walk_pattern_defaults(
+    pat: &oxc_ast::ast::BindingPattern<'_>,
+    lookup: &impl Fn(&str) -> Option<Option<ResolvedSlotExpr>>,
+    shadowed: &mut Vec<String>,
+    edits: &mut Vec<(usize, usize, String)>,
+    bail: &mut bool,
+) {
+    use oxc_ast::ast::BindingPattern;
+    match pat {
+        BindingPattern::BindingIdentifier(_) => {}
+        BindingPattern::ObjectPattern(op) => {
+            for prop in &op.properties {
+                walk_pattern_defaults(&prop.value, lookup, shadowed, edits, bail);
+            }
+            if let Some(rest) = &op.rest {
+                walk_pattern_defaults(&rest.argument, lookup, shadowed, edits, bail);
+            }
+        }
+        BindingPattern::ArrayPattern(ap) => {
+            for elem in ap.elements.iter().flatten() {
+                walk_pattern_defaults(elem, lookup, shadowed, edits, bail);
+            }
+            if let Some(rest) = &ap.rest {
+                walk_pattern_defaults(&rest.argument, lookup, shadowed, edits, bail);
+            }
+        }
+        BindingPattern::AssignmentPattern(asn) => {
+            walk_pattern_defaults(&asn.left, lookup, shadowed, edits, bail);
+            walk_value_expr(&asn.right, lookup, shadowed, edits, bail, false);
+        }
     }
 }
 

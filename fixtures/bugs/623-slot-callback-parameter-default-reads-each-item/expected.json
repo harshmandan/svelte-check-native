@@ -1,0 +1,8 @@
+{
+    "errors": [
+        { "file": "Parent.svelte", "line": 5, "column": 16, "code": 2345 },
+        { "file": "Parent.svelte", "line": 5, "column": 27, "code": 2322 }
+    ],
+    "warnings": [],
+    "_note": "A slot prop's callback reads the `{#each}` item in a parameter default, both as the parameter's own default (`(prefix = item) => …`) and inside a destructured one (`({ p = item }) => …`). svelte2tsx rewrites `item` there to `__sveltets_2_unwrapArr(items)` in the slot definition, so both parameters are typed `string` and the consumer's number arguments fail. Left unrewritten, `item` names nothing in the slot definition, the parameters fall to `any` and both errors vanish. Verified against svelte-check 4.7.9 --tsgo."
+}

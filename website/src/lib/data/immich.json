@@ -1,0 +1,1307 @@
+{
+	"app": "immich",
+	"recordedAt": "2026-12-11",
+	"runs": 5,
+	"lanes": [
+		{
+			"tool": "svelte-check",
+			"version": "4.7.9",
+			"ms": 11377,
+			"diagnostics": [
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 50,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 57,
+					"col": 7,
+					"message": "This reference only captures the initial value of `preselectDate`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 57,
+					"col": 60,
+					"message": "This reference only captures the initial value of `configToEdit`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 58,
+					"col": 5,
+					"message": "This reference only captures the initial value of `configToEdit`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 59,
+					"col": 5,
+					"message": "This reference only captures the initial value of `configToEdit`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 70,
+					"col": 31,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 114,
+					"col": 34,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AddUsersModal.svelte",
+					"line": 31,
+					"col": 29,
+					"message": "This reference only captures the initial value of `usersQuery`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AlbumEditModal.svelte",
+					"line": 17,
+					"col": 26,
+					"message": "This reference only captures the initial value of `album`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AlbumEditModal.svelte",
+					"line": 18,
+					"col": 28,
+					"message": "This reference only captures the initial value of `album`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "ERROR",
+					"file": "src/lib/services/album.service.ts",
+					"line": 69,
+					"col": 9,
+					"message": "Type '(users: UserResponseDto[]) => Promise<void | AlbumResponseDto>' is not assignable to type '(users: UserResponseDto[]) => Promise<boolean | undefined>'."
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/assets/thumbnail/VideoThumbnail.svelte",
+					"line": 32,
+					"col": 33,
+					"message": "This reference only captures the initial value of `durationInSeconds`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AssetSelectionChangeDateModal.svelte",
+					"line": 26,
+					"col": 29,
+					"message": "This reference only captures the initial value of `initialDate`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/GeolocationPointPickerModal.svelte",
+					"line": 50,
+					"col": 42,
+					"message": "This reference only captures the initial value of `initialPoint`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/GeolocationPointPickerModal.svelte",
+					"line": 50,
+					"col": 58,
+					"message": "This reference only captures the initial value of `assetPoint`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/GeolocationPointPickerModal.svelte",
+					"line": 51,
+					"col": 21,
+					"message": "This reference only captures the initial value of `point`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/GeolocationPointPickerModal.svelte",
+					"line": 52,
+					"col": 23,
+					"message": "This reference only captures the initial value of `point`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/PersonBulkShareModal.svelte",
+					"line": 41,
+					"col": 23,
+					"message": "This reference only captures the initial value of `users`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/PersonBulkShareModal.svelte",
+					"line": 43,
+					"col": 31,
+					"message": "This reference only captures the initial value of `users`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/PersonEditModal.svelte",
+					"line": 18,
+					"col": 21,
+					"message": "This reference only captures the initial value of `person`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/PersonEditModal.svelte",
+					"line": 19,
+					"col": 26,
+					"message": "This reference only captures the initial value of `person`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/asset-viewer/ActivityViewer.svelte",
+					"line": 54,
+					"col": 52,
+					"message": "This reference only captures the initial value of `assetId`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AssetChangeDateModal.svelte",
+					"line": 23,
+					"col": 29,
+					"message": "This reference only captures the initial value of `initialDate`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AssetChangeDateModal.svelte",
+					"line": 26,
+					"col": 52,
+					"message": "This reference only captures the initial value of `initialDate`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AssetChangeDateModal.svelte",
+					"line": 26,
+					"col": 65,
+					"message": "This reference only captures the initial value of `initialTimeZone`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AssetChangeDateModal.svelte",
+					"line": 26,
+					"col": 95,
+					"message": "This reference only captures the initial value of `selectedDate`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/shared-components/progress-bar/ProgressBar.svelte",
+					"line": 37,
+					"col": 30,
+					"message": "This reference only captures the initial value of `duration`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/timeline/actions/TimelineKeyboardActions.svelte",
+					"line": 99,
+					"col": 53,
+					"message": "This reference only captures the initial value of `scrollToAsset`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/timeline/actions/TimelineKeyboardActions.svelte",
+					"line": 100,
+					"col": 59,
+					"message": "This reference only captures the initial value of `scrollToAsset`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/album-page/AlbumViewer.svelte",
+					"line": 36,
+					"col": 17,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/shared-components/search-bar/SearchPeopleSection.svelte",
+					"line": 21,
+					"col": 23,
+					"message": "This reference only captures the initial value of `parentPromise`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/shared-components/search-bar/SearchPeopleSection.svelte",
+					"line": 21,
+					"col": 50,
+					"message": "This reference only captures the initial value of `selectedPeople`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/ServerAboutModal.svelte",
+					"line": 77,
+					"col": 49,
+					"message": "This reference only captures the initial value of `item`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/maintenance/MaintenanceBackupEntry.svelte",
+					"line": 19,
+					"col": 59,
+					"message": "This reference only captures the initial value of `filename`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/maintenance/integrity/IntegrityReportTableItem.svelte",
+					"line": 19,
+					"col": 60,
+					"message": "This reference only captures the initial value of `id`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/maintenance/integrity/IntegrityReportTableItem.svelte",
+					"line": 20,
+					"col": 80,
+					"message": "This reference only captures the initial value of `reportType`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/pages/SharedLinkPage.svelte",
+					"line": 33,
+					"col": 66,
+					"message": "This reference only captures the initial value of `data`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/pages/SharedLinkPage.svelte",
+					"line": 38,
+					"col": 7,
+					"message": "This reference only captures the initial value of `passwordRequired`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/ApiKeyUpdateModal.svelte",
+					"line": 24,
+					"col": 21,
+					"message": "This reference only captures the initial value of `apiKey`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/ApiKeyUpdateModal.svelte",
+					"line": 25,
+					"col": 65,
+					"message": "This reference only captures the initial value of `apiKey`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/LibraryExclusionPatternEditModal.svelte",
+					"line": 16,
+					"col": 25,
+					"message": "This reference only captures the initial value of `oldValue`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/LibraryFolderEditModal.svelte",
+					"line": 17,
+					"col": 25,
+					"message": "This reference only captures the initial value of `oldValue`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/PasskeyUpdateModal.svelte",
+					"line": 15,
+					"col": 21,
+					"message": "This reference only captures the initial value of `passkey`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagCreateModal.svelte",
+					"line": 18,
+					"col": 25,
+					"message": "This reference only captures the initial value of `baseTag`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagCreateModal.svelte",
+					"line": 18,
+					"col": 44,
+					"message": "This reference only captures the initial value of `baseTag`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagEditModal.svelte",
+					"line": 20,
+					"col": 25,
+					"message": "This reference only captures the initial value of `tag`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagEditModal.svelte",
+					"line": 21,
+					"col": 24,
+					"message": "This reference only captures the initial value of `tag`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagEditModal.svelte",
+					"line": 22,
+					"col": 24,
+					"message": "This reference only captures the initial value of `tag`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagEditModal.svelte",
+					"line": 23,
+					"col": 50,
+					"message": "This reference only captures the initial value of `tagName`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagEditModal.svelte",
+					"line": 23,
+					"col": 79,
+					"message": "This reference only captures the initial value of `tagName`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/WorkflowDuplicateModal.svelte",
+					"line": 17,
+					"col": 21,
+					"message": "This reference only captures the initial value of `workflow`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/WorkflowDuplicateModal.svelte",
+					"line": 18,
+					"col": 28,
+					"message": "This reference only captures the initial value of `workflow`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/WorkflowDuplicateModal.svelte",
+					"line": 19,
+					"col": 41,
+					"message": "This reference only captures the initial value of `workflow`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/WorkflowEditStepModal.svelte",
+					"line": 23,
+					"col": 47,
+					"message": "This reference only captures the initial value of `step`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/WorkflowEditStepModal.svelte",
+					"line": 24,
+					"col": 37,
+					"message": "This reference only captures the initial value of `step`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/WorkflowTriggerPicker.svelte",
+					"line": 15,
+					"col": 25,
+					"message": "This reference only captures the initial value of `initialSelected`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "ERROR",
+					"file": "src/routes/page.spec.ts",
+					"line": 18,
+					"col": 18,
+					"message": "Argument of type '__sveltets_2_IsomorphicComponent<Record<string, never>, { [evt: string]: CustomEvent<any>; }, {}, {}, string>' is not assignable to parameter of type 'PageComponent'."
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/people/+page.svelte",
+					"line": 41,
+					"col": 27,
+					"message": "This reference only captures the initial value of `data`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/people/[personId]/[[photos=photos]]/[[assetId=id]]/UnmergeFaceSelector.svelte",
+					"line": 39,
+					"col": 60,
+					"message": "This reference only captures the initial value of `assetIds`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/places/PlacesCardGroup.svelte",
+					"line": 42,
+					"col": 23,
+					"message": "This reference only captures the initial value of `item`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 19,
+					"col": 28,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 20,
+					"col": 30,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 21,
+					"col": 28,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 22,
+					"col": 29,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 23,
+					"col": 25,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 24,
+					"col": 21,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 25,
+					"col": 19,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 26,
+					"col": 26,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/trash/[[photos=photos]]/[[assetId=id]]/+page.svelte",
+					"line": 33,
+					"col": 8,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/user-settings/FeatureSettings.svelte",
+					"line": 32,
+					"col": 53,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/workflows/[workflowId]/WorkflowJsonEditor.svelte",
+					"line": 31,
+					"col": 41,
+					"message": "This reference only captures the initial value of `jsonContent`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/AuthSettings.svelte",
+					"line": 24,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/BackupSettings.svelte",
+					"line": 18,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/FFmpegSettings.svelte",
+					"line": 31,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/ImageSettings.svelte",
+					"line": 18,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/IntegrityChecksSettings.svelte",
+					"line": 18,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/JobSettings.svelte",
+					"line": 15,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/LibrarySettings.svelte",
+					"line": 19,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/LoggingSettings.svelte",
+					"line": 15,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/MachineLearningSettings.svelte",
+					"line": 21,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/MapSettings.svelte",
+					"line": 18,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/NewVersionCheckSettings.svelte",
+					"line": 15,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/NightlyTasksSettings.svelte",
+					"line": 15,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/NotificationSettings.svelte",
+					"line": 20,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/ServerSettings.svelte",
+					"line": 15,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/ThemeSettings.svelte",
+					"line": 13,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/TrashSettings.svelte",
+					"line": 15,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/UserSettings.svelte",
+					"line": 14,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "ERROR",
+					"file": "src/routes/auth/logout/page.spec.ts",
+					"line": 11,
+					"col": 16,
+					"message": "Argument of type '__sveltets_2_IsomorphicComponent<Record<string, never>, { [evt: string]: CustomEvent<any>; }, {}, {}, string>' is not assignable to parameter of type 'PageComponent'."
+				}
+			],
+			"summary": {
+				"files": 2764,
+				"errors": 3,
+				"warnings": 86,
+				"filesWithProblems": 54
+			}
+		},
+		{
+			"tool": "svelte-check-native",
+			"version": "1.17.0",
+			"ms": 1262,
+			"diagnostics": [
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AddUsersModal.svelte",
+					"line": 31,
+					"col": 29,
+					"message": "This reference only captures the initial value of `usersQuery`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AlbumEditModal.svelte",
+					"line": 17,
+					"col": 26,
+					"message": "This reference only captures the initial value of `album`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AlbumEditModal.svelte",
+					"line": 18,
+					"col": 28,
+					"message": "This reference only captures the initial value of `album`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/ApiKeyUpdateModal.svelte",
+					"line": 24,
+					"col": 21,
+					"message": "This reference only captures the initial value of `apiKey`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/ApiKeyUpdateModal.svelte",
+					"line": 25,
+					"col": 65,
+					"message": "This reference only captures the initial value of `apiKey`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AssetChangeDateModal.svelte",
+					"line": 23,
+					"col": 29,
+					"message": "This reference only captures the initial value of `initialDate`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AssetChangeDateModal.svelte",
+					"line": 26,
+					"col": 52,
+					"message": "This reference only captures the initial value of `initialDate`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AssetChangeDateModal.svelte",
+					"line": 26,
+					"col": 65,
+					"message": "This reference only captures the initial value of `initialTimeZone`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AssetChangeDateModal.svelte",
+					"line": 26,
+					"col": 95,
+					"message": "This reference only captures the initial value of `selectedDate`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/AssetSelectionChangeDateModal.svelte",
+					"line": 26,
+					"col": 29,
+					"message": "This reference only captures the initial value of `initialDate`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/GeolocationPointPickerModal.svelte",
+					"line": 50,
+					"col": 42,
+					"message": "This reference only captures the initial value of `initialPoint`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/GeolocationPointPickerModal.svelte",
+					"line": 50,
+					"col": 58,
+					"message": "This reference only captures the initial value of `assetPoint`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/GeolocationPointPickerModal.svelte",
+					"line": 51,
+					"col": 21,
+					"message": "This reference only captures the initial value of `point`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/GeolocationPointPickerModal.svelte",
+					"line": 52,
+					"col": 23,
+					"message": "This reference only captures the initial value of `point`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/LibraryExclusionPatternEditModal.svelte",
+					"line": 16,
+					"col": 25,
+					"message": "This reference only captures the initial value of `oldValue`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/LibraryFolderEditModal.svelte",
+					"line": 17,
+					"col": 25,
+					"message": "This reference only captures the initial value of `oldValue`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/PasskeyUpdateModal.svelte",
+					"line": 15,
+					"col": 21,
+					"message": "This reference only captures the initial value of `passkey`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/PersonBulkShareModal.svelte",
+					"line": 41,
+					"col": 23,
+					"message": "This reference only captures the initial value of `users`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/PersonBulkShareModal.svelte",
+					"line": 43,
+					"col": 31,
+					"message": "This reference only captures the initial value of `users`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/PersonEditModal.svelte",
+					"line": 18,
+					"col": 21,
+					"message": "This reference only captures the initial value of `person`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/PersonEditModal.svelte",
+					"line": 19,
+					"col": 26,
+					"message": "This reference only captures the initial value of `person`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/ServerAboutModal.svelte",
+					"line": 77,
+					"col": 49,
+					"message": "This reference only captures the initial value of `item`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagCreateModal.svelte",
+					"line": 18,
+					"col": 25,
+					"message": "This reference only captures the initial value of `baseTag`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagCreateModal.svelte",
+					"line": 18,
+					"col": 44,
+					"message": "This reference only captures the initial value of `baseTag`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagEditModal.svelte",
+					"line": 20,
+					"col": 25,
+					"message": "This reference only captures the initial value of `tag`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagEditModal.svelte",
+					"line": 21,
+					"col": 24,
+					"message": "This reference only captures the initial value of `tag`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagEditModal.svelte",
+					"line": 22,
+					"col": 24,
+					"message": "This reference only captures the initial value of `tag`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagEditModal.svelte",
+					"line": 23,
+					"col": 50,
+					"message": "This reference only captures the initial value of `tagName`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/TagEditModal.svelte",
+					"line": 23,
+					"col": 79,
+					"message": "This reference only captures the initial value of `tagName`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/WorkflowDuplicateModal.svelte",
+					"line": 17,
+					"col": 21,
+					"message": "This reference only captures the initial value of `workflow`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/WorkflowDuplicateModal.svelte",
+					"line": 18,
+					"col": 28,
+					"message": "This reference only captures the initial value of `workflow`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/WorkflowDuplicateModal.svelte",
+					"line": 19,
+					"col": 41,
+					"message": "This reference only captures the initial value of `workflow`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/WorkflowEditStepModal.svelte",
+					"line": 23,
+					"col": 47,
+					"message": "This reference only captures the initial value of `step`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/WorkflowEditStepModal.svelte",
+					"line": 24,
+					"col": 37,
+					"message": "This reference only captures the initial value of `step`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/modals/WorkflowTriggerPicker.svelte",
+					"line": 15,
+					"col": 25,
+					"message": "This reference only captures the initial value of `initialSelected`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 50,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 57,
+					"col": 7,
+					"message": "This reference only captures the initial value of `preselectDate`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 57,
+					"col": 60,
+					"message": "This reference only captures the initial value of `configToEdit`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 58,
+					"col": 5,
+					"message": "This reference only captures the initial value of `configToEdit`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 58,
+					"col": 5,
+					"message": "This reference only captures the initial value of `configToEdit`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 59,
+					"col": 5,
+					"message": "This reference only captures the initial value of `configToEdit`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 59,
+					"col": 5,
+					"message": "This reference only captures the initial value of `configToEdit`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 70,
+					"col": 31,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/admin-settings/StorageTemplateSettings.svelte",
+					"line": 114,
+					"col": 34,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/album-page/AlbumViewer.svelte",
+					"line": 36,
+					"col": 17,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/asset-viewer/ActivityViewer.svelte",
+					"line": 54,
+					"col": 52,
+					"message": "This reference only captures the initial value of `assetId`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "ERROR",
+					"file": "src/lib/components/asset-viewer/PhotoSphereViewerAdapter.svelte",
+					"line": 150,
+					"col": 11,
+					"message": "Type 'number[][]' is not assignable to type 'PanoramaPosition[][] | [number, number][][] | PanoramaPosition[] | [number, number][] | undefined'."
+				},
+				{
+					"level": "ERROR",
+					"file": "src/lib/components/asset-viewer/PhotoSphereViewerAdapter.svelte",
+					"line": 156,
+					"col": 11,
+					"message": "Type 'number[][]' is not assignable to type 'PanoramaPosition[][] | [number, number][][] | PanoramaPosition[] | [number, number][] | undefined'."
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/maintenance/MaintenanceBackupEntry.svelte",
+					"line": 19,
+					"col": 59,
+					"message": "This reference only captures the initial value of `filename`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/pages/SharedLinkPage.svelte",
+					"line": 33,
+					"col": 66,
+					"message": "This reference only captures the initial value of `data`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/pages/SharedLinkPage.svelte",
+					"line": 38,
+					"col": 7,
+					"message": "This reference only captures the initial value of `passwordRequired`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/people/+page.svelte",
+					"line": 41,
+					"col": 27,
+					"message": "This reference only captures the initial value of `data`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/places/PlacesCardGroup.svelte",
+					"line": 42,
+					"col": 23,
+					"message": "This reference only captures the initial value of `item`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/user-settings/FeatureSettings.svelte",
+					"line": 32,
+					"col": 53,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/AuthSettings.svelte",
+					"line": 24,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/BackupSettings.svelte",
+					"line": 18,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/FFmpegSettings.svelte",
+					"line": 31,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/ImageSettings.svelte",
+					"line": 18,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/IntegrityChecksSettings.svelte",
+					"line": 18,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/JobSettings.svelte",
+					"line": 15,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/LibrarySettings.svelte",
+					"line": 19,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/LoggingSettings.svelte",
+					"line": 15,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/MachineLearningSettings.svelte",
+					"line": 21,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/MapSettings.svelte",
+					"line": 18,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/NewVersionCheckSettings.svelte",
+					"line": 15,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/NightlyTasksSettings.svelte",
+					"line": 15,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/NotificationSettings.svelte",
+					"line": 20,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/ServerSettings.svelte",
+					"line": 15,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/ThemeSettings.svelte",
+					"line": 13,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/TrashSettings.svelte",
+					"line": 15,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/admin/system-settings/UserSettings.svelte",
+					"line": 14,
+					"col": 39,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/assets/thumbnail/VideoThumbnail.svelte",
+					"line": 32,
+					"col": 33,
+					"message": "This reference only captures the initial value of `durationInSeconds`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/maintenance/integrity/IntegrityReportTableItem.svelte",
+					"line": 19,
+					"col": 60,
+					"message": "This reference only captures the initial value of `id`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/maintenance/integrity/IntegrityReportTableItem.svelte",
+					"line": 20,
+					"col": 80,
+					"message": "This reference only captures the initial value of `reportType`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/shared-components/progress-bar/ProgressBar.svelte",
+					"line": 37,
+					"col": 30,
+					"message": "This reference only captures the initial value of `duration`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/shared-components/search-bar/SearchPeopleSection.svelte",
+					"line": 21,
+					"col": 23,
+					"message": "This reference only captures the initial value of `parentPromise`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/shared-components/search-bar/SearchPeopleSection.svelte",
+					"line": 21,
+					"col": 50,
+					"message": "This reference only captures the initial value of `selectedPeople`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/timeline/actions/TimelineKeyboardActions.svelte",
+					"line": 99,
+					"col": 53,
+					"message": "This reference only captures the initial value of `scrollToAsset`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/lib/components/timeline/actions/TimelineKeyboardActions.svelte",
+					"line": 100,
+					"col": 59,
+					"message": "This reference only captures the initial value of `scrollToAsset`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/workflows/[workflowId]/WorkflowJsonEditor.svelte",
+					"line": 31,
+					"col": 41,
+					"message": "This reference only captures the initial value of `jsonContent`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/trash/[[photos=photos]]/[[assetId=id]]/+page.svelte",
+					"line": 33,
+					"col": 8,
+					"message": "This reference only captures the initial value of `config`. Did you mean to reference it inside a closure instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/people/[personId]/[[photos=photos]]/[[assetId=id]]/UnmergeFaceSelector.svelte",
+					"line": 39,
+					"col": 60,
+					"message": "This reference only captures the initial value of `assetIds`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 19,
+					"col": 28,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 20,
+					"col": 30,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 21,
+					"col": 28,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 22,
+					"col": 29,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 23,
+					"col": 25,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 24,
+					"col": 21,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 25,
+					"col": 19,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "WARNING",
+					"file": "src/routes/(user)/shared-links/(list)/[id]/edit/+page.svelte",
+					"line": 26,
+					"col": 26,
+					"message": "This reference only captures the initial value of `sharedLink`. Did you mean to reference it inside a `$derived(...)` instead?"
+				},
+				{
+					"level": "ERROR",
+					"file": "src/lib/services/album.service.ts",
+					"line": 69,
+					"col": 9,
+					"message": "Type '(users: UserResponseDto[]) => Promise<void | AlbumResponseDto>' is not assignable to type '(users: UserResponseDto[]) => Promise<boolean | undefined>'."
+				},
+				{
+					"level": "ERROR",
+					"file": "src/routes/auth/logout/page.spec.ts",
+					"line": 11,
+					"col": 16,
+					"message": "Argument of type '$$IsomorphicComponent' is not assignable to parameter of type 'PageComponent'."
+				},
+				{
+					"level": "ERROR",
+					"file": "src/routes/page.spec.ts",
+					"line": 18,
+					"col": 18,
+					"message": "Argument of type '$$IsomorphicComponent' is not assignable to parameter of type 'PageComponent'."
+				}
+			],
+			"summary": {
+				"files": 492,
+				"errors": 5,
+				"warnings": 88,
+				"filesWithProblems": 55
+			}
+		}
+	]
+}

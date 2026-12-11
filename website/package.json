@@ -1,0 +1,23 @@
+{
+  "private": true,
+  "name": "svelte-check-native-website",
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-static": "^4.0.1",
+    "@sveltejs/kit": "^3.5.2",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@typescript/native-preview": "^7.0.0-dev.20260707.2",
+    "svelte": "^5.60.2",
+    "svelte-check-native": "^1.17.0",
+    "typescript": "6",
+    "vite": "^8.4.2"
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  }
+}

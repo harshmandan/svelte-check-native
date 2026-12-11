@@ -191,7 +191,6 @@
 		pick?.focus();
 	}
 
-	const fmt = new Intl.NumberFormat('en');
 	const busy = $derived(phase === 'running');
 	const short = source.sha.slice(0, 7);
 </script>
@@ -215,8 +214,7 @@
 			</div>
 			<nav>
 				<button class="link" popovertarget="install">[ npm ]</button>
-				<a href={REPO_URL} target="_blank" rel="noopener">[ github ]</a>
-				{#if data.stars !== null}<span class="dim" aria-label="{fmt.format(data.stars)} stars">★ {fmt.format(data.stars)}</span>{/if}
+				<a href={REPO_URL} target="_blank" rel="noopener">[ ★ star on github ]</a>
 			</nav>
 		</div>
 		<p>

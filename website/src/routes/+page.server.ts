@@ -1,5 +1,4 @@
-// Prerendered: the counts are read once, when the site is built.
-const REPO = 'harshmandan/svelte-check-native';
+// Prerendered: the latest version is read once, when the site is built.
 const PKG = 'svelte-check-native';
 
 async function json(url: string): Promise<any> {
@@ -12,12 +11,8 @@ async function json(url: string): Promise<any> {
 }
 
 export async function load() {
-	const [repo, latest] = await Promise.all([
-		json(`https://api.github.com/repos/${REPO}`),
-		json(`https://registry.npmjs.org/${PKG}/latest`)
-	]);
+	const latest = await json(`https://registry.npmjs.org/${PKG}/latest`);
 	return {
-		version: typeof latest?.version === 'string' ? latest.version : null,
-		stars: typeof repo?.stargazers_count === 'number' ? repo.stargazers_count : null
+		version: typeof latest?.version === 'string' ? latest.version : null
 	};
 }

@@ -407,26 +407,64 @@ no-op on this machine.
    arrow contextual typing so `({detail}) => …` destructures without
    implicit-any.
 
-   Overlay default exports use the `$$IsomorphicComponent` interface
-   pattern (post-iso-port, since v0.6 — see commit `8de67ec0`):
+   A TypeScript overlay's default export takes one of three shapes,
+   chosen as upstream's `addComponentExport.ts` chooses
+   (`crates/emit/src/default_export.rs`). P/E/S/B/X are the render
+   function's surfaces, `Awaited<ReturnType<typeof $$render>>['props'
+   | 'events' | 'slots' | 'bindings' | 'exports']`.
 
-   ```ts
-   interface $$IsomorphicComponent {
-     new (options: ComponentConstructorOptions<P>): SvelteComponent<P, E, S> & { $$bindings?: B } & X;
-     (internal: unknown, props: P): X & { $set?: any; $on?: any };
-     z_$$bindings?: B;
-   }
-   const __svn_component_default: $$IsomorphicComponent = null as any;
-   type __svn_component_default = InstanceType<typeof __svn_component_default>;
-   export default __svn_component_default;
-   ```
+   - **Runes component, not generic, no slots, no events:** Svelte's
+     own `Component<P, X, B>`, callable only (upstream's
+     `__sveltets_2_fn_component`). User code such as `Parameters<typeof
+     Comp>` or `(typeof Comp)[]` needs the missing `new` signature.
 
-   Where P/E/S/B/X project from `Awaited<ReturnType<typeof
-   $$render>>['props' | 'events' | 'slots' | 'bindings' | 'exports']`.
-   Mirrors upstream svelte2tsx `addComponentExport.ts:170-179`
-   byte-for-byte. The `& { $set?: any; $on?: any }` on the callable
-   is what makes our return assignable to a user-declared bare
-   `Component<{}>` target.
+     ```ts
+     const __svn_component_default: import('svelte').Component<P, X, B> = null as any;
+     ```
+
+   - **Any other non-generic component:** a call to the shim's
+     `__svn_isomorphic_component` (upstream's
+     `__sveltets_2_isomorphic_component(propDef)`). The result is the
+     global `__SvnIsomorphicComponent` interface, constructible like a
+     Svelte 4 class and callable like a Svelte 5 function.
+
+     ```ts
+     const __svn_component_default = __svn_isomorphic_component(null as any as {
+       props: P; events: E; slots: S; exports: X; bindings: B; typedEvents?: E });
+     type __svn_component_default = InstanceType<typeof __svn_component_default>;
+     export default __svn_component_default;
+     ```
+
+     Keep the surfaces inside the call's argument. tsgo builds the
+     const's type from the global interface, so a `declaration` project
+     can name it from any module that re-exports the component, and a
+     prop typed by a component-local interface fails as TS4025 on the
+     unmapped const (dropped, as upstream's is). Written as an
+     annotation or a type argument, the declaration writer reads
+     `typeof $$render` instead: TS4023 in the importer and TS4060 at
+     the `<script>` tag (`design/declaration_default_export/`).
+     `typedEvents` carries the `readonly __svn_events` marker that
+     `__svn_ensure_component` narrows `$on` with.
+
+   - **Generic component:** a local `$$IsomorphicComponent` interface
+     with the generics on its signatures (upstream
+     `addComponentExport.ts:170-179`):
+
+     ```ts
+     interface $$IsomorphicComponent {
+       new <T>(options: ComponentConstructorOptions<P>): SvelteComponent<P, E, S> & { $$bindings?: B } & X;
+       <T>(internal: unknown, props: P): X & { $set?: any; $on?: any };
+       z_$$bindings?: B;
+     }
+     const __svn_component_default: $$IsomorphicComponent = null as any;
+     type __svn_component_default<T> = InstanceType<typeof __svn_component_default<T>>;
+     export default __svn_component_default;
+     ```
+
+   In both isomorphic shapes the callable's `& { $set?: any; $on?:
+   any }` is what makes the component assignable to a user-declared
+   bare `Component<{}>`. The JavaScript overlay writes the same choice
+   in JSDoc (`Component<…>` or the shim's `__SvnIsomorphicComponent<…>`).
 
    `__svn_ensure_component` is a single conditional-return overload
    (also post-iso-port) that returns `T` directly when T is newable,

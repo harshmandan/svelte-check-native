@@ -240,21 +240,6 @@
 						{@const done = laneDone(lane)}
 						<div class="box lane" class:native={lane.tool === 'svelte-check-native'}>
 							<h3 class="legend">{lane.tool} <span class="dim">{lane.version}</span></h3>
-							<div class="status">
-								<span class="time">{seconds(phase === 'typing' ? 0 : laneTime(lane))}</span>
-								<span class="bar" aria-hidden="true"
-									>{bar(phase === 'typing' ? 0 : laneTime(lane), slowest, 24)}</span
-								>
-								<span class="state">
-									{#if phase === 'typing'}
-										<span class="dim">waiting</span>
-									{:else if !done}
-										{SPINNER[Math.floor(elapsed / 90) % 4]} checking
-									{:else}
-										done
-									{/if}
-								</span>
-							</div>
 							<ol class="out" bind:this={panes[i]}>
 								{#each lane.diagnostics.slice(0, shown(lane)) as d, n (n)}
 									<li class={d.level === 'ERROR' ? 'err' : 'warn'}>
@@ -263,7 +248,28 @@
 									</li>
 								{/each}
 							</ol>
-							<p class="found">{printed(lane) ? found(lane) : '\u00a0'}</p>
+							{#if printed(lane)}
+								<p class="status found">
+									<span class="time">{seconds(ms(lane))}</span>
+									<span>{found(lane)}</span>
+								</p>
+							{:else}
+								<div class="status">
+									<span class="time">{seconds(phase === 'typing' ? 0 : laneTime(lane))}</span>
+									<span class="bar" aria-hidden="true"
+										>{bar(phase === 'typing' ? 0 : laneTime(lane), slowest, 24)}</span
+									>
+									<span class="state">
+										{#if phase === 'typing'}
+											<span class="dim">waiting</span>
+										{:else if !done}
+											{SPINNER[Math.floor(elapsed / 90) % 4]} checking
+										{:else}
+											done
+										{/if}
+									</span>
+								</div>
+							{/if}
 						</div>
 					{/each}
 				</div>
@@ -542,7 +548,7 @@
 	}
 	.lane {
 		display: grid;
-		grid-template-rows: auto 1fr auto;
+		grid-template-rows: 1fr auto;
 		gap: 0.6lh;
 		min-height: 0;
 	}
@@ -551,6 +557,8 @@
 	}
 	.status {
 		display: flex;
+		border-top: 1px dashed var(--line);
+		padding-top: 0.4lh;
 		gap: 1.5ch;
 		white-space: nowrap;
 		overflow: hidden;
@@ -593,10 +601,7 @@
 	.loc {
 		color: var(--dim);
 	}
-	.found {
-		border-top: 1px dashed var(--line);
-		padding-top: 0.4lh;
-		white-space: nowrap;
+	.found > :last-child {
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}

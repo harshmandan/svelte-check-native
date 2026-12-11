@@ -3117,7 +3117,7 @@ impl<'b> ScriptWalker<'b> {
                 }
                 self.with_function(|w| {
                     for p in &f.params.items {
-                        w.declare_pattern(&p.pattern, DeclarationKind::Param);
+                        w.declare_param(p);
                     }
                     if let Some(rest) = &f.params.rest {
                         w.declare_pattern(&rest.rest.argument, DeclarationKind::RestParam);
@@ -3184,7 +3184,7 @@ impl<'b> ScriptWalker<'b> {
                             }
                             self.with_function(|w| {
                                 for p in &f.params.items {
-                                    w.declare_pattern(&p.pattern, DeclarationKind::Param);
+                                    w.declare_param(p);
                                 }
                                 if let Some(rest) = &f.params.rest {
                                     w.declare_pattern(
@@ -3393,7 +3393,7 @@ impl<'b> ScriptWalker<'b> {
                     Ed::FunctionDeclaration(f) => {
                         self.with_function(|w| {
                             for p in &f.params.items {
-                                w.declare_pattern(&p.pattern, DeclarationKind::Param);
+                                w.declare_param(p);
                             }
                             if let Some(rest) = &f.params.rest {
                                 w.declare_pattern(&rest.rest.argument, DeclarationKind::RestParam);
@@ -3848,7 +3848,7 @@ impl<'b> ScriptWalker<'b> {
                     self.with_function(|w| {
                         if let Some(body) = &md.value.body {
                             for p in &md.value.params.items {
-                                w.declare_pattern(&p.pattern, DeclarationKind::Param);
+                                w.declare_param(p);
                             }
                             if let Some(rest) = &md.value.params.rest {
                                 w.declare_pattern(&rest.rest.argument, DeclarationKind::RestParam);
@@ -4298,6 +4298,17 @@ impl<'b> ScriptWalker<'b> {
         );
     }
 
+    /// Declare a function parameter and walk its default value. oxc keeps
+    /// the default of `(x = y) => …` in `FormalParameter::initializer`,
+    /// beside the pattern rather than as an `AssignmentPattern` in it, so
+    /// `y` is only a reference if this walk reads it.
+    fn declare_param(&mut self, p: &oxc_ast::ast::FormalParameter<'_>) {
+        self.declare_pattern(&p.pattern, DeclarationKind::Param);
+        if let Some(default) = &p.initializer {
+            self.visit_expr(default);
+        }
+    }
+
     /// Walk the default-value expressions in an `AssignmentPattern`
     /// subtree. Callers drive this after bumping `rune_bump` so the
     /// references inside capture the elevated `function_depth_at_use`.
@@ -4371,7 +4382,7 @@ impl<'b> ScriptWalker<'b> {
             Expression::ArrowFunctionExpression(arr) => {
                 self.with_function(|w| {
                     for p in &arr.params.items {
-                        w.declare_pattern(&p.pattern, DeclarationKind::Param);
+                        w.declare_param(p);
                     }
                     if let Some(rest) = &arr.params.rest {
                         w.declare_pattern(&rest.rest.argument, DeclarationKind::RestParam);
@@ -4623,7 +4634,7 @@ impl<'b> ScriptWalker<'b> {
                 );
             }
             for p in &f.params.items {
-                w.declare_pattern(&p.pattern, DeclarationKind::Param);
+                w.declare_param(p);
             }
             if let Some(rest) = &f.params.rest {
                 w.declare_pattern(&rest.rest.argument, DeclarationKind::RestParam);

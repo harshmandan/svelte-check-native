@@ -1,0 +1,5 @@
+{
+    "errors": [],
+    "warnings": [],
+    "_note": "An `export let` read only as a function parameter's default value (`(x = flag) => …`, `function f(y = flag)`) is used, so Svelte's `export_let_unused` warning must not fire. oxc stores a parameter default beside the binding pattern (`FormalParameter::initializer`), not as an `AssignmentPattern` inside it, so a walk that only visits the pattern misses the read. Verified against svelte-check 4.7.9 --tsgo: 0 warnings."
+}

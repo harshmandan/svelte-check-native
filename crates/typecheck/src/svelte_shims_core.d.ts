@@ -39,9 +39,6 @@
 
 // ---------- helpers used by emit ----------
 
-/** Minimal shape of a Svelte store. */
-type __SvnStore<T> = { subscribe: (run: (value: T) => any, invalidate?: any) => any };
-
 /**
  * Value of a store, for the `$store` auto-subscription declaration
  * emit appends after the store's own declaration:
@@ -52,14 +49,14 @@ type __SvnStore<T> = { subscribe: (run: (value: T) => any, invalidate?: any) => 
  * fails the call — inside the ignore region emit wraps it in, which
  * leaves `$foo` as `any`.
  */
-declare function __svn_store_get<T = any>(store: __SvnStore<T>): T;
-declare function __svn_store_get<Store extends __SvnStore<any> | undefined | null>(
+declare function __svn_store_get<T = any>(store: SvelteStore<T>): T;
+declare function __svn_store_get<Store extends SvelteStore<any> | undefined | null>(
     store: Store
-): Store extends __SvnStore<infer T> ? T : Store;
-declare function __sveltets_2_store_get<T = any>(store: __SvnStore<T>): T;
-declare function __sveltets_2_store_get<Store extends __SvnStore<any> | undefined | null>(
+): Store extends SvelteStore<infer T> ? T : Store;
+declare function __sveltets_2_store_get<T = any>(store: SvelteStore<T>): T;
+declare function __sveltets_2_store_get<Store extends SvelteStore<any> | undefined | null>(
     store: Store
-): Store extends __SvnStore<infer T> ? T : Store;
+): Store extends SvelteStore<infer T> ? T : Store;
 
 /**
  * `$$slots`: one `boolean` per slot the template declares, keyed by the

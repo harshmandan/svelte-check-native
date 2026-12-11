@@ -6,6 +6,20 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Components of other workspace packages are typed only when asked
+  for**, with `--external-components` or `SVN_EXTERNAL_COMPONENTS`.
+  Since 1.13.0 they were typed by default, as the default `svelte-check`
+  engine types them. `svelte-check --tsgo` does not, and the extra type
+  checking is expensive: on a 1,000-component monorepo app the check took
+  11.4s with them and 2.9s without, most of it one prop whose type
+  TypeScript needs 8s to compare. A plain run now reports what
+  `svelte-check --tsgo` reports for these imports: `Cannot find module`
+  for a package export that points at a `.svelte` file, and `any` for a
+  component reached by a relative path or a barrel. The other checks that
+  follow the default engine stay on.
+
 ### Fixed
 
 - **Large programs no longer run TypeScript against a 4 GiB memory

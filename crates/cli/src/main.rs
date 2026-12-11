@@ -247,6 +247,16 @@ struct Cli {
     /// see the `svn-enhance` crate docs.
     #[arg(long = "disable-enhance", default_value_t = false)]
     disable_enhance: bool,
+
+    /// TSGO-ENHANCEMENT: type the `.svelte` components the project
+    /// imports from other workspace packages, as the default
+    /// `svelte-check` engine does (`svelte-check --tsgo` leaves them
+    /// unresolved or `any`). Off by default: their props are then
+    /// type-checked at every use, which can take far longer than the
+    /// rest of the run. Also settable via the `SVN_EXTERNAL_COMPONENTS`
+    /// env var. `--disable-enhance` wins over it.
+    #[arg(long = "external-components", default_value_t = false)]
+    external_components: bool,
 }
 
 /// Stack for each thread the check runs on. The script parser and the
@@ -715,6 +725,8 @@ fn run() -> ExitCode {
         cli.include_suggestions,
         // TSGO-ENHANCEMENT: kill-switch — flag OR env var.
         cli.disable_enhance || std::env::var_os("SVN_DISABLE_ENHANCE").is_some(),
+        // TSGO-ENHANCEMENT: opt-in — flag OR env var.
+        cli.external_components || std::env::var_os("SVN_EXTERNAL_COMPONENTS").is_some(),
         cli.config.as_ref().and(analysed_config.as_deref()),
     )
 }
@@ -2231,6 +2243,7 @@ fn run_typecheck(
     bridge_config: &svn_svelte_compiler::BridgeConfig,
     include_suggestions: bool,
     disable_enhance: bool,
+    typed_external_components: bool,
     explicit_config: Option<&Path>,
 ) -> ExitCode {
     match check_project(
@@ -2247,6 +2260,7 @@ fn run_typecheck(
         bridge_config,
         include_suggestions,
         disable_enhance,
+        typed_external_components,
         explicit_config,
     ) {
         Ok(run) => render_runs(
@@ -2288,6 +2302,7 @@ fn check_project(
     bridge_config: &svn_svelte_compiler::BridgeConfig,
     include_suggestions: bool,
     disable_enhance: bool,
+    typed_external_components: bool,
     // `--config`: the language server looks it up for every component
     // below the tsconfig's directory.
     explicit_config: Option<&Path>,
@@ -2510,6 +2525,7 @@ fn check_project(
             &format!("{sources:?}"),
             &overrides.join(","),
             &format!("{ignore_node_modules_warnings} {include_suggestions} {disable_enhance}"),
+            &format!("{typed_external_components}"),
             &format!("{explicit_config:?}"),
             &format!("{kit_files_settings:?}"),
             &format!("{}", svn_typecheck::incremental()),
@@ -2965,8 +2981,10 @@ fn check_project(
                 })
                 .collect()
         };
+        // TSGO-ENHANCEMENT: asked for with `--external-components`; a
+        // run without it leaves them as `--tsgo` leaves them.
         let mut external_components =
-            if disable_enhance {
+            if disable_enhance || !typed_external_components {
                 svn_enhance::ExternalComponents::default()
             } else {
                 let mut entries: Vec<(PathBuf, Vec<String>)> = svelte_sources
@@ -3131,7 +3149,7 @@ fn check_project(
         // component outside the workspace (`exports` → `./src/X.svelte`)
         // reaches its generated types through overlay `paths`. Set
         // before the stubs below, which add aliases of their own.
-        if !disable_enhance {
+        if !disable_enhance && typed_external_components {
             session.set_path_aliases(external_components.aliases);
             session.set_external_roots(external_components.roots);
         }
@@ -3882,6 +3900,15 @@ mod tests {
         let cli = Cli::try_parse_from(["svelte-check-native", "--disable-enhance"])
             .expect("--disable-enhance parses");
         assert!(cli.disable_enhance);
+    }
+
+    #[test]
+    fn external_components_flag_is_parsed() {
+        let default = Cli::try_parse_from(["svelte-check-native"]).expect("parses");
+        assert!(!default.external_components);
+        let cli = Cli::try_parse_from(["svelte-check-native", "--external-components"])
+            .expect("--external-components parses");
+        assert!(cli.external_components);
     }
 
     // ---- parse_diagnostic_sources ----

@@ -92,7 +92,11 @@ it stays cleanly excisable. Do NOT scatter these divergences into the
 core crates — they go in `crates/enhance`, marked. A runtime kill-switch
 (`--disable-enhance` flag / `SVN_DISABLE_ENHANCE` env var) turns the whole
 layer off without recompiling — a safety valve since it diverges from
-upstream. One enhancement lives outside that crate because it is overlay
+upstream. One enhancement is opt-in instead (`--external-components` /
+`SVN_EXTERNAL_COMPONENTS`): typing the components imported from other
+workspace packages. It makes TypeScript check their props at every use,
+which cost 8.5s of an 11.4s run on one monorepo, so a plain run leaves
+them as `--tsgo` does. One enhancement lives outside that crate because it is overlay
 plumbing: the `$types.d.ts` mirror (`crates/typecheck/src/kit_types_mirror.rs`),
 which types a route's `data` through a JavaScript `+page.js` /
 `+layout.js` load function as the default engine does (`--tsgo` reads

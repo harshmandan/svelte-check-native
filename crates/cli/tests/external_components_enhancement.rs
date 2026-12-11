@@ -120,6 +120,7 @@ fn check(root: &Path, extra: &[&str]) -> (Vec<(String, u64, u64, String)>, Strin
         .args(extra)
         .env("TSGO_BIN", tsgo.path)
         .env_remove("SVN_DISABLE_ENHANCE")
+        .env_remove("SVN_EXTERNAL_COMPONENTS")
         .output()
         .expect("run svelte-check-native");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -166,7 +167,7 @@ fn tsgo_output() -> Vec<(String, u64, u64, String)> {
 #[test]
 fn components_from_another_package_are_typed() {
     let dir = monorepo(&[]);
-    let (diagnostics, completed) = check(dir.path(), &[]);
+    let (diagnostics, completed) = check(dir.path(), &["--external-components"]);
     // The deliberate mistake (`key` is a `string`), and LinkList's own.
     let link_list = (
         "../../packages/ui/src/LinkList.svelte".to_string(),
@@ -181,10 +182,46 @@ fn components_from_another_package_are_typed() {
     );
 }
 
+/// Typing another package's components is asked for; a plain run
+/// reports what `svelte-check --tsgo` reports.
+#[test]
+fn the_default_run_keeps_the_tsgo_output() {
+    let dir = monorepo(&[]);
+    let (diagnostics, _) = check(dir.path(), &[]);
+    assert_eq!(diagnostics, tsgo_output());
+}
+
+/// The environment variable asks for it as the flag does.
+#[test]
+fn the_environment_variable_types_them_too() {
+    let dir = monorepo(&[]);
+    let by_flag = check(dir.path(), &["--external-components"]);
+    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repo_root = crate_dir.parent().and_then(Path::parent).unwrap();
+    let tsgo = svn_typecheck::discover(repo_root).expect("native TypeScript");
+    let output = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+        .args(["--workspace", dir.path().join("apps/web").to_str().unwrap()])
+        .args(["--output", "machine-verbose"])
+        .env("TSGO_BIN", tsgo.path)
+        .env_remove("SVN_DISABLE_ENHANCE")
+        .env("SVN_EXTERNAL_COMPONENTS", "1")
+        .output()
+        .expect("run svelte-check-native");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let completed = stdout.lines().last().unwrap_or_default();
+    assert!(
+        completed.ends_with(&by_flag.1),
+        "{completed} vs {}",
+        by_flag.1
+    );
+    assert_ne!(by_flag.0, tsgo_output());
+}
+
+/// `--disable-enhance` wins over the flag.
 #[test]
 fn disable_enhance_keeps_the_tsgo_output() {
     let dir = monorepo(&[]);
-    let (diagnostics, _) = check(dir.path(), &["--disable-enhance"]);
+    let (diagnostics, _) = check(dir.path(), &["--external-components", "--disable-enhance"]);
     assert_eq!(diagnostics, tsgo_output());
 }
 
@@ -207,7 +244,7 @@ fn a_component_with_its_own_declaration_is_left_to_it() {
              <Exported keys={['a']} href={(key) => key.toUpperCase()} />\n",
         ),
     ]);
-    let (diagnostics, _) = check(dir.path(), &[]);
+    let (diagnostics, _) = check(dir.path(), &["--external-components"]);
     assert_eq!(diagnostics, vec![at(1, 22, "2307"), at(4, 30, "7006")]);
 }
 
@@ -227,7 +264,7 @@ fn a_svelte_only_export_condition_is_not_followed() {
              <Exported keys={['a']} href={(key) => key.toUpperCase()} />\n",
         ),
     ]);
-    let (diagnostics, _) = check(dir.path(), &[]);
+    let (diagnostics, _) = check(dir.path(), &["--external-components"]);
     assert_eq!(diagnostics, vec![at(1, 22, "2307"), at(4, 30, "7006")]);
 }
 
@@ -254,7 +291,7 @@ fn a_javascript_component_gets_the_tsgo_output() {
              <Tag name=\"ok\" onpick={(name) => name.toUpperCase()} />\n",
         ),
     ]);
-    let (diagnostics, _) = check(dir.path(), &[]);
+    let (diagnostics, _) = check(dir.path(), &["--external-components"]);
     assert_eq!(diagnostics, vec![at(1, 17, "2307"), at(4, 24, "7006")]);
 }
 
@@ -272,7 +309,10 @@ fn a_javascript_component_loaded_as_javascript_is_typed() {
          "verbatimModuleSyntax": true, "skipLibCheck": true, "noEmit": true,
          "paths": { "$ui": ["../../packages/ui/src/index.ts"] } },
          "include": ["src/**/*.ts", "src/**/*.svelte"] }"#;
-    for import in ["import { Tag } from '$ui';", "import { Tag } from '@repro/ui';"] {
+    for import in [
+        "import { Tag } from '$ui';",
+        "import { Tag } from '@repro/ui';",
+    ] {
         let page = format!(
             "<script lang=\"ts\">\n\t{import}\n</script>\n\n\
              <Tag name=\"ok\" onpick={{(name) => name.toUpperCase()}} />\n"
@@ -286,7 +326,7 @@ fn a_javascript_component_loaded_as_javascript_is_typed() {
             ("apps/web/tsconfig.json", tsconfig),
             ("apps/web/src/routes/Page.svelte", &page),
         ]);
-        let (diagnostics, _) = check(dir.path(), &[]);
+        let (diagnostics, _) = check(dir.path(), &["--external-components"]);
         assert_eq!(diagnostics, vec![], "{import}");
     }
 }
@@ -335,7 +375,7 @@ fn imports_inside_another_package_resolve_from_that_package() {
              <Exported keys={['a']} href={(text) => text.toFixed()} />\n",
         ),
     ]);
-    let (diagnostics, completed) = check(dir.path(), &[]);
+    let (diagnostics, completed) = check(dir.path(), &["--external-components"]);
     assert_eq!(diagnostics, vec![at(5, 44, "2551")]);
     assert_eq!(
         completed,
@@ -371,7 +411,7 @@ fn a_relative_import_in_another_package_is_not_taken_from_the_app() {
              <Exported kind=\"info\" />\n<Exported kind=\"nope\" />\n",
         ),
     ]);
-    let (diagnostics, completed) = check(dir.path(), &[]);
+    let (diagnostics, completed) = check(dir.path(), &["--external-components"]);
     assert_eq!(diagnostics, vec![at(5, 10, "2322")]);
     assert_eq!(
         completed,
@@ -398,7 +438,7 @@ fn a_component_the_tsconfig_lists_from_another_package_is_checked() {
             "<script lang=\"ts\">\n\tconst ok: string = 'ok';\n</script>\n\n<p>{ok}</p>\n",
         ),
     ]);
-    let (diagnostics, completed) = check(dir.path(), &[]);
+    let (diagnostics, completed) = check(dir.path(), &["--external-components"]);
     assert_eq!(
         diagnostics,
         vec![(
@@ -453,7 +493,7 @@ fn components_at_the_same_path_in_two_packages_keep_their_own_types() {
     ]);
     let link = dir.path().join("apps/web/node_modules/@repro/other");
     std::os::unix::fs::symlink("../../../../packages/other", &link).unwrap();
-    let (diagnostics, completed) = check(dir.path(), &[]);
+    let (diagnostics, completed) = check(dir.path(), &["--external-components"]);
     assert_eq!(diagnostics, vec![at(7, 7, "2322")]);
     assert_eq!(
         completed,
@@ -479,7 +519,7 @@ fn an_app_component_at_the_same_path_as_the_one_it_wraps_is_not_its_own_import()
             "<script lang=\"ts\">\n\timport Wrapper from '../LinkList.svelte';\n</script>\n\n<Wrapper />\n",
         ),
     ]);
-    let (diagnostics, completed) = check(dir.path(), &[]);
+    let (diagnostics, completed) = check(dir.path(), &["--external-components"]);
     assert_eq!(
         diagnostics,
         vec![("src/LinkList.svelte".to_string(), 5, 42, "2551".to_string())]

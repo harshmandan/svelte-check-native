@@ -94,7 +94,8 @@ Exit codes match svelte-check: `0` for a clean run, `1` for errors (or warnings 
 | `--svelte-warnings <native\|bridge>` | Select the native warning pass (default) or the JavaScript compiler bridge. |
 | `--timings` | Show wall-clock timings for each phase. |
 | `--include-suggestions` | Include unused-code and deprecation hints, hidden by default. |
-| `--disable-enhance` | Disable the checks that intentionally follow the default `svelte-check` where its `--tsgo` mode differs: missing `.svelte` imports, components of sibling packages, and route `data` typed through a JavaScript load function. |
+| `--disable-enhance` | Disable the checks that intentionally follow the default `svelte-check` where its `--tsgo` mode differs: missing `.svelte` imports, errors for components that can't be converted, and route `data` typed through a JavaScript load function. |
+| `--external-components` | Type the `.svelte` components imported from other workspace packages, as the default `svelte-check` does. Off by default: `svelte-check --tsgo` leaves them unresolved or `any`, and checking their props can take much longer than the rest of the run. |
 
 ### Environment variables
 
@@ -104,6 +105,7 @@ Exit codes match svelte-check: `0` for a clean run, `1` for errors (or warnings 
 | `SVN_ENGINE=tsrs` | Opt into the [tsrs engine](#faster-type-checking-with-tsrs). |
 | `SVN_DISABLE_REPLAY` | Always run the full check. By default a run with nothing changed since the last one prints that run's stored results. |
 | `SVN_DISABLE_ENHANCE` | Disable the additional checks described under `--disable-enhance`. |
+| `SVN_EXTERNAL_COMPONENTS` | Type components of other workspace packages, as `--external-components` does. |
 | `NO_COLOR` / `FORCE_COLOR` | Disable or force colored output. |
 
 Debugging flags (`--debug-paths`, `--tsgo-version`, `--tsgo-diagnostics`, `--emit-ts`) are described by `--help`. For Android (Termux), see [docs/android.md](./docs/android.md).

@@ -1,0 +1,5 @@
+{
+    "errors": [],
+    "warnings": [],
+    "_note": "Under `declaration: true` every exported value must have a type the declaration writer can name. svelte-check types a non-generic component's default export by calling a global helper on the render result, so the type is built from a global interface: `index.ts` can export a map of components, and a prop typed with an interface local to the component (`Form.svelte`'s `FormValues`) only trips TS4025 on the generated default-export const, which maps to no source position and is dropped. A component-local `$$IsomorphicComponent` interface, or a type annotation that reads `typeof $$render`, would instead report TS4023 in `index.ts` and TS4060 at the `<script>` tag. Verified against svelte-check 4.7.9 --tsgo: 0 errors."
+}

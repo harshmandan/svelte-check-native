@@ -216,7 +216,7 @@
 			<nav>
 				<button class="link" popovertarget="install">[ npm ]</button>
 				<a href={REPO_URL} target="_blank" rel="noopener">[ github ]</a>
-				{#if data.stars !== null}<span class="dim">{fmt.format(data.stars)} stars</span>{/if}
+				{#if data.stars !== null}<span class="dim" aria-label="{fmt.format(data.stars)} stars">* {fmt.format(data.stars)}</span>{/if}
 			</nav>
 		</div>
 		<p>

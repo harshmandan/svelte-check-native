@@ -14,12 +14,7 @@ function $$render_f883cdb2() {
     return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
 }
 $$render_f883cdb2;
-interface $$IsomorphicComponent {
-    new (options: import('svelte').ComponentConstructorOptions<Awaited<ReturnType<typeof $$render_f883cdb2>>['props']>): import('svelte').SvelteComponent<Awaited<ReturnType<typeof $$render_f883cdb2>>['props'], Awaited<ReturnType<typeof $$render_f883cdb2>>['events'], Awaited<ReturnType<typeof $$render_f883cdb2>>['slots']> & { $$bindings?: Awaited<ReturnType<typeof $$render_f883cdb2>>['bindings'] } & Awaited<ReturnType<typeof $$render_f883cdb2>>['exports'];
-    (internal: unknown, props: Awaited<ReturnType<typeof $$render_f883cdb2>>['props'] extends Record<string, never> ? { $$events?: Awaited<ReturnType<typeof $$render_f883cdb2>>['events']; $$slots?: Awaited<ReturnType<typeof $$render_f883cdb2>>['slots'] } : Awaited<ReturnType<typeof $$render_f883cdb2>>['props'] & { $$events?: Awaited<ReturnType<typeof $$render_f883cdb2>>['events']; $$slots?: Awaited<ReturnType<typeof $$render_f883cdb2>>['slots'] }): Awaited<ReturnType<typeof $$render_f883cdb2>>['exports'] & { $set?: any; $on?: any };
-    z_$$bindings?: Awaited<ReturnType<typeof $$render_f883cdb2>>['bindings'];
-}
-const __svn_component_default: $$IsomorphicComponent = null as any;
+const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_f883cdb2>>['props']; events: Awaited<ReturnType<typeof $$render_f883cdb2>>['events']; slots: Awaited<ReturnType<typeof $$render_f883cdb2>>['slots']; exports: Awaited<ReturnType<typeof $$render_f883cdb2>>['exports']; bindings: Awaited<ReturnType<typeof $$render_f883cdb2>>['bindings'] });
 type __svn_component_default = InstanceType<typeof __svn_component_default>;
 export default __svn_component_default;
 

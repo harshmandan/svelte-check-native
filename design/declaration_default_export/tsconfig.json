@@ -1,0 +1,1 @@
+{ "compilerOptions": { "strict": true, "declaration": true, "noEmit": true, "module": "esnext", "moduleResolution": "bundler", "target": "esnext", "skipLibCheck": true, "paths": { "svelte": ["./svelte.d.ts"] } }, "files": ["shim.d.ts", "A.ts", "B.ts", "C.ts", "useA.ts", "useB.ts", "useC.ts", "D.ts", "E.ts", "useD.ts", "useE.ts", "F.ts", "useF.ts", "G.ts", "useG.ts"] }

@@ -9,8 +9,10 @@
 //!   no class declarations (TS-only constructs would abort tsgo's
 //!   whole-program check on JS overlays).
 //! - [`emit_default_export_declarations_ts`] — the TS-overlay shape:
-//!   `interface $$IsomorphicComponent`, optional class wrapper for the
-//!   generic + Props case, and the Svelte-4 widening intersections.
+//!   a `__svn_isomorphic_component(…)` call for a non-generic component,
+//!   `interface $$IsomorphicComponent` (plus an optional class wrapper
+//!   for the Props case) for a generic one, and the Svelte-4 widening
+//!   intersections.
 //!
 
 use std::fmt::Write;
@@ -104,11 +106,12 @@ pub(crate) fn emit_default_export_declarations_js(
     buf.push_str("export default __svn_component_default;\n");
 }
 
-/// TS-overlay default-export shape. Emits an `$$IsomorphicComponent`
-/// interface, the matching value/type alias, and (optionally) a class
-/// wrapper for generic Props-typed components.
-///
-/// Mirrors upstream svelte2tsx `addComponentExport.ts:170-179`. Every
+/// TS-overlay default-export shape. A non-generic component's const is
+/// the result of the shim's `__svn_isomorphic_component(…)` (upstream's
+/// `__sveltets_2_isomorphic_component`); a generic one gets an
+/// `$$IsomorphicComponent` interface, the matching value/type alias,
+/// and (optionally) a class wrapper for Props-typed components
+/// (upstream `addComponentExport.ts:170-179`). Every
 /// surface (Props, Events, Slots, Bindings, Exports) flows through
 /// either the class wrapper (when `use_class_wrapper` is true) or
 /// `Awaited<ReturnType<typeof $$render>>` projections so body-local
@@ -216,16 +219,10 @@ pub(crate) fn emit_default_export_declarations_ts(
     // Upstream's `__sveltets_2_PropsWithChildren<Props, Slots>` adds
     // `children?: any` only when the slots type has a `default` key.
     let has_default_slot = fragment_contains_default_slot(fragment, source);
-    // Upstream's `$$IsomorphicComponent` (addComponentExport.ts:170-179):
-    // a single interface that types both `new C({props})` (Svelte-4
-    // class form) and `C(anchor, props)` (Svelte-5 function form) via a
-    // ctor signature + call signature on the same type.
-    //
-    // CRITICAL (2026-04-25): every TS-overlay component emits this
-    // pattern, not just the generic + Props-typed subset. Unifying
-    // through the isomorphic pattern + `InstanceType<typeof VALUE>`
-    // type alias makes target and value shapes identical by
-    // construction (same way upstream does it).
+    // Every shape types both `new C({props})` (Svelte-4 class form) and
+    // `C(anchor, props)` (Svelte-5 function form) through one isomorphic
+    // interface, with `InstanceType<typeof VALUE>` as the type alias, so
+    // target and value shapes are identical by construction.
     let class_name = render_class_name(render_name);
     let (props_src, events_src, slots_src, bindings_src, exports_src) =
         if use_class_wrapper && let Some(g) = generics {
@@ -274,7 +271,6 @@ pub(crate) fn emit_default_export_declarations_ts(
         bindings_src.clone()
     };
 
-    let props_wrapped = props_typed.clone();
     // `props_arg` is the Props type seen by consumer-side
     // construction: upstream's `__sveltets_2_PropsWithChildren`
     // shape, mirrored by `__SvnSvelte4SlotedProps<P, Widened>`, when
@@ -284,56 +280,54 @@ pub(crate) fn emit_default_export_declarations_ts(
     let props_arg: String = if has_default_slot {
         format!("__SvnSvelte4SlotedProps<{props_src}, {props_typed}>")
     } else {
-        props_wrapped.clone()
+        props_typed.clone()
     };
-    // The constructor's `SvelteComponent<Props, …>` argument keeps
-    // the un-widened wrapped Props — it feeds into TS-level
-    // `InstanceType<…>` lookups (component instance shape) where
-    // the upstream-style `Partial<…>` form is what the typechecker
-    // expects. The widen-to-any short-circuit applies only at the
-    // construction-options Props position.
-    let svelte_component_props: String = props_wrapped.clone();
-
-    // The CALLABLE return uses `Exports & { $set?: any; $on?: any }`
-    // — matches upstream's `__sveltets_2_IsomorphicComponent`'s
-    // shape. Without these phantom `$set?`/`$on?` fields, assigning
-    // the iso-interface to a bare user-declared `Component<{}, {},
-    // string>` (whose callable returns `{ $on?, $set? } & {}`) fails
-    // TS2322 because our return doesn't structurally include the
-    // required optional fields.
-    let g_prefix: String = generics.map(|g| format!("<{g}>")).unwrap_or_default();
+    // A non-generic component is typed by calling a global helper on the
+    // render result, as upstream's `__sveltets_2_isomorphic_component(…)`
+    // is: the const's type is then built from the shim's global
+    // interface, so a `declaration` project can name it from any module
+    // that re-exports the component. The surfaces sit in an assertion
+    // inside the call's argument, where the declaration writer never
+    // reads them; written as an annotation or a type argument they would
+    // make it serialise `typeof $$render` and report the render
+    // function. A prop typed by a component-local interface then fails
+    // on this const, a position that maps to no source, as upstream's
+    // does.
+    let Some(g) = generics else {
+        let typed_events_member = if typed_events_intersection.is_empty() {
+            String::new()
+        } else {
+            format!("; typedEvents: {events_src}")
+        };
+        let _ = writeln!(
+            buf,
+            "const __svn_component_default = __svn_isomorphic_component(null as any as {{ props: {props_arg}; events: {events_src}; slots: {slots_src}; exports: {exports_src}; bindings: {bindings_src}{typed_events_member} }});"
+        );
+        let _ = writeln!(
+            buf,
+            "type __svn_component_default = InstanceType<typeof __svn_component_default>;"
+        );
+        buf.push_str("export default __svn_component_default;\n");
+        return;
+    };
+    let g_prefix = format!("<{g}>");
     let _ = writeln!(buf, "interface $$IsomorphicComponent {{");
-    if generics.is_some() {
-        emit_generic_signatures(
-            buf,
-            &g_prefix,
-            &props_typed,
-            &events_src,
-            &slots_src,
-            &bindings_src,
-            &exports_src,
-            GenericSurface {
-                // SVELTE-4-COMPAT: `<slot>` detection.
-                uses_slots: fragment_contains_slot(fragment),
-                has_events,
-                runes_mode,
-                no_props: !uses_any_props && has_no_props,
-            },
-        );
-    } else {
-        let _ = writeln!(
-            buf,
-            "    new (options: import('svelte').ComponentConstructorOptions<{props_arg}>): import('svelte').SvelteComponent<{svelte_component_props}, {events_src}, {slots_src}> & {{ $$bindings?: {bindings_src} }} & {exports_src};"
-        );
-        // The call signature takes the props plus the `$$events` /
-        // `$$slots` carriers, or only those when the component has no
-        // props (upstream's `__sveltets_2_IsomorphicComponent`).
-        let carriers = format!("{{ $$events?: {events_src}; $$slots?: {slots_src} }}");
-        let _ = writeln!(
-            buf,
-            "    (internal: unknown, props: {props_arg} extends Record<string, never> ? {carriers} : {props_arg} & {carriers}): {exports_src} & {{ $set?: any; $on?: any }};"
-        );
-    }
+    emit_generic_signatures(
+        buf,
+        &g_prefix,
+        &props_typed,
+        &events_src,
+        &slots_src,
+        &bindings_src,
+        &exports_src,
+        GenericSurface {
+            // SVELTE-4-COMPAT: `<slot>` detection.
+            uses_slots: fragment_contains_slot(fragment),
+            has_events,
+            runes_mode,
+            no_props: !uses_any_props && has_no_props,
+        },
+    );
     let _ = writeln!(buf, "    z_$$bindings?: {bindings_any_src};");
     let _ = writeln!(buf, "}}");
     // `__svn_events` marker keeps the typed-events overload in
@@ -352,19 +346,12 @@ pub(crate) fn emit_default_export_declarations_ts(
             "const __svn_component_default: $$IsomorphicComponent{typed_events_intersection} = null as any;"
         );
     }
-    if let Some(g) = generics {
-        let g_args = generic_arg_names(g);
-        let g_alias = crate::util::generic_alias_params(g);
-        let _ = writeln!(
-            buf,
-            "type __svn_component_default<{g_alias}> = InstanceType<typeof __svn_component_default<{g_args}>>;"
-        );
-    } else {
-        let _ = writeln!(
-            buf,
-            "type __svn_component_default = InstanceType<typeof __svn_component_default>;"
-        );
-    }
+    let g_args = generic_arg_names(g);
+    let g_alias = crate::util::generic_alias_params(g);
+    let _ = writeln!(
+        buf,
+        "type __svn_component_default<{g_alias}> = InstanceType<typeof __svn_component_default<{g_args}>>;"
+    );
 
     buf.push_str("export default __svn_component_default;\n");
 }

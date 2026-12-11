@@ -290,6 +290,30 @@ interface __SvnIsomorphicComponent<
     ): Exports & { $set?: any; $on?: any };
     z_$$bindings?: Bindings;
 }
+/**
+ * A TypeScript component's default export (non-generic): upstream's
+ * `__sveltets_2_isomorphic_component(render)`. The result type is built
+ * here, from the global interface, so a `declaration` project can name
+ * it outside the component. `typedEvents` carries the component's
+ * declared or dispatched events for `__svn_ensure_component`'s
+ * `$on` narrowing.
+ */
+declare function __svn_isomorphic_component<
+    Props extends Record<string, any>,
+    Events extends Record<string, any>,
+    Slots extends Record<string, any>,
+    Exports,
+    Bindings,
+    TypedEvents = never,
+>(klass: {
+    props: Props;
+    events: Events;
+    slots: Slots;
+    exports?: Exports;
+    bindings?: Bindings;
+    typedEvents?: TypedEvents;
+}): __SvnIsomorphicComponent<Props, Events, Slots, Exports, Bindings> &
+    ([TypedEvents] extends [never] ? {} : { readonly __svn_events: TypedEvents });
 type __sveltets_2_IsomorphicComponent<
     Props extends Record<string, any> = any,
     Events extends Record<string, any> = any,

@@ -216,9 +216,8 @@ fn self_closing_slash(open_tag: svn_core::Range, source: &str) -> Option<u32> {
 /// top-level `<style>`: the compiler reads the stylesheet on past a
 /// `</style` inside a comment or string, so each such `</style` gets
 /// its `<` blanked (offsets stay the same). `None` when nothing
-/// differs.
-pub(crate) fn compiler_split(source: &str) -> Option<String> {
-    let (doc, _) = svn_parser::parse_sections(source);
+/// differs. `doc` is our section parse of `source`.
+pub(crate) fn compiler_split(doc: &svn_parser::Document<'_>, source: &str) -> Option<String> {
     let style = doc.style.as_ref()?;
     let body_end = parse::read_style(source, style.content_range.start)
         .ok()?

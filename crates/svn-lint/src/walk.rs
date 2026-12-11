@@ -117,9 +117,13 @@ const IMPOSSIBLE_SITUATION: &str = "An impossible situation occurred";
 pub fn walk(source: &str, path: &Path, runes: Option<bool>, ctx: &mut LintContext<'_>) {
     // The compiler ends the `<style>` where its stylesheet reading ends,
     // which may be past a `</style>` in a comment or string.
-    let split = crate::css::compiler_split(source);
+    let first = parse_sections(source);
+    let split = crate::css::compiler_split(&first.0, source);
     let text = split.as_deref().unwrap_or(source);
-    let (doc, errors) = parse_sections(text);
+    let (doc, errors) = match split.as_deref() {
+        Some(text) => parse_sections(text),
+        None => first,
+    };
     let (fragment, _parse_errors) = parse_all_template_runs(text, &doc.template.text_runs);
     if report_tag_errors(&doc, &fragment, source, &errors, ctx) {
         return;

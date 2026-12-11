@@ -240,7 +240,7 @@ pub fn lint_parsed<'src>(
     // first `</style>`; an unused selector it finds outside is shown at
     // the start of the tag's content (`adjustMappings`).
     let mut style_as_seen = None;
-    match crate::css::compiler_split(source) {
+    match crate::css::compiler_split(doc, source) {
         Some(text) => {
             style_as_seen = doc.style.as_ref().map(|s| s.content_range);
             let (doc, errors) = svn_parser::parse_sections(&text);

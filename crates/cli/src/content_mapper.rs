@@ -696,6 +696,34 @@ pub(crate) fn in_ignore_region(text: &str, offset: usize) -> bool {
 pub(crate) const ROOT_ENV: &str = "SVN_MAPPER_ROOT";
 pub(crate) const SVELTE_MAJOR_ENV: &str = "SVN_MAPPER_SVELTE_MAJOR";
 
+/// The answer to a `transform` request. A panic becomes an error
+/// response: TypeScript waits for an answer to every request and closes
+/// the stream only after the last one, so a request left unanswered
+/// would leave both processes waiting on each other forever.
+fn transform_response(id: Value, transform: impl FnOnce() -> Value) -> Value {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(transform)) {
+        Ok(result) => json!({"jsonrpc":"2.0","id":id,"result":result}),
+        Err(panic) => {
+            let message = panic
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| panic.downcast_ref::<&str>().copied())
+                .unwrap_or("unknown panic");
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {
+                    "code": INTERNAL_ERROR,
+                    "message": format!("svelte-check-native panicked: {message}"),
+                },
+            })
+        }
+    }
+}
+
+/// JSON-RPC's code for a failure inside the server.
+const INTERNAL_ERROR: i32 = -32603;
+
 /// Serve TypeScript's requests on stdin until it closes the stream.
 pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
     if let Some(root) = std::env::var_os(ROOT_ENV) {
@@ -729,8 +757,9 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
                     spawn(Box::new(move || {
                         let file = params.get("fileName").and_then(Value::as_str).unwrap_or("");
                         let content = params.get("content").and_then(Value::as_str).unwrap_or("");
-                        let result = transform(Path::new(file), content, &shims);
-                        write_message(&out, &json!({"jsonrpc":"2.0","id":id,"result":result}));
+                        let response =
+                            transform_response(id, || transform(Path::new(file), content, &shims));
+                        write_message(&out, &response);
                     }));
                 }
                 _ => write_message(&out, &json!({"jsonrpc":"2.0","id":id,"result":{}})),
@@ -747,7 +776,20 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{aligned_spans, fallback_script, svelte2tsx_attributes};
+    use super::{aligned_spans, fallback_script, svelte2tsx_attributes, transform_response};
+    use serde_json::json;
+
+    #[test]
+    fn a_panicked_transform_is_answered_with_an_error() {
+        let response = transform_response(json!(7), || panic!("boom {}", 1));
+        assert_eq!(response["id"], 7);
+        assert!(response.get("result").is_none());
+        assert_eq!(response["error"]["code"], -32603);
+        assert_eq!(
+            response["error"]["message"],
+            "svelte-check-native panicked: boom 1"
+        );
+    }
 
     #[test]
     fn rewritten_line_keeps_its_source_text() {

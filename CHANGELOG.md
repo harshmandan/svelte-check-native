@@ -4,6 +4,19 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **A component with an inline `$props()` type no longer crashes the
+  check or shifts errors to the wrong line.** When `let { … }: { … } =
+  $props()` was followed by an import or by a type that moves to module
+  scope, errors in that statement could be reported some lines too early,
+  and a non-ASCII character nearby (a `// ── Section ──` comment) could
+  end the run with "end byte index … is not a char boundary".
+- **TypeScript 7 mode: a crash while converting a component ends the run
+  with an error** that names the file. It used to hang.
+
 ## [1.18.0]
 
 Components of other workspace packages are typed only with

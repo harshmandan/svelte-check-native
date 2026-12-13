@@ -37,17 +37,14 @@ pub(crate) fn emit_hoisted_imports(
         // region collapsed into one entry anchored at the first
         // import, and a blank source line between imports shifted
         // every diagnostic after it by one.
-        for (&source_offset, &(stmt_start, stmt_end)) in
-            s.hoisted_byte_offsets.iter().zip(&s.hoisted_stmt_spans)
-        {
+        let script_line = source_line_at(doc.source, instance.content_range.start);
+        for (&line, &(stmt_start, stmt_end)) in s.hoisted_lines.iter().zip(&s.hoisted_stmt_spans) {
             let stmt_text = &s.hoisted[stmt_start..stmt_end];
             let stmt_line_count = count_lines(stmt_text).max(1);
-            let source_line =
-                source_line_at(doc.source, instance.content_range.start + source_offset);
             buf.push_line_map(LineMapEntry {
                 overlay_start_line: overlay_cursor,
                 overlay_end_line: overlay_cursor + stmt_line_count,
-                source_start_line: source_line,
+                source_start_line: script_line + line,
             });
             overlay_cursor += stmt_line_count;
         }

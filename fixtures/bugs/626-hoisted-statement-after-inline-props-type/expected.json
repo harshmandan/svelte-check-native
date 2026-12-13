@@ -1,0 +1,14 @@
+{
+    "errors": [
+        { "file": "CharBoundary.svelte", "line": 4, "column": 5, "code": 6198 },
+        { "file": "CharBoundary.svelte", "line": 8, "column": 8, "code": 2304 },
+        { "file": "CharBoundary.svelte", "line": 14, "column": 5, "code": 6133 },
+        { "file": "CharBoundary.svelte", "line": 15, "column": 50, "code": 2304 },
+        { "file": "CharBoundary.svelte", "line": 16, "column": 7, "code": 6133 },
+        { "file": "CharBoundary.svelte", "line": 16, "column": 30, "code": 2304 },
+        { "file": "Lines.svelte", "line": 11, "column": 40, "code": 2304 },
+        { "file": "Lines.svelte", "line": 13, "column": 26, "code": 2307 }
+    ],
+    "warnings": [],
+    "_note": "An inline `$props()` type is replaced by `$$ComponentProps`, so the script that statements are hoisted out of is shorter than the source. A hoisted type or import after it has to map to its source line by line count, not by its byte offset: the offset pointed lines too early (Lines.svelte), or into the middle of a multibyte character, which panicked (CharBoundary.svelte, whose comment lengths put it there; keep them). Matches svelte-check --tsgo 4.7.9."
+}

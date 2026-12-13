@@ -33,6 +33,7 @@ use svn_parser::{ParsedScript, ScriptLang, parse_script_body};
 use crate::jsdoc::{attached_jsdoc_tags, has_type_tag};
 use crate::svelte2tsx_nodes::exported_type_info::collect_export_type_infos;
 use crate::svelte2tsx_nodes::hoistable_interfaces::{HoistContext, hoisted_type_spans};
+use crate::util::current_line;
 
 /// `hoisted`: statements lifted to module top level (newline-joined).
 /// `body`: the original script content with hoisted spans blanked out.
@@ -40,16 +41,21 @@ use crate::svelte2tsx_nodes::hoistable_interfaces::{HoistContext, hoisted_type_s
 /// whose `export` keyword was stripped (the declaration stays in body).
 /// Emit voids these so TS6133 doesn't flag them as unused — the user
 /// declared them as public surface.
-/// `hoisted_byte_offsets`: byte offsets into the original *content*
-/// where each hoisted statement starts. Caller uses these to build a
-/// line map so diagnostics inside hoisted regions point at the correct
-/// source line, not at line 1.
+/// `hoisted_byte_offsets`: byte offsets where each hoisted statement
+/// starts, in the content `split_imports` was given. That content may be
+/// the script after rewrites that change its length (an inline `$props()`
+/// type becomes `$$ComponentProps`), so these never index the component's
+/// source.
+/// `hoisted_lines`: how many lines into the content each of them starts.
+/// The rewrites keep every line where it was, so this does hold in the
+/// source, and the line map for the hoisted region is built from it.
 #[derive(Debug, Clone)]
 pub struct SplitScript {
     pub hoisted: String,
     pub body: String,
     pub exported_locals: Vec<SmolStr>,
     pub hoisted_byte_offsets: Vec<u32>,
+    pub hoisted_lines: Vec<u32>,
     /// Byte span of each hoisted statement INSIDE `hoisted` (trailing
     /// newline included), parallel to `hoisted_byte_offsets`. The
     /// emit-side line-map builder walks these spans verbatim instead of
@@ -206,6 +212,7 @@ pub fn split_imports_parsed(
             body: content.to_string(),
             exported_locals: Vec::new(),
             hoisted_byte_offsets: Vec::new(),
+            hoisted_lines: Vec::new(),
             hoisted_stmt_spans: Vec::new(),
             export_type_infos: Vec::new(),
             jsdoc_typed: Vec::new(),
@@ -433,6 +440,7 @@ pub fn split_imports_parsed(
             body: content.to_string(),
             exported_locals,
             hoisted_byte_offsets: Vec::new(),
+            hoisted_lines: Vec::new(),
             hoisted_stmt_spans: Vec::new(),
             export_type_infos,
             jsdoc_typed,
@@ -440,12 +448,13 @@ pub fn split_imports_parsed(
     }
 
     // Hoisted prelude: emit each hoist-span verbatim, joined by newlines.
-    // Record the start byte-offset of each hoisted span IN THE ORIGINAL
-    // content so callers can build a line map: each hoisted statement in
-    // the overlay corresponds to the same statement in the source, and
-    // diagnostics inside should map back to the right source line.
+    // Record the line each hoisted span starts on so callers can build a
+    // line map: each hoisted statement in the overlay corresponds to the
+    // same statement in the source, and diagnostics inside should map
+    // back to the right source line.
     let mut hoisted = String::new();
     let mut hoisted_byte_offsets: Vec<u32> = Vec::with_capacity(hoist_spans.len());
+    let mut hoisted_lines: Vec<u32> = Vec::with_capacity(hoist_spans.len());
     let mut hoisted_stmt_spans: Vec<(usize, usize)> = Vec::with_capacity(hoist_spans.len());
 
     for &(start, end) in &hoist_spans {
@@ -467,6 +476,7 @@ pub fn split_imports_parsed(
             }
         }
         hoisted_byte_offsets.push(effective_start as u32);
+        hoisted_lines.push(current_line(&content[..effective_start]) - 1);
         let stmt_hoisted_start = hoisted.len();
         // A statement that follows code on its line (`let a; import a
         // from 'x'`) is padded out to its column, blanked as the body
@@ -529,6 +539,7 @@ pub fn split_imports_parsed(
         body,
         exported_locals,
         hoisted_byte_offsets,
+        hoisted_lines,
         hoisted_stmt_spans,
         export_type_infos,
         jsdoc_typed,

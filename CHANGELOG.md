@@ -4,7 +4,10 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.18.1]
+
+Two fixes for components with an inline `$props()` type: a crash with
+wrong error lines, and a hang in TypeScript 7 mode.
 
 ### Fixed
 

@@ -232,10 +232,7 @@
 			<a class="hl" href="{source.repo}/tree/{source.sha}/{source.path}" target="_blank" rel="noopener"
 				>{source.name}</a
 			>
-			<span class="dim"
-				>(<a class="hl" href="{source.repo}/commit/{source.sha}" target="_blank" rel="noopener">{short}</a
-				>)</span
-			>
+			<span class="dim">({short})</span>
 		</h2>
 
 		<div class="controls">

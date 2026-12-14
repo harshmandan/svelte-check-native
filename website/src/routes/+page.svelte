@@ -228,11 +228,11 @@
 
 	<section class="box try" class:open aria-labelledby="try-title">
 		<h2 class="legend" id="try-title">
-			real runs <span class="dim">on</span>
+			run comparison <span class="dim">on</span>
 			<a class="hl" href="{source.repo}/tree/{source.sha}/{source.path}" target="_blank" rel="noopener"
 				>{source.name}</a
 			>
-			<span class="dim">{source.detail} @</span>
+			<span class="dim">@</span>
 			<a class="sha" href="{source.repo}/commit/{source.sha}" target="_blank" rel="noopener">{short}</a>
 		</h2>
 
@@ -486,7 +486,7 @@
 		text-underline-offset: 3px;
 	}
 	.legend .sha {
-		color: var(--fg);
+		color: var(--accent);
 	}
 	.legend {
 		position: absolute;

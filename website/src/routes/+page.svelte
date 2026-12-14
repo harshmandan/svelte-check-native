@@ -232,8 +232,10 @@
 			<a class="hl" href="{source.repo}/tree/{source.sha}/{source.path}" target="_blank" rel="noopener"
 				>{source.name}</a
 			>
-			<span class="dim">@</span>
-			<a class="sha" href="{source.repo}/commit/{source.sha}" target="_blank" rel="noopener">{short}</a>
+			<span class="dim"
+				>(<a class="hl" href="{source.repo}/commit/{source.sha}" target="_blank" rel="noopener">{short}</a
+				>)</span
+			>
 		</h2>
 
 		<div class="controls">
@@ -484,9 +486,6 @@
 		font-weight: 700;
 		text-decoration: underline dotted;
 		text-underline-offset: 3px;
-	}
-	.legend .sha {
-		color: var(--accent);
 	}
 	.legend {
 		position: absolute;

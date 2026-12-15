@@ -154,11 +154,16 @@ pub fn sync_mirror(layout: &CacheLayout) -> std::io::Result<Option<PathBuf>> {
 ///
 /// `svelte-kit sync` writes one `$types.d.ts` per route directory and,
 /// beside it, a `proxy+page.ts`-style copy of each TypeScript load
-/// module that the types are read from. Three things show the folder
-/// was written for other sources: types for a route that is gone, a
-/// route that has no types, and a load module changed after its copy
-/// was made. The check reports what it sees and changes nothing: the
-/// types are still used as they are, as svelte-check uses them.
+/// module that the types are read from. Two things show the folder was
+/// written for other sources: types (or a load-module copy) for a
+/// route or module that is gone, and a route that has no types. The
+/// check reports what it sees and changes nothing: the types are still
+/// used as they are, as svelte-check uses them.
+///
+/// Modification times are not compared. `svelte-kit sync` rewrites a
+/// copy only when its content changes, so a source that was touched
+/// but not edited (a branch switch, a checkout) stays newer than its
+/// copy after every sync, and the warning would never clear.
 fn out_of_date(workspace: &Path) -> Option<String> {
     let routes = workspace.join("src").join("routes");
     let types = workspace
@@ -195,13 +200,8 @@ fn out_of_date(workspace: &Path) -> Option<String> {
             && let Some(module) = name.strip_prefix("proxy")
         {
             let source = routes.join(rel).with_file_name(module);
-            let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-            match (modified(&source), modified(path)) {
-                (None, _) => return Some(format!("{} no longer exists", shown(&source))),
-                (Some(source_time), Some(copy_time)) if source_time > copy_time => {
-                    return Some(format!("{} changed after it was generated", shown(&source)));
-                }
-                _ => {}
+            if !source.is_file() {
+                return Some(format!("{} no longer exists", shown(&source)));
             }
         }
     }
@@ -625,7 +625,7 @@ mod out_of_date_tests {
     }
 
     #[test]
-    fn a_load_module_changed_after_its_copy() {
+    fn a_load_module_touched_after_its_copy_is_not_stale() {
         let dir = workspace();
         let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
         fs::File::options()
@@ -634,10 +634,7 @@ mod out_of_date_tests {
             .unwrap()
             .set_modified(later)
             .unwrap();
-        assert_eq!(
-            out_of_date(dir.path()).as_deref(),
-            Some("src/routes/a/+page.ts changed after it was generated")
-        );
+        assert_eq!(out_of_date(dir.path()), None);
     }
 
     #[test]

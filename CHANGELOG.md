@@ -4,6 +4,22 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.2]
+
+One fix: a false "`.svelte-kit/types` looks out of date" warning that
+`svelte-kit sync` could not clear.
+
+### Fixed
+
+- **The "`.svelte-kit/types` looks out of date" warning no longer fires
+  for a load module that was touched but not edited.** A branch switch
+  or checkout gives `+page.ts` / `+layout.ts` a new modification time,
+  and `svelte-kit sync` only rewrites its generated copy when the
+  content changes, so the copy stayed older and the warning repeated on
+  every run. The check no longer compares modification times; it still
+  reports a route with no generated types and types left for a route or
+  load module that is gone.
+
 ## [1.18.1]
 
 Two fixes for components with an inline `$props()` type: a crash with

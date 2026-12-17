@@ -32,6 +32,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { TARGETS } from './targets.mjs';
+import { parseWorkspaceVersion } from './workspace-version.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, '..');
@@ -43,19 +44,6 @@ const VERSION_ARG = ARGS.find((a) => !a.startsWith('--'));
 const MAIN_PKG = 'svelte-check-native';
 const PKGS_DIR = join(repoRoot, 'dist-packs', 'pkgs');
 const WRAPPER_SRC = join(__dirname, 'templates', 'wrapper.js');
-
-function parseWorkspaceVersion() {
-  const cargo = readFileSync(join(repoRoot, 'Cargo.toml'), 'utf8');
-  // Look for `version = "X.Y.Z"` within the [workspace.package] block.
-  // Simple-enough parse: the workspace block starts with
-  // `[workspace.package]` and every top-level key in that block sits
-  // before the next `[...]` header.
-  const block = cargo.split(/\n\[/).find((s) => s.startsWith('workspace.package]'));
-  if (!block) throw new Error('Cargo.toml: no [workspace.package] block found');
-  const m = block.match(/^version\s*=\s*"([^"]+)"/m);
-  if (!m) throw new Error('Cargo.toml [workspace.package]: no version = "..." line');
-  return m[1];
-}
 
 const version = VERSION_ARG ?? parseWorkspaceVersion();
 

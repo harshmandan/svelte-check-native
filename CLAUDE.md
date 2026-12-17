@@ -826,38 +826,66 @@ LINT_COVERAGE_REPORT=/tmp/lint-coverage.json \
 # skipped buckets} into notes/BENCH.md's release-time entry.
 ```
 
+**Releases are built and published by CI, never from a laptop.**
+`.github/workflows/release.yml` builds the five binaries, installs and
+runs each on its own OS, publishes the six packages, then creates the
+GitHub release and its tag on the built commit. It appends the commit,
+the workflow run and each tarball's SHA-256 to the release text
+(`scripts/release-notes.mjs`). `scripts/publish-all.mjs` refuses to
+publish outside GitHub Actions.
+
 **Bump:** update `Cargo.toml` `[workspace.package].version` and root
-`package.json` `version` (must match), add a `CHANGELOG.md` entry,
-commit as `release: vX.Y.Z`.
-
-**Publish (in order):**
-
-```sh
-npm run publish:dry       # dry run first — builds + packs, no registry writes
-npm run publish           # real publish; enforces platforms first, wrapper last
-git push origin main      # `npm run publish` does NOT push
-```
-
-**Cut the GitHub release last.** `gh release create "v$VER"` creates
-the tag on the remote pointing at main's HEAD, so tag+release stay
-in sync by construction. Body: 2-3 line prose summary, blank line,
-hand-curated grouped list (max 10 entries, `<sha>` or `<a>..<b>` per
-bullet). Drop `release: vX.Y.Z` commits from the list.
+`package.json` `version` (must match), refresh `Cargo.lock` (the release
+builds with `--locked`), add a `CHANGELOG.md` entry, and write the
+release text in `.github/release-notes/vX.Y.Z.md`: 2-3 line prose
+summary, blank line, hand-curated grouped list (max 10 entries, `<sha>`
+or `<a>..<b>` per bullet). Drop `release: vX.Y.Z` commits from the list.
+Do not write the build section; CI adds it. Commit it all as
+`release: vX.Y.Z`.
 
 ```sh
-PREV=<previous-tag>; VER=X.Y.Z
+PREV=<previous-tag>
 git log --pretty=format:"%h %s" "$PREV..HEAD" | grep -v "release: v"
-gh release create "v$VER" --title "v$VER" --notes-file /tmp/notes.md --latest=true
 ```
+
+**Publish,** once the release commit is pushed to main:
+
+```sh
+gh workflow run release.yml                    # rehearsal: everything but the publish
+gh workflow run release.yml -f publish=true    # the real release
+```
+
+If publishing stops halfway, use "Re-run failed jobs" on that run: it
+keeps the same tarballs and skips the packages already live. A fresh run
+is refused, because it would describe binaries it didn't publish.
+
+**npm access is trusted publishing (OIDC); there is no npm token.** Each
+package on npmjs.com trusts this repo + `release.yml` + the `npm`
+environment, so renaming any of them breaks publishing. npm drops a new
+trust that has no successful publish within 2 days, so set it up right
+before a release. Needs npm 11.15+ and 2FA (choose "skip for 5 minutes"
+at the first prompt):
+
+```sh
+for p in "" -darwin-arm64 -darwin-x64 -linux-arm64 -linux-x64 -win32-x64; do
+  npm trust github "svelte-check-native$p" --repo harshmandan/svelte-check-native \
+    --file release.yml --env npm --allow-publish --yes
+  sleep 2
+done
+```
+
+A package must exist on npm before it can trust anything, so a new
+platform's first version has to be published by hand.
 
 **Post-release:** `npm view svelte-check-native version` should
-return `X.Y.Z`; smoke-install in a scratch dir.
+return `X.Y.Z`; smoke-install in a scratch dir and run
+`npm audit signatures` there.
 
 **Don't:**
 
-- Don't `npm publish` in individual package dirs — the platforms-first
-  ordering is load-bearing.
-- Don't bump version without re-running `prepare-release.mjs`.
-- Don't `git tag` manually — let `gh release create` do it.
-- Don't create the release before `npm run publish` and `git push` complete.
-- Don't mark stable releases `--prerelease`.
+- Don't `npm publish` by hand — the platforms-first ordering is
+  load-bearing, and the package would have no provenance.
+- Don't `git tag` or `gh release create` manually — the workflow does
+  both, after the packages are live.
+- Don't add a platform to `scripts/targets.mjs` without adding it to the
+  `build` and `smoke` matrices in `release.yml`.

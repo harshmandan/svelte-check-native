@@ -9,6 +9,9 @@
 //         <repo>/dist-packs/svelte-check-native-<version>.tgz
 //   npx svelte-check-native --help
 //
+// Pass a package name to pack only that one; the release workflow packs
+// each platform on the runner that built it.
+//
 // Pipeline assumption: `npm run prepare-release` wrote the package
 // dirs under dist-packs/pkgs/, and `npm run build:all` /
 // `npm run build:native` populated each one's bin/<binary>.
@@ -37,6 +40,15 @@ try {
     process.exit(1);
   }
   throw err;
+}
+
+const requested = process.argv[2];
+if (requested) {
+  if (!packages.includes(requested)) {
+    console.error(`unknown package: ${requested}`);
+    process.exit(1);
+  }
+  packages = [requested];
 }
 
 for (const pkg of packages) {

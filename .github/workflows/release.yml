@@ -1,0 +1,221 @@
+# Release: build every binary, publish the six npm packages, create the
+# GitHub release. Nothing is built or published from a developer machine.
+#
+#   gh workflow run release.yml                    # rehearsal: no registry write, no release
+#   gh workflow run release.yml -f publish=true    # real release, main only
+#
+# The version is the one in Cargo.toml, and the release text comes from
+# .github/release-notes/v<version>.md. The text is followed by the commit,
+# this run and the checksum of every package (scripts/release-notes.mjs).
+#
+# npm accepts the packages through trusted publishing: each package on
+# npmjs.com names this repository, this file name and the `npm`
+# environment, and npm trades the job's OIDC token for a short-lived
+# publish token. There is no npm secret to leak, and npm adds a provenance
+# statement linking each package to this run and commit. Renaming this
+# file or the environment breaks publishing until npm is told.
+#
+# Actions are pinned to commits and no build cache is restored, so what
+# goes into a binary is this commit, its lockfile and the pinned tools.
+
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to npm and create the GitHub release (off = rehearsal)
+        type: boolean
+        default: false
+
+run-name: release ${{ inputs.publish && '(publish)' || '(rehearsal)' }}
+
+permissions:
+  contents: read
+
+# Never cancel a run that may be halfway through publishing.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Only main is published
+        if: inputs.publish && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::publish from main, not $GITHUB_REF"
+          exit 1
+      - name: Version, changelog and release notes agree
+        run: node scripts/release-notes.mjs --check ${{ !inputs.publish && '--rehearsal' || '' }}
+      - run: node scripts/prepare-release.mjs
+      - name: Pack the wrapper
+        run: node scripts/pack-all.mjs svelte-check-native
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-wrapper
+          path: dist-packs/*.tgz
+          if-no-files-found: error
+
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    name: build ${{ matrix.platform }}
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        # The targets in scripts/targets.mjs. macOS needs Apple's SDK, so
+        # those two build on a macOS runner.
+        include:
+          - { platform: darwin-arm64, target: aarch64-apple-darwin, runner: macos-latest }
+          - { platform: darwin-x64, target: x86_64-apple-darwin, runner: macos-latest }
+          - { platform: linux-arm64, target: aarch64-unknown-linux-musl, runner: ubuntu-latest }
+          - { platform: linux-x64, target: x86_64-unknown-linux-gnu, runner: ubuntu-latest }
+          - { platform: win32-x64, target: x86_64-pc-windows-gnu, runner: ubuntu-latest }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Installs the toolchain rust-toolchain.toml pins, then the target.
+      - run: rustup target add ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.0
+          use-cache: false
+      - if: runner.os == 'Linux'
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-zigbuild@0.23.4
+      - run: node scripts/prepare-release.mjs
+      - run: node scripts/build-all.mjs ${{ matrix.target }}
+      # Packed here because artifacts drop the executable bit; a tarball
+      # keeps it.
+      - run: node scripts/pack-all.mjs svelte-check-native-${{ matrix.platform }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-${{ matrix.platform }}
+          path: dist-packs/*.tgz
+          if-no-files-found: error
+
+  # Install the exact tarballs that will be published and run the binary.
+  smoke:
+    name: smoke ${{ matrix.platform }}
+    needs: [check, build]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - { platform: darwin-arm64, runner: macos-latest }
+          - { platform: darwin-x64, runner: macos-15-intel }
+          - { platform: linux-arm64, runner: ubuntu-24.04-arm }
+          - { platform: linux-x64, runner: ubuntu-latest }
+          - { platform: win32-x64, runner: windows-latest }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pkg-*
+          path: pkgs
+          merge-multiple: true
+      - name: Install and run
+        run: |
+          wrapper=$(ls pkgs/svelte-check-native-[0-9]*.tgz)
+          version=${wrapper#pkgs/svelte-check-native-}
+          version=${version%.tgz}
+          mkdir app && cd app && npm init -y >/dev/null
+          # --omit=optional: before a release, the registry has no platform
+          # packages at this version for the wrapper to pull in.
+          npm install --no-audit --no-fund --omit=optional \
+            "../$wrapper" "../pkgs/svelte-check-native-${{ matrix.platform }}-$version.tgz"
+          out=$(npx --no-install svelte-check-native --version)
+          echo "$out"
+          [ "$out" = "svelte-check-native $version" ]
+
+  publish:
+    name: publish to npm
+    needs: [check, tests, build, smoke]
+    runs-on: ubuntu-latest
+    if: inputs.publish
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pkg-*
+          path: dist-packs
+          merge-multiple: true
+      - run: node scripts/prepare-release.mjs
+      - run: node scripts/publish-all.mjs
+
+  rehearse:
+    name: rehearse publish
+    needs: [check, tests, build, smoke]
+    runs-on: ubuntu-latest
+    if: ${{ !inputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pkg-*
+          path: dist-packs
+          merge-multiple: true
+      - run: node scripts/prepare-release.mjs
+      - name: Show the release text
+        run: node scripts/release-notes.mjs --rehearsal | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: node scripts/publish-all.mjs --dry-run
+
+  github-release:
+    name: GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pkg-*
+          path: dist-packs
+          merge-multiple: true
+      - name: Create the release and its tag on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
+          tag=$(node scripts/release-notes.mjs --tag)
+          gh release create "$tag" --title "$tag" --target "$GITHUB_SHA" \
+            --notes-file "$RUNNER_TEMP/notes.md" --latest
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"

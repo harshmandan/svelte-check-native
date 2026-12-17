@@ -24,9 +24,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # The release workflow runs these tests before it publishes.
+  workflow_call:
 
 concurrency:
-  group: tests-${{ github.ref }}
+  # The workflow name keeps a release's tests from cancelling the push's.
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

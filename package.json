@@ -35,8 +35,7 @@
     "prepare-release": "node scripts/prepare-release.mjs",
     "check-release": "node scripts/prepare-release.mjs --check",
     "pack:all": "npm run check-release && node scripts/pack-all.mjs",
-    "publish:dry": "npm run build:all && npm run prepare-release && node scripts/publish-all.mjs --dry-run",
-    "publish": "npm run build:all && npm run prepare-release && node scripts/publish-all.mjs"
+    "publish:dry": "npm run build:all && npm run prepare-release && npm run pack:all && node scripts/publish-all.mjs --dry-run"
   },
   "devDependencies": {
     "@typescript/native": "npm:typescript@7.1.1-rc",

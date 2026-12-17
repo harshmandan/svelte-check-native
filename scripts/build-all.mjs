@@ -1,11 +1,13 @@
-// Cross-build the rust binary for every target listed in targets.mjs
-// using cargo-zigbuild (which uses Zig as the C linker so we don't
-// need per-platform native toolchains).
+// Build the release binary for every target listed in targets.mjs. The
+// Linux and Windows targets go through cargo-zigbuild (which uses Zig as
+// the C linker so we don't need per-platform native toolchains). The
+// macOS targets need Apple's SDK, so they use plain cargo and only build
+// on a Mac.
 //
 // Each target's output binary is copied into its corresponding npm
-// platform package's bin/ directory. After this completes, every
-// npm/svelte-check-native-<plat>/bin/<bin> exists and is ready for
-// `npm pack`.
+// platform package's bin/ directory under dist-packs/pkgs/, ready for
+// `npm pack`. Releases run this once per target in
+// .github/workflows/release.yml.
 //
 // Usage:
 //   node scripts/build-all.mjs              # build all targets
@@ -34,10 +36,8 @@ if (requested && list.length === 0) {
 for (const t of list) {
   console.log(`\n=== ${t.rustTarget} → ${t.npmPlatform} ===`);
 
-  // cargo-zigbuild has the same surface as `cargo build`, just swaps
-  // the linker. Native targets (matching the host) work fine through
-  // it too, so we don't special-case them.
-  execSync(`cargo zigbuild --release --target ${t.rustTarget} -p svelte-check-native`, {
+  const build = t.rustTarget.endsWith('-apple-darwin') ? 'build' : 'zigbuild';
+  execSync(`cargo ${build} --locked --release --target ${t.rustTarget} -p svelte-check-native`, {
     cwd: repoRoot,
     stdio: 'inherit',
   });

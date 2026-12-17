@@ -10,18 +10,20 @@
 // script aborts. That leaves the registry in a partial state but
 // surfaces the problem immediately — better than silently continuing.
 //
-// Usage (all packages must already be at the same version, binaries
-// already built via `node scripts/build-all.mjs`):
+// Publishes the tarballs `pack-all.mjs` wrote to dist-packs/, so what
+// reaches the registry is byte-for-byte what was smoke-tested and what
+// the release's checksums describe.
 //
-//   node scripts/publish-all.mjs
-//   node scripts/publish-all.mjs --dry-run    # pack + validate, no registry write
+//   node scripts/publish-all.mjs              # only in .github/workflows/release.yml
+//   node scripts/publish-all.mjs --dry-run    # validate, no registry write
 //
-// Requires: a logged-in `npm` session with publish rights
-// (`npm whoami` returns a user).
+// A real publish runs only in GitHub Actions: npm authenticates the job
+// through trusted publishing, and adds provenance naming the run and
+// commit. A package published from a laptop would have neither.
 
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { TARGETS } from './targets.mjs';
@@ -29,6 +31,11 @@ import { TARGETS } from './targets.mjs';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(__dirname, '..');
 const dryRun = process.argv.includes('--dry-run');
+
+if (!dryRun && process.env.GITHUB_ACTIONS !== 'true') {
+  console.error('releases are published by CI: gh workflow run release.yml -f publish=true');
+  process.exit(1);
+}
 
 const pkgsRoot = join(repoRoot, 'dist-packs', 'pkgs');
 const wrapperDir = join(pkgsRoot, 'svelte-check-native');
@@ -63,6 +70,17 @@ for (const dir of platformDirs) {
   }
 }
 
+const tarballFor = (dir) =>
+  join(repoRoot, 'dist-packs', `${basename(dir)}-${targetVersion}.tgz`);
+
+// Check all six up front, so a missing one can't leave a half-published set.
+for (const dir of [...platformDirs, wrapperDir]) {
+  if (!existsSync(tarballFor(dir))) {
+    console.error(`missing ${tarballFor(dir)}; run 'npm run pack:all' first`);
+    process.exit(1);
+  }
+}
+
 function alreadyPublished(dir) {
   // A partial run leaves earlier packages live on the registry; npm
   // refuses to publish over an existing version, so a plain re-run
@@ -77,22 +95,23 @@ function alreadyPublished(dir) {
 }
 
 function publish(dir) {
-  const name = dir.split('/').pop();
-  if (!dryRun && alreadyPublished(dir)) {
+  const name = basename(dir);
+  // npm refuses a live version even in a dry run.
+  if (alreadyPublished(dir)) {
     console.log(`\n--- ${name} already live at the target version; skipping`);
     return;
   }
   const header = dryRun ? `--- (dry-run) ${name}` : `--- publishing ${name}`;
   console.log(`\n${header}`);
-  const args = ['publish', '--access', 'public'];
+  const args = ['publish', tarballFor(dir), '--access', 'public'];
   if (dryRun) args.push('--dry-run');
-  const result = spawnSync('npm', args, { cwd: dir, stdio: 'inherit' });
+  const result = spawnSync('npm', args, { cwd: repoRoot, stdio: 'inherit' });
   if (result.status !== 0) {
     console.error(`\nnpm publish failed in ${dir} with exit code ${result.status}.`);
     if (!dryRun) {
       console.error(
         'Any earlier platform packages that already published are now live; ' +
-          'the wrapper package has NOT been published. Re-run this script after ' +
+          'the wrapper package has NOT been published. Re-run the failed job after ' +
           'resolving the failure to finish the release.',
       );
     }

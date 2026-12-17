@@ -15,13 +15,11 @@ export const TARGETS = [
     rustTarget: 'aarch64-apple-darwin',
     npmPlatform: 'darwin-arm64',
     binName: 'svelte-check-native',
-    nativeOnly: false, // builds via cargo on macOS without zigbuild
   },
   {
     rustTarget: 'x86_64-apple-darwin',
     npmPlatform: 'darwin-x64',
     binName: 'svelte-check-native',
-    nativeOnly: false,
   },
   {
     // Static musl, not gnu: it needs no libc, so the same binary also
@@ -31,18 +29,15 @@ export const TARGETS = [
     npmPlatform: 'linux-arm64',
     npmOs: ['linux', 'android'],
     binName: 'svelte-check-native',
-    nativeOnly: false,
   },
   {
     rustTarget: 'x86_64-unknown-linux-gnu',
     npmPlatform: 'linux-x64',
     binName: 'svelte-check-native',
-    nativeOnly: false,
   },
   {
     rustTarget: 'x86_64-pc-windows-gnu',
     npmPlatform: 'win32-x64',
     binName: 'svelte-check-native.exe',
-    nativeOnly: false,
   },
 ];

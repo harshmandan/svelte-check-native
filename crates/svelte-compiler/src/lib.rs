@@ -1135,6 +1135,9 @@ pub struct ConfigFacts {
     /// The config sets a `preprocess` of its own (the fallback
     /// preprocessor does not count).
     pub configured: bool,
+    /// A style preprocessor runs for the directory's components. Without
+    /// one, every component comes out as written.
+    pub styles: bool,
     /// `Error in svelte.config.js` (or `vite.config`) with Node's error,
     /// when the config failed to load.
     pub error: Option<String>,

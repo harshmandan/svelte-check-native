@@ -229,3 +229,32 @@ fn the_compiler_reads_what_loading_the_config_wrote() {
     fs::write(dir.path().join("svelte.config.js"), config).unwrap();
     assert_eq!(check(dir.path(), &[]), vec![]);
 }
+
+/// A config with no style preprocessor leaves every `<style>` as it is,
+/// which is known once the config has been loaded: a later run with a
+/// changed component does not load the config again to learn it.
+#[test]
+fn a_config_without_style_preprocessors_is_loaded_once() {
+    let component = |color: &str| {
+        format!("<p class=\"a\">x</p>\n<style>\n\t.a {{ color: {color}; }}\n</style>\n")
+    };
+    let Some(dir) = workspace(&[("src/App.svelte", &component("red"))]) else {
+        return;
+    };
+    let root = dir.path();
+    fs::write(
+        root.join("svelte.config.js"),
+        "import fs from 'node:fs';\n\
+         fs.appendFileSync(new URL('./loads.log', import.meta.url), 'x');\n\
+         export default {};\n",
+    )
+    .unwrap();
+    let loads = || fs::read_to_string(root.join("loads.log")).unwrap_or_default();
+
+    assert_eq!(check(root, &[]), vec![]);
+    assert_eq!(loads(), "x");
+
+    fs::write(root.join("src/App.svelte"), component("blue")).unwrap();
+    assert_eq!(check(root, &[]), vec![]);
+    assert_eq!(loads(), "x");
+}

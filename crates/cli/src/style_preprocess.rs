@@ -33,7 +33,7 @@ use crate::fallback_transpile::Preprocessed;
 use svn_svelte_compiler::{ConfigFacts, StylePreprocess};
 
 /// Bumped when what is cached changes shape or meaning.
-const CACHE_VERSION: &str = "styles-6";
+const CACHE_VERSION: &str = "styles-7";
 
 /// One component: its config's facts are wanted, and, when `styles` is
 /// set, what the style preprocessors make of it.
@@ -220,7 +220,11 @@ pub(crate) fn answers_and_inputs(
                 None => facts_missing.push((env, item.config_directory.clone())),
             }
         }
-        if !item.has_style() {
+        // Nothing to preprocess, or, as the config's facts from an
+        // earlier run say, nothing that would: Node has no say, and
+        // loading the config to hear it would hold up the type check.
+        let no_preprocessor = matches!(facts.get(&env), Some(Some(found)) if !found.styles);
+        if !item.has_style() || no_preprocessor {
             outcomes.insert(item.idx, StylePreprocess::Unchanged);
             continue;
         }
@@ -304,6 +308,7 @@ pub(crate) fn answers_and_inputs(
                 Some(env) => facts.get(env).cloned().flatten(),
                 None => Some(ConfigFacts {
                     configured: false,
+                    styles: false,
                     error: None,
                     files: None,
                 }),

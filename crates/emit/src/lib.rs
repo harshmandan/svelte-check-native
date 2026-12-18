@@ -106,7 +106,7 @@ use svn_analyze::should_synthesise_js_props;
 use util::{blank_dollar_generic_decls, extract_generics_attr, render_function_name};
 pub use util::{
     compute_line_starts, set_content_mapper_mode, set_render_hash_root, set_svelte_major,
-    svelte5_plus, with_isolated_declarations,
+    svelte5_plus, with_element_typing, with_isolated_declarations,
 };
 
 use std::fmt::Write;

@@ -271,7 +271,11 @@ pub(crate) fn emit_element_bind_checks_inline(
                 directive.range.start + 5,
                 directive.range.start + 5 + name.len() as u32,
             );
-            buf.push_str(" = (() => { const __svn_el = svelteHTML.createElement(\"");
+            let _ = write!(
+                buf,
+                " = (() => {{ const __svn_el = {}.createElement(\"",
+                crate::util::typings_namespace()
+            );
             buf.push_str(tag_name);
             buf.push_str("\", {}); return __svn_el.");
             // svelte2tsx's span map leaves the property name unmapped, so
@@ -289,17 +293,29 @@ pub(crate) fn emit_element_bind_checks_inline(
         if name == "this" && !tag_name.is_empty() {
             // `el = $$_div` upstream: the element `createElement` returns,
             // an `SVGPathElement` for `<path>`, `any` for a custom tag.
-            let _ = write!(buf, " = svelteHTML.createElement(\"{tag_name}\", {{}})");
+            let _ = write!(
+                buf,
+                " = {}.createElement(\"{tag_name}\", {{}})",
+                crate::util::typings_namespace()
+            );
         } else if emit_is_ts() {
             if let Some((tag_expr, tag_range)) = &svelte_element_this_expr {
-                buf.push_str(" = svelteHTML.createElement(");
+                let _ = write!(
+                    buf,
+                    " = {}.createElement(",
+                    crate::util::typings_namespace()
+                );
                 buf.append_with_source(tag_expr, *tag_range);
                 buf.push_str(", {})");
             } else {
                 let _ = write!(buf, " = /*svn:ignore_start*/null as {ty}/*svn:ignore_end*/");
             }
         } else if let Some((tag_expr, tag_range)) = &svelte_element_this_expr {
-            buf.push_str(" = svelteHTML.createElement(");
+            let _ = write!(
+                buf,
+                " = {}.createElement(",
+                crate::util::typings_namespace()
+            );
             buf.append_with_source(tag_expr, *tag_range);
             buf.push_str(", {})");
         } else {

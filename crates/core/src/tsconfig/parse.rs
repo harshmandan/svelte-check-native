@@ -68,6 +68,12 @@ pub fn parse_str(source: &str, path: PathBuf) -> Result<TsConfigFile, ParseError
     let files = take_opt_string_array(&mut root, "files");
     let references = take_references(&mut root);
     let content_mappers = root.remove("contentMappers");
+    let svelte_options_namespace = root
+        .get("svelteOptions")
+        .and_then(|options| options.get("namespace"))
+        .and_then(Value::as_str)
+        .filter(|namespace| !namespace.is_empty())
+        .map(str::to_string);
 
     Ok(TsConfigFile {
         config_dir_keys: Vec::new(),
@@ -79,6 +85,7 @@ pub fn parse_str(source: &str, path: PathBuf) -> Result<TsConfigFile, ParseError
         files,
         references,
         content_mappers,
+        svelte_options_namespace,
     })
 }
 

@@ -1165,6 +1165,11 @@ pub struct ConfigFacts {
     /// to load. `None` where Node was not asked.
     #[serde(default)]
     pub config: Option<serde_json::Value>,
+    /// The components below the directory that the config's
+    /// `customElement` function says are custom elements, when the
+    /// option is a function and `accessors` is not set.
+    #[serde(default, rename = "customElementFiles")]
+    pub custom_element_files: Vec<PathBuf>,
     /// `Error in svelte.config.js` (or `vite.config`) with Node's error,
     /// when the config failed to load.
     pub error: Option<String>,

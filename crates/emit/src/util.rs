@@ -92,6 +92,51 @@ pub fn with_isolated_declarations<R>(on: bool, emit: impl FnOnce() -> R) -> R {
     result
 }
 
+thread_local! {
+    /// The Svelte config's `compilerOptions.namespace` is `foreign`
+    /// for the component being emitted on this thread.
+    static PRESERVE_ATTRIBUTE_CASE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The tsconfig's `svelteOptions.namespace` for it.
+    static TYPINGS_NAMESPACE: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Emit inside `emit` with the element typing a project's configs ask
+/// svelte2tsx for through the content mapper. `preserve_attribute_case`
+/// (the Svelte config's `namespace: 'foreign'`) keeps attribute names
+/// as written. `typings_namespace` (the tsconfig's
+/// `svelteOptions.namespace`, `svelteNative` say) names the namespace
+/// whose `createElement` types the elements in place of `svelteHTML`;
+/// its typings have no `bind:` keys, so a binding is written as the
+/// attribute itself.
+pub fn with_element_typing<R>(
+    preserve_attribute_case: bool,
+    typings_namespace: Option<&str>,
+    emit: impl FnOnce() -> R,
+) -> R {
+    let case_before = PRESERVE_ATTRIBUTE_CASE.with(|cell| cell.replace(preserve_attribute_case));
+    let namespace_before =
+        TYPINGS_NAMESPACE.with(|cell| cell.replace(typings_namespace.map(str::to_string)));
+    let result = emit();
+    PRESERVE_ATTRIBUTE_CASE.with(|cell| cell.set(case_before));
+    TYPINGS_NAMESPACE.with(|cell| *cell.borrow_mut() = namespace_before);
+    result
+}
+
+/// See [`with_element_typing`].
+pub(crate) fn preserve_attribute_case() -> bool {
+    content_mapper_mode() && PRESERVE_ATTRIBUTE_CASE.with(std::cell::Cell::get)
+}
+
+/// The namespace whose `createElement` types elements: `svelteHTML`
+/// unless the project names another (see [`with_element_typing`]).
+pub(crate) fn typings_namespace() -> String {
+    TYPINGS_NAMESPACE
+        .with(|cell| cell.borrow().clone())
+        .filter(|_| content_mapper_mode())
+        .unwrap_or_else(|| "svelteHTML".to_string())
+}
+
 pub(crate) fn isolated_declarations() -> bool {
     content_mapper_mode() && ISOLATED_DECLARATIONS.with(std::cell::Cell::get)
 }
@@ -107,7 +152,7 @@ pub(crate) fn content_mapper_mode() -> bool {
 /// (the same overloads without svelte2tsx's `any` fallback).
 pub(crate) fn map_element_tag_call(tag_arg: &str) -> String {
     if content_mapper_mode() {
-        format!("svelteHTML.mapElementTag({tag_arg})")
+        format!("{}.mapElementTag({tag_arg})", typings_namespace())
     } else {
         format!("__svn_map_element_tag({tag_arg})")
     }

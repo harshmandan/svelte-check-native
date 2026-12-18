@@ -843,12 +843,18 @@ pub(crate) struct VirtualCode {
 ///
 /// What a component's virtual code depends on besides its text: its
 /// project's settings.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct ProjectSettings {
     /// What the project's Svelte config says of accessors.
     pub accessors: bool,
     /// The project's `isolatedDeclarations` compiler option.
     pub isolated_declarations: bool,
+    /// The Svelte config's `namespace` is `foreign`: attribute names
+    /// keep their case.
+    pub preserve_attribute_case: bool,
+    /// The tsconfig's `svelteOptions.namespace`: the namespace of the
+    /// element typings, when it is not `svelteHTML`.
+    pub typings_namespace: Option<Arc<str>>,
 }
 
 pub(crate) fn virtual_code(
@@ -874,7 +880,11 @@ pub(crate) fn virtual_code(
     let summary = svn_analyze::walk_template(&fragment, source);
     let mut emitted = svn_emit::with_config_accessors(project.accessors, || {
         svn_emit::with_isolated_declarations(project.isolated_declarations, || {
-            svn_emit::emit_document_with_lang(&doc, &fragment, &summary, file, is_ts)
+            svn_emit::with_element_typing(
+                project.preserve_attribute_case,
+                project.typings_namespace.as_deref(),
+                || svn_emit::emit_document_with_lang(&doc, &fragment, &summary, file, is_ts),
+            )
         })
     });
     if loose_fatal || emitted.rejected_by_svelte2tsx {
@@ -1162,11 +1172,22 @@ pub(crate) fn in_ignore_region(text: &str, offset: usize) -> bool {
 /// there is no `svelte` install).
 pub(crate) const ROOT_ENV: &str = "SVN_MAPPER_ROOT";
 pub(crate) const SVELTE_MAJOR_ENV: &str = "SVN_MAPPER_SVELTE_MAJOR";
-/// The tsconfig directories whose Svelte config turns accessors on, as
-/// a JSON array. The check loads the configs (they are code, run by
-/// Node) before it starts TypeScript and passes on the one option the
-/// virtual code depends on.
-pub(crate) const ACCESSORS_ENV: &str = "SVN_MAPPER_ACCESSORS";
+/// What the virtual code depends on in each project's Svelte config, as
+/// a JSON object from the tsconfig's directory to
+/// `ts7_svelte_config::MapperOptions`. The check loads the configs
+/// (they are code, run by Node) before it starts TypeScript.
+pub(crate) const CONFIGS_ENV: &str = "SVN_MAPPER_CONFIGS";
+
+/// One project's entry of [`CONFIGS_ENV`].
+#[derive(Debug, Default, serde::Deserialize)]
+struct ConfigOptions {
+    #[serde(default)]
+    accessors: bool,
+    #[serde(default, rename = "customElementFiles")]
+    custom_element_files: std::collections::HashSet<std::path::PathBuf>,
+    #[serde(default)]
+    foreign: bool,
+}
 
 /// The answer to a `transform` request. A panic becomes an error
 /// response: TypeScript waits for an answer to every request and closes
@@ -1214,16 +1235,23 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
     svn_emit::set_svelte_major(major);
     svn_emit::set_content_mapper_mode(true);
     let shims: Arc<str> = shim_references().into();
-    let accessor_directories: std::collections::HashSet<std::path::PathBuf> =
-        std::env::var(ACCESSORS_ENV)
+    let configs: std::collections::HashMap<std::path::PathBuf, Arc<ConfigOptions>> = std::env::var(
+        CONFIGS_ENV,
+    )
+    .ok()
+    .and_then(|map| {
+        serde_json::from_str::<std::collections::HashMap<std::path::PathBuf, ConfigOptions>>(&map)
             .ok()
-            .and_then(|list| serde_json::from_str(&list).ok())
-            .unwrap_or_default();
+    })
+    .unwrap_or_default()
+    .into_iter()
+    .map(|(directory, options)| (directory, Arc::new(options)))
+    .collect();
     // Each project TypeScript opened, by its handle: whether its
     // tsconfig's directory has accessors on, and the compiler options
     // it passes on. A project's components are transformed for it
     // alone, so a file in two projects can differ.
-    let mut projects: std::collections::HashMap<String, ProjectSettings> =
+    let mut projects: std::collections::HashMap<String, (ProjectSettings, Arc<ConfigOptions>)> =
         std::collections::HashMap::new();
     let handle_of = |params: &Value| params.get("projectHandle").map(Value::to_string);
     let out = Arc::new(Mutex::new(std::io::stdout()));
@@ -1248,16 +1276,32 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
                         .and_then(Value::as_str)
                         .and_then(|config| Path::new(config).parent());
                     if let Some(handle) = handle_of(&params) {
+                        let config = directory
+                            .and_then(|dir| configs.get(dir).cloned())
+                            .unwrap_or_default();
+                        // The element typings' namespace is the
+                        // tsconfig's own `svelteOptions.namespace`.
+                        let typings_namespace = params
+                            .get("configFileName")
+                            .and_then(Value::as_str)
+                            .filter(|config| !config.is_empty())
+                            .and_then(|config| svn_core::tsconfig::parse_file(config).ok())
+                            .and_then(|config| config.svelte_options_namespace)
+                            .map(Arc::from);
                         projects.insert(
                             handle,
-                            ProjectSettings {
-                                accessors: directory
-                                    .is_some_and(|dir| accessor_directories.contains(dir)),
-                                isolated_declarations: params
-                                    .pointer("/compilerOptions/isolatedDeclarations")
-                                    .and_then(Value::as_bool)
-                                    .unwrap_or(false),
-                            },
+                            (
+                                ProjectSettings {
+                                    accessors: config.accessors,
+                                    isolated_declarations: params
+                                        .pointer("/compilerOptions/isolatedDeclarations")
+                                        .and_then(Value::as_bool)
+                                        .unwrap_or(false),
+                                    preserve_attribute_case: config.foreign,
+                                    typings_namespace,
+                                },
+                                config,
+                            ),
                         );
                     }
                     write_message(&out, &json!({"jsonrpc":"2.0","id":id,"result":{}}));
@@ -1265,11 +1309,14 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
                 "transform" => {
                     let out = Arc::clone(&out);
                     let shims = Arc::clone(&shims);
-                    let project = handle_of(&params)
-                        .and_then(|handle| projects.get(&handle).copied())
+                    let (mut project, config) = handle_of(&params)
+                        .and_then(|handle| projects.get(&handle).cloned())
                         .unwrap_or_default();
                     spawn(Box::new(move || {
                         let file = params.get("fileName").and_then(Value::as_str).unwrap_or("");
+                        // A `customElement` function decides per file.
+                        project.accessors = project.accessors
+                            || config.custom_element_files.contains(Path::new(file));
                         let content = params.get("content").and_then(Value::as_str).unwrap_or("");
                         let response = transform_response(id, || {
                             transform(Path::new(file), content, &shims, project)

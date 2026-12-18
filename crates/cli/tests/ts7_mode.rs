@@ -283,3 +283,158 @@ fn an_unchanged_run_is_answered_from_the_last_one() {
     assert!(replayed);
     assert_eq!(again, added);
 }
+
+/// The project's tsconfig with `extra` as further top-level members.
+fn tsconfig_with(dir: &Path, compiler_options: &str, extra: &str) {
+    std::fs::write(
+        dir.join("tsconfig.json"),
+        format!(
+            r#"{{ "compilerOptions": {{ "strict": true, "noEmit": true, "module": "esnext", "moduleResolution": "bundler", "target": "esnext", "skipLibCheck": true{compiler_options} }}, "include": ["src/**/*"], "contentMappers": [{{ "package": "@sveltejs/ts-content-mapper" }}]{extra} }}"#
+        ),
+    )
+    .unwrap();
+}
+
+const WITH_PROP: &str = "<script lang=\"ts\">\n\texport let foo: number = 1;\n</script>\n<div someAttr=\"x\">{foo}</div>\n";
+
+/// `compilerOptions.customElement` can be a function of the file name.
+/// svelte-check's mapper asks it for each component, and the ones it
+/// says yes for get accessors: their exported props are properties of
+/// the instance.
+#[test]
+fn a_custom_element_function_decides_accessors_per_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    if workspace_with(tmp.path(), true, WITH_PROP).is_none() {
+        return;
+    }
+    let ws = tmp.path();
+    std::fs::write(ws.join("package.json"), "{\"type\":\"module\"}").unwrap();
+    std::fs::write(
+        ws.join("svelte.config.js"),
+        "export default { compilerOptions: { customElement: ({ filename }) => filename.endsWith('El.svelte') } };\n",
+    )
+    .unwrap();
+    std::fs::write(ws.join("src/El.svelte"), WITH_PROP).unwrap();
+    std::fs::write(
+        ws.join("src/read.ts"),
+        "import type El from './El.svelte';\nimport type App from './App.svelte';\nexport const a = (c: El): string => c.foo;\nexport const b = (c: App): string => c.foo;\n",
+    )
+    .unwrap();
+    let out = run(ws);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    // `c.foo` is a number on the custom element alone.
+    assert!(
+        stdout.contains(
+            r#"ERROR "src/read.ts" 3:37 "Type 'number' is not assignable to type 'string'.""#
+        ),
+        "{out:?}"
+    );
+    assert!(!stdout.contains(r#""src/read.ts" 4:"#), "{out:?}");
+}
+
+/// The Svelte config's `namespace: 'foreign'` reaches svelte-check's
+/// mapper, which then leaves attribute names as written; without it
+/// they are lowercased.
+#[test]
+fn a_foreign_namespace_keeps_attribute_case() {
+    let tmp = tempfile::tempdir().unwrap();
+    if workspace_with(tmp.path(), true, WITH_PROP).is_none() {
+        return;
+    }
+    let ws = tmp.path();
+    let stdout = String::from_utf8_lossy(&run(ws).stdout).into_owned();
+    assert!(
+        stdout.contains(r#"'\"someattr\"' does not exist"#),
+        "{stdout}"
+    );
+    std::fs::write(ws.join("package.json"), "{\"type\":\"module\"}").unwrap();
+    std::fs::write(
+        ws.join("svelte.config.js"),
+        "export default { compilerOptions: { namespace: 'foreign' } };\n",
+    )
+    .unwrap();
+    let stdout = String::from_utf8_lossy(&run(ws).stdout).into_owned();
+    assert!(
+        stdout.contains(r#"'\"someAttr\"' does not exist"#),
+        "{stdout}"
+    );
+}
+
+/// The tsconfig's `svelteOptions.namespace` names the element typings
+/// svelte-check's mapper writes in place of `svelteHTML`.
+#[test]
+fn the_tsconfig_names_the_element_typings() {
+    let tmp = tempfile::tempdir().unwrap();
+    if workspace_with(tmp.path(), true, WITH_PROP).is_none() {
+        return;
+    }
+    let ws = tmp.path();
+    tsconfig_with(
+        ws,
+        "",
+        r#", "svelteOptions": { "namespace": "svelteNative" }"#,
+    );
+    let stdout = String::from_utf8_lossy(&run(ws).stdout).into_owned();
+    assert!(stdout.contains("svelteNative"), "{stdout}");
+    assert!(!stdout.contains("svelteHTML"), "{stdout}");
+}
+
+/// With `declaration` on, TypeScript reports a component whose type
+/// names something only the render function has. A type the props name
+/// moves to module scope where it can; one that reads a local value
+/// cannot, and its component is the one reported.
+#[test]
+fn declaration_errors_follow_where_the_types_are() {
+    let tmp = tempfile::tempdir().unwrap();
+    let movable = "<script lang=\"ts\">\n\tinterface Props { a: number }\n\tlet { a }: Props = $props();\n</script>\n{a}\n";
+    if workspace_with(tmp.path(), true, movable).is_none() {
+        return;
+    }
+    let ws = tmp.path();
+    tsconfig_with(ws, r#", "declaration": true"#, "");
+    std::fs::write(
+        ws.join("src/Local.svelte"),
+        "<script lang=\"ts\">\n\tconst local = { k: 1 };\n\tinterface Props { v: typeof local }\n\tlet { v }: Props = $props();\n</script>\n{v.k}\n",
+    )
+    .unwrap();
+    let stdout = String::from_utf8_lossy(&run(ws).stdout).into_owned();
+    assert!(
+        stdout.contains(
+            r#"ERROR "src/Local.svelte" 1:1 "Exported variable 'Local' has or is using private name 'Props'.""#
+        ),
+        "{stdout}"
+    );
+    assert!(!stdout.contains(r#""src/App.svelte""#), "{stdout}");
+}
+
+/// With `isolatedDeclarations` a component's default export is
+/// annotated where its type is written in the source, and TypeScript
+/// reports the ones that could not be.
+#[test]
+fn isolated_declarations_reports_only_what_cannot_be_annotated() {
+    let tmp = tempfile::tempdir().unwrap();
+    let typed = "<script lang=\"ts\">\n\tlet { a }: { a: number } = $props();\n\texport function twice(): number { return a * 2; }\n</script>\n{a}\n";
+    if workspace_with(tmp.path(), true, typed).is_none() {
+        return;
+    }
+    let ws = tmp.path();
+    tsconfig_with(
+        ws,
+        r#", "declaration": true, "isolatedDeclarations": true"#,
+        "",
+    );
+    // No return type: the export's type is not in the source.
+    std::fs::write(
+        ws.join("src/Inferred.svelte"),
+        "<script lang=\"ts\">\n\tlet { a }: { a: number } = $props();\n\texport function twice() { return a * 2; }\n</script>\n{a}\n",
+    )
+    .unwrap();
+    let stdout = String::from_utf8_lossy(&run(ws).stdout).into_owned();
+    assert!(
+        stdout.contains(
+            r#"ERROR "src/Inferred.svelte" 1:1 "Variable must have an explicit type annotation with --isolatedDeclarations.""#
+        ),
+        "{stdout}"
+    );
+    assert!(!stdout.contains(r#""src/App.svelte""#), "{stdout}");
+}

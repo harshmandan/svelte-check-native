@@ -230,14 +230,51 @@ async function loadConfigs(asked) {
         }
     }
 }
+// Every `.svelte` file below a directory, `node_modules` and dot
+// directories left out.
+function svelteFilesBelow(directory, found = []) {
+    let entries = [];
+    try {
+        entries = fs.readdirSync(directory, { withFileTypes: true });
+    } catch {}
+    for (const entry of entries) {
+        if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+        const full = path.join(directory, entry.name);
+        if (entry.isDirectory()) svelteFilesBelow(full, found);
+        else if (entry.name.endsWith('.svelte')) found.push(full);
+    }
+    return found;
+}
+// `compilerOptions.customElement` may be a function of the file name
+// (Svelte 5), which svelte-check's content mapper asks for each
+// component it converts when `accessors` is not set. The function
+// cannot leave this process, so it is asked here for every component
+// below the directory, and the ones it says yes for are listed. The
+// answer depends on which files exist, so it is not kept between runs.
+function customElementFiles(directory, f) {
+    const options = f.config?.config?.compilerOptions;
+    if (typeof options?.accessors === 'boolean' || typeof options?.customElement !== 'function') {
+        return null;
+    }
+    return svelteFilesBelow(directory).filter((filename) => {
+        try {
+            return !!options.customElement({ filename });
+        } catch {
+            return false;
+        }
+    });
+}
 async function directoryFacts(asked) {
     const found = [];
     for (const directory of asked) {
         const f = await facts(directory);
+        const perFile = customElementFiles(directory, f);
         found.push({
             configured: f.configured,
             styles: stylesFor(f).length > 0,
             config: f.config,
+            customElementFiles: perFile ?? [],
+            uncacheable: perFile !== null,
             error: f.error,
             dependencies: f.dependencies,
         });
@@ -251,7 +288,8 @@ const directories = await directoryFacts(request.directories);
 process.stdout.write(
     '\n\u0001svn-configs-loaded' +
         (request.more
-            ? ':' + JSON.stringify(directories.map(({ dependencies, ...known }) => known))
+            ? ':' +
+              JSON.stringify(directories.map(({ dependencies, uncacheable, ...known }) => known))
             : '') +
         '\n'
 );
@@ -311,9 +349,14 @@ for (const { filename, source, directory } of request.components) {
 // Every file loaded by the end, for each answer: an import may come in
 // through any of them.
 const all = filesSoFar();
-for (const d of directories) d.files = all && withDependencies(all, d.dependencies);
+for (const d of directories) {
+    d.files = d.uncacheable ? null : all && withDependencies(all, d.dependencies);
+}
 for (const c of components) c.files = all && withDependencies(all, c.dependencies);
-for (const d of directories) delete d.dependencies;
+for (const d of directories) {
+    delete d.dependencies;
+    delete d.uncacheable;
+}
 for (const c of components) delete c.dependencies;
 
 // A config or preprocessor may print too, and leave handles open (Vite,

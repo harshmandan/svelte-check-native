@@ -74,18 +74,29 @@ pub(crate) fn from_facts(
     )
 }
 
-/// Whether a project's config gives its components accessors, as
-/// svelte-check's content mapper reads it (`getAccessors`):
-/// `compilerOptions.accessors` when it is set, else `customElement`,
-/// whose components have them. A `customElement` function is asked per
-/// component there; here it counts as unset.
-pub(crate) fn accessors(facts: &svn_svelte_compiler::ConfigFacts) -> bool {
+/// What of a project's Svelte config the content mapper's code depends
+/// on, as svelte-check's mapper reads it.
+#[derive(Debug, Default, serde::Serialize)]
+pub(crate) struct MapperOptions {
+    /// `getAccessors`: `compilerOptions.accessors` when it is set, else
+    /// `customElement`, whose components have accessors.
+    pub accessors: bool,
+    /// `customElement` as a function of the file name: the components
+    /// it says yes for.
+    #[serde(rename = "customElementFiles")]
+    pub custom_element_files: Vec<PathBuf>,
+    /// `compilerOptions.namespace` is `foreign`: attribute names keep
+    /// their case.
+    pub foreign: bool,
+}
+
+pub(crate) fn mapper_options(facts: &svn_svelte_compiler::ConfigFacts) -> MapperOptions {
     use svn_lint::OptionValue;
     let Some(config) = &facts.config else {
-        return false;
+        return MapperOptions::default();
     };
     if config.get("error").is_some_and(|error| !error.is_null()) {
-        return false;
+        return MapperOptions::default();
     }
     let options = config.get("options").map(option_value);
     let entries = match &options {
@@ -93,10 +104,14 @@ pub(crate) fn accessors(facts: &svn_svelte_compiler::ConfigFacts) -> bool {
         _ => &[],
     };
     let entry = |key: &str| entries.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v);
-    match (entry("accessors"), entry("customElement")) {
-        (Some(OptionValue::Bool(accessors)), _) => *accessors,
-        (_, Some(OptionValue::Bool(custom_element))) => *custom_element,
-        _ => false,
+    MapperOptions {
+        accessors: match (entry("accessors"), entry("customElement")) {
+            (Some(OptionValue::Bool(accessors)), _) => *accessors,
+            (_, Some(OptionValue::Bool(custom_element))) => *custom_element,
+            _ => false,
+        },
+        custom_element_files: facts.custom_element_files.clone(),
+        foreign: matches!(entry("namespace"), Some(OptionValue::Str(namespace)) if namespace == "foreign"),
     }
 }
 

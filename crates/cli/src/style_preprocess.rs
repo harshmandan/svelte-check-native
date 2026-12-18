@@ -33,7 +33,7 @@ use crate::fallback_transpile::Preprocessed;
 use svn_svelte_compiler::{ConfigFacts, StylePreprocess};
 
 /// Bumped when what is cached changes shape or meaning.
-const CACHE_VERSION: &str = "styles-8";
+const CACHE_VERSION: &str = "styles-9";
 
 /// One component: its config's facts are wanted, and, when `styles` is
 /// set, what the style preprocessors make of it.
@@ -345,6 +345,7 @@ impl Lookup<'_> {
                         configured: false,
                         styles: false,
                         config: None,
+                        custom_element_files: Vec::new(),
                         error: None,
                         files: None,
                     }),

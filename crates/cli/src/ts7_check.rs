@@ -178,18 +178,19 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         })
         .collect();
     let mut node = Some(node);
-    let accessor_directories = {
-        let on: Vec<&PathBuf> = config_directories
-            .iter()
-            .zip(&config_facts)
-            .filter(|(_, facts)| {
-                facts
-                    .as_ref()
-                    .is_some_and(crate::ts7_svelte_config::accessors)
-            })
-            .map(|(dir, _)| dir)
-            .collect();
-        serde_json::to_string(&on).unwrap_or_default()
+    let mapper_configs = {
+        let by_directory: HashMap<&PathBuf, crate::ts7_svelte_config::MapperOptions> =
+            config_directories
+                .iter()
+                .zip(&config_facts)
+                .filter_map(|(dir, facts)| {
+                    Some((
+                        dir,
+                        crate::ts7_svelte_config::mapper_options(facts.as_ref()?),
+                    ))
+                })
+                .collect();
+        serde_json::to_string(&by_directory).unwrap_or_default()
     };
     phase("svelte configs (Node)");
     // What svelte-check sets for the compiler and the content mappers it
@@ -206,7 +207,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             check.workspace.as_os_str().to_owned(),
         ),
         (content_mapper::SVELTE_MAJOR_ENV, svelte_major.into()),
-        (content_mapper::ACCESSORS_ENV, accessor_directories.into()),
+        (content_mapper::CONFIGS_ENV, mapper_configs.into()),
         ("SVELTE_CONTENT_MAPPER_TYPESCRIPT", mapper_typescript),
         (
             "SVELTE_TS_CONTENT_MAPPER_EMIT_ON_TEMPLATE_ERROR",

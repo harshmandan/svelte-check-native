@@ -511,9 +511,10 @@ pub(crate) fn emit_dom_element_open_with_snippet_props(
     // over the start tag. A diagnostic anywhere on the head maps to the
     // `<`, and one on the punctuation after the name to the name.
     let lt = svn_core::Range::new(tag_start, tag_start + 1);
+    let typings = crate::util::typings_namespace();
     buf.append_synthetic(&indent);
     if tag_literal {
-        buf.append_with_source("{ svelteHTML.createElement(\"", lt);
+        buf.append_with_source(&format!("{{ {typings}.createElement(\""), lt);
         let name_start = tag_start as usize + 1;
         let name_end = name_start + tag_name.len();
         if source.get(name_start..name_end) == Some(tag_name) {
@@ -526,7 +527,7 @@ pub(crate) fn emit_dom_element_open_with_snippet_props(
         }
         let _ = write!(buf, "\", {union_prefix}{{");
     } else {
-        buf.append_with_source("{ svelteHTML.createElement(", lt);
+        buf.append_with_source(&format!("{{ {typings}.createElement("), lt);
         let _ = write!(buf, "{tag_name}, {union_prefix}{{");
     }
     let mut any = false;
@@ -558,7 +559,8 @@ pub(crate) fn emit_dom_element_open_with_snippet_props(
     // non-literal tag) is one.
     let svelte_element = !tag_literal;
     let parent_is_element = !(tag_literal && tag_name.starts_with("svelte:"));
-    let should_lowercase = parent_is_element && !is_custom_element;
+    let should_lowercase =
+        parent_is_element && !is_custom_element && !crate::util::preserve_attribute_case();
     // The line break after a comma sequence value's separator, until the
     // next attribute that writes anything (see
     // [`map_line_break_after_separator`]).
@@ -581,7 +583,7 @@ pub(crate) fn emit_dom_element_open_with_snippet_props(
             } else {
                 "\"\"".to_string()
             };
-            let _ = writeln!(repeated, "{indent}svelteHTML.createElement({tag}, {{");
+            let _ = writeln!(repeated, "{indent}{typings}.createElement({tag}, {{");
             match attr {
                 svn_parser::Attribute::Plain(p) => {
                     emit_plain(
@@ -967,7 +969,20 @@ fn dom_bind_attribute_parts<'a>(
 /// attribute literal.
 fn emit_dom_bind_attribute(buf: &mut EmitBuffer, parts: DomBindAttribute<'_>, depth: usize) {
     buf.push_str(&"    ".repeat(depth));
+    // Typings other than `svelteHTML` have no `bind:` keys: svelte2tsx
+    // writes the attribute's own name (`Binding.ts`, `preserveBind`
+    // off).
+    let other_typings = crate::util::typings_namespace() != "svelteHTML";
     match parts.key_equals {
+        _ if other_typings => {
+            let name = parts
+                .key_text
+                .strip_prefix("bind:")
+                .unwrap_or(parts.key_text);
+            let start = parts.key_anchor + (parts.key_text.len() - name.len()) as u32;
+            let name = name.trim_end();
+            buf.append_with_source(name, svn_core::Range::new(start, start + name.len() as u32));
+        }
         // svelte2tsx inserts the opening quote, copies the name, and
         // writes the closing quote over the `=`. A diagnostic on the
         // key therefore runs between wherever the opening quote landed

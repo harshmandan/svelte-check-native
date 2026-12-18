@@ -56,6 +56,11 @@ pub struct TsConfigFile {
     /// a child config replaces outright when it sets one.
     pub content_mappers: Option<serde_json::Value>,
 
+    /// `svelteOptions.namespace` of this file: the namespace of the
+    /// element typings svelte-check's content mapper uses for the
+    /// project (`svelteNative` for Svelte Native).
+    pub svelte_options_namespace: Option<String>,
+
     /// Raw `compilerOptions` keys whose value contained `${configDir}`
     /// and was resolved by the loader.
     ///

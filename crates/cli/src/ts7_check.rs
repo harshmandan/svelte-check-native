@@ -136,7 +136,18 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             diagnostic.code = svn_typecheck::DiagnosticCode::ConversionFailed;
             mapper_problems.push(diagnostic);
         }
-        for raw in &run.output.diagnostics {
+        for (index, raw) in run.output.diagnostics.iter().enumerate() {
+            // Where the compiler's excerpt says the problem ends, which
+            // may be lines below its start.
+            let excerpt_end = run.output.excerpt_ends.get(index).copied().flatten();
+            let to_check_diagnostic = |file: PathBuf, raw: &svn_typecheck::RawDiagnostic| {
+                let mut diagnostic = to_check_diagnostic(file, raw);
+                if let Some((line, column)) = excerpt_end {
+                    diagnostic.end_line = line;
+                    diagnostic.end_column = column;
+                }
+                diagnostic
+            };
             // A problem without a file belongs to the project that
             // reported it, not to the tsconfig the run was given
             // (`checkCli`).

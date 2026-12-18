@@ -93,6 +93,74 @@ pub fn parse(stdout: &str) -> Vec<RawDiagnostic> {
     out
 }
 
+/// Where each diagnostic [`parse`] returns ends, by the code excerpts
+/// printed under it, as svelte-check's TypeScript 7.1 mode reads them
+/// (`parseTypeScriptDiagnostics`): the last underline mark of the last
+/// excerpt before any related location, as a 1-based line and the
+/// 1-based column just past it. `None` without an excerpt, or when it
+/// ends no later than the diagnostic starts. One entry per diagnostic,
+/// in [`parse`]'s order.
+pub fn excerpt_ends(stdout: &str) -> Vec<Option<(u32, u32)>> {
+    let plain = strip_ansi(stdout);
+    let lines: Vec<&str> = plain.lines().collect();
+    let mut out = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let Some(diagnostic) = parse_header(line) else {
+            continue;
+        };
+        let mut end = None;
+        let mut body = lines[i + 1..].iter().peekable();
+        while let Some(line) = body.next() {
+            // The next diagnostic, or text that is no part of this one.
+            if parse_header(line).is_some()
+                || (!line.is_empty()
+                    && !line.starts_with(char::is_whitespace)
+                    && !line.starts_with(|c: char| c.is_ascii_digit())
+                    && !line.starts_with("http")
+                    // The lines a long excerpt leaves out.
+                    && line.trim_end() != "...")
+            {
+                break;
+            }
+            // A related location: what follows is about another place.
+            if line.starts_with(char::is_whitespace)
+                && line
+                    .split_once(" - ")
+                    .is_some_and(|(location, _)| split_location(location.trim()).is_some())
+            {
+                break;
+            }
+            // `<line number> <code>` with the marks on the next line.
+            let digits = line.trim_start();
+            let number: String = digits.chars().take_while(char::is_ascii_digit).collect();
+            let gutter = line.len() - digits.len() + number.len() + 1;
+            let Some(marks) = body.peek().filter(|marks| {
+                !number.is_empty()
+                    && marks.contains(['~', '^'])
+                    && marks
+                        .chars()
+                        .all(|c| c.is_whitespace() || matches!(c, '~' | '^' | '|'))
+            }) else {
+                continue;
+            };
+            let last = marks
+                .char_indices()
+                .skip_while(|(at, _)| *at < gutter)
+                .filter(|(_, c)| matches!(c, '~' | '^'))
+                .last();
+            if let (Some((at, _)), Ok(number)) = (last, number.parse::<u32>()) {
+                let column = marks[gutter.min(marks.len())..at].chars().count() as u32 + 2;
+                if (number, column) > (diagnostic.line, diagnostic.column) {
+                    end = Some((number, column));
+                }
+            }
+            body.next();
+        }
+        out.push(end);
+    }
+    out
+}
+
 /// Whether `stdout` holds a diagnostic a TypeScript 7 content mapper
 /// reported, printed with the mapper's source in place of `TS`:
 /// `<file>:<line>:<col> - error svelte-1: …`. They aren't parsed: the
@@ -387,6 +455,35 @@ also ignored
         assert_eq!(file, "C:\\src\\foo.ts");
         assert_eq!(line, 5);
         assert_eq!(col, 8);
+    }
+
+    #[test]
+    fn an_excerpt_gives_the_end_of_a_problem_over_several_lines() {
+        let stdout = "\
+src/a.svelte:8:22 - error TS2558: Expected 0 type arguments, but got 1.
+
+ 8   const x = make<{
+                    ~
+ 9     a: string
+   ~~~~~~~~~~~~~
+...
+12   }>()
+   ~
+
+  src/b.ts:3:1
+    3 export function make() {}
+      ~~~~~~
+    declared here.
+
+src/c.ts:1:7 - error TS2322: Type 'string' is not assignable to type 'number'.
+
+1 const n: number = 'x';
+        ~
+";
+        assert_eq!(parse(stdout).len(), 2);
+        // The first ends past the `}` of line 12; the second at its
+        // own one-character underline.
+        assert_eq!(excerpt_ends(stdout), vec![Some((12, 2)), Some((1, 8))]);
     }
 
     #[test]

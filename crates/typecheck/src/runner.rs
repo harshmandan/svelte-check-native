@@ -97,6 +97,9 @@ pub struct RunOutput {
     pub nonzero_exit: bool,
     /// Every file tsgo loaded (`--listFiles`), in its order.
     pub program_files: Vec<PathBuf>,
+    /// Where each of `diagnostics` ends by its printed excerpt (see
+    /// [`crate::output::excerpt_ends`]), index for index.
+    pub excerpt_ends: Vec<Option<(u32, u32)>>,
     /// What a content mapper reported for the files it maps.
     pub mapper_diagnostics: Vec<crate::output::MapperDiagnostic>,
     /// `--extendedDiagnostics` block captured verbatim from tsgo's
@@ -258,6 +261,7 @@ pub fn run_with(
         extended_diagnostics: extended_diag_text,
         nonzero_exit: !matches!(status.code(), Some(0)),
         program_files: listed_files(&stdout),
+        excerpt_ends: crate::output::excerpt_ends(&combined),
         mapper_diagnostics: crate::output::content_mapper_diagnostics(&combined),
     })
 }

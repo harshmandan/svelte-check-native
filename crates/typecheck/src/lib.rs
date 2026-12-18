@@ -1031,6 +1031,7 @@ impl CheckSession {
                     // treat it as having nothing unexplained to account for.
                     nonzero_exit: false,
                     program_files,
+                    excerpt_ends: Vec::new(),
                     mapper_diagnostics: Vec::new(),
                 }
             }

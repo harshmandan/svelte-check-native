@@ -530,10 +530,13 @@ fn json_tokens(text: &str) -> Vec<(usize, usize)> {
 }
 
 /// The package TypeScript resolves our content mapper from: its
-/// `typescript.contentMapper` names the command to start.
+/// `typescript.contentMapper` names the command to start. It carries
+/// the name of the mapper it stands in for, which is how TypeScript
+/// calls the mapper in its messages ("The content mapper '…' returned
+/// …"): they read as svelte-check's do.
 fn write_mapper_package(dir: &Path, mapper_exe: &Path) -> Result<(), CheckError> {
     let manifest = json!({
-        "name": "svelte-check-native-content-mapper",
+        "name": SVELTE_CONTENT_MAPPER,
         "version": "0.0.0",
         "private": true,
         "typescript": {

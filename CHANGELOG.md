@@ -4,6 +4,34 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.3]
+
+One fix: false type errors on some cold runs, in projects whose Vite
+plugins write files while the config loads.
+
+### Fixed
+
+- **The type check no longer reads a file a Vite plugin is still
+  writing.** Since 1.16 the project's config is loaded on Node for the
+  style preprocessors, beside the type check. Loading it runs the
+  project's plugins, and one that rewrites a module the program imports
+  (generated translations, SvelteKit's own generated types) could be
+  caught mid-write: the compiler saw an empty file and reported errors
+  such as "Property 'c' does not exist" on some cold runs. The type
+  check now starts once every config is loaded, as svelte-check loads
+  the config before it type-checks. A style preprocessor that loads more
+  config when it first runs (`vitePreprocess` with a `svelte.config`) is
+  waited for too.
+
+### Changed
+
+- **Cold runs wait for the config before the type check starts,** about
+  1 to 2 seconds on a 1,200-file SvelteKit app; the preprocessing itself
+  still runs beside the type check. Runs answered from the cache are not
+  affected. `--timings` prints the wait as `config load (wait)`.
+- **A changed component with a `<style>` no longer starts Node when the
+  project's config has no style preprocessor.**
+
 ## [1.18.2]
 
 One fix: a false "`.svelte-kit/types` looks out of date" warning that

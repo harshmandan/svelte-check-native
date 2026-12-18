@@ -10,6 +10,14 @@
 //! that starts matching fails the suite as stale. A fixture with no
 //! recorded result is listed and does not fail.
 //!
+//! The same comparison is made twice more with compiler options the
+//! fixtures don't set themselves, because the mapper's code changes
+//! what TypeScript reports under them: `declaration` (the declaration
+//! errors depend on which types are at module scope) and
+//! `isolatedDeclarations` (the default export is annotated where its
+//! type is statically known). Upstream's results under each are in
+//! `upstream-declaration/` and `upstream-isolated-declarations/`.
+//!
 //! The runner is `bug_fixtures_ts7/run.cjs`; its header says how to
 //! record upstream's results after a submodule bump or for a new
 //! fixture.
@@ -23,8 +31,28 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+/// The options each comparison adds to every fixture's tsconfig, and
+/// where upstream's results under them are recorded. `allowJs` is off
+/// with `isolatedDeclarations`, which TypeScript refuses beside it.
+const VARIANTS: [(&str, &str); 3] = [
+    ("upstream", "{}"),
+    ("upstream-declaration", r#"{"declaration":true}"#),
+    (
+        "upstream-isolated-declarations",
+        r#"{"declaration":true,"isolatedDeclarations":true,"allowJs":false,"checkJs":false}"#,
+    ),
+];
+
 #[test]
 fn bug_fixtures_ts7_suite() {
+    // One after the other: each run already uses every core.
+    for (recorded, options) in VARIANTS {
+        eprintln!("===== compiler options {options} =====");
+        compare(recorded, options);
+    }
+}
+
+fn compare(recorded: &str, options: &str) {
     let bin = env!("CARGO_BIN_EXE_svelte-check-native");
     let crate_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let suite = crate_dir.join("tests/bug_fixtures_ts7");
@@ -55,7 +83,8 @@ fn bug_fixtures_ts7_suite() {
                         .env("BUGS_DIR", bugs)
                         .env("TYPESCRIPT_DIR", typescript)
                         .env("MODULES_DIR", modules)
-                        .env("EXPECT_DIR", suite.join("upstream"))
+                        .env("EXPECT_DIR", suite.join(recorded))
+                        .env("EXTRA_COMPILER_OPTIONS", options)
                         .env("SKIPS_DIR", suite.join("skips"))
                         .env("SHARD_COUNT", shards.to_string())
                         .env("SHARD_INDEX", index.to_string())
@@ -96,7 +125,7 @@ fn bug_fixtures_ts7_suite() {
     }
     assert!(
         !missing_tally && failed == 0,
-        "TypeScript 7 bug fixtures did not pass cleanly: {passed} passed, {failed} failed{}",
+        "TypeScript 7 bug fixtures did not pass cleanly with {options}: {passed} passed, {failed} failed{}",
         if missing_tally {
             " (a shard produced no tally)"
         } else {

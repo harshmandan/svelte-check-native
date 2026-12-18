@@ -1,0 +1,11 @@
+{
+  "files": 88,
+  "diagnostics": [
+    "ERROR src/A37.svelte:1:22 [state_invalid_placement]",
+    "ERROR src/A38.svelte:1:26 [duplicate_class_field]",
+    "ERROR src/A39.svelte:1:31 [js_parse_error]",
+    "ERROR src/A41.svelte:1:32 [duplicate_class_field]",
+    "ERROR src/A43.svelte:1:27 [state_field_invalid_assignment]",
+    "WARNING src/A44.svelte:9:13 [state_referenced_locally]"
+  ]
+}

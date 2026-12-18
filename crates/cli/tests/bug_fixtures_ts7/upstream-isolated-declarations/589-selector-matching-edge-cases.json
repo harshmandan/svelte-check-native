@@ -1,0 +1,7 @@
+{
+  "files": 84,
+  "diagnostics": [
+    "ERROR src/LargeNumber.svelte:0:0 [9010]",
+    "WARNING src/DynamicComponent.svelte:10:2 [css_unused_selector]"
+  ]
+}

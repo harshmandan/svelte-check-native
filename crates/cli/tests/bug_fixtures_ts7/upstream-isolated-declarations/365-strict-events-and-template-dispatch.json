@@ -1,0 +1,18 @@
+{
+  "files": 91,
+  "diagnostics": [
+    "ERROR src/Head.svelte:3:21 [2353]",
+    "ERROR src/Parent.svelte:10:6 [2345]",
+    "ERROR src/Parent.svelte:11:6 [2345]",
+    "ERROR src/Parent.svelte:12:11 [2345]",
+    "ERROR src/Parent.svelte:15:11 [2345]",
+    "ERROR src/Parent.svelte:16:9 [2345]",
+    "ERROR src/Parent.svelte:18:29 [2339]",
+    "ERROR src/Parent2.svelte:3:53 [2345]",
+    "WARNING src/A.svelte:0:8 [script_unknown_attribute]",
+    "WARNING src/B.svelte:0:25 [script_unknown_attribute]",
+    "WARNING src/LaxCase.svelte:0:18 [script_unknown_attribute]",
+    "WARNING src/Strict.svelte:0:8 [script_unknown_attribute]",
+    "WARNING src/TsTemplate.svelte:0:18 [script_unknown_attribute]"
+  ]
+}

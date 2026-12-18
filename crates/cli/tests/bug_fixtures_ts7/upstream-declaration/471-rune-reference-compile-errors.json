@@ -1,0 +1,14 @@
+{
+  "files": 90,
+  "diagnostics": [
+    "ERROR src/A21.svelte:1:9 [rune_invalid_name]",
+    "ERROR src/A22.svelte:1:9 [rune_renamed]",
+    "ERROR src/A23.svelte:1:9 [rune_renamed]",
+    "ERROR src/A24.svelte:1:9 [rune_removed]",
+    "ERROR src/A25.svelte:1:9 [rune_invalid_computed_property]",
+    "ERROR src/A26.svelte:1:9 [rune_missing_parentheses]",
+    "ERROR src/A27.svelte:2:13 [invalid_arguments_usage]",
+    "ERROR src/A28.svelte:3:1 [invalid_arguments_usage]",
+    "ERROR src/A29.svelte:2:15 [invalid_arguments_usage]"
+  ]
+}

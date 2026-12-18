@@ -1,0 +1,10 @@
+{
+  "files": 84,
+  "diagnostics": [
+    "WARNING src/A.svelte:1:17 [bidirectional_control_characters]",
+    "WARNING src/A.svelte:2:12 [bidirectional_control_characters]",
+    "WARNING src/C.svelte:0:11 [bidirectional_control_characters]",
+    "WARNING src/C.svelte:0:17 [bidirectional_control_characters]",
+    "WARNING src/D.svelte:1:13 [bidirectional_control_characters]"
+  ]
+}

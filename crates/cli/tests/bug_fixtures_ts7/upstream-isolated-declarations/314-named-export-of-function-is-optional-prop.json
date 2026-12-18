@@ -1,0 +1,8 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/Form.svelte:0:0 [9010]",
+    "ERROR src/Form.svelte:0:0 [9039]",
+    "ERROR src/Form.svelte:1:11 [9007]"
+  ]
+}

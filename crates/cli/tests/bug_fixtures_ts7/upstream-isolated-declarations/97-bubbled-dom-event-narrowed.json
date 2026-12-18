@@ -1,0 +1,7 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR Parent.svelte:22:17 [2345]",
+    "WARNING Child.svelte:19:8 [event_directive_deprecated]"
+  ]
+}

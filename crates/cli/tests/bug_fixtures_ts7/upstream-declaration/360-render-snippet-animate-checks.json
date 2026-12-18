@@ -1,0 +1,14 @@
+{
+  "files": 83,
+  "diagnostics": [
+    "ERROR src/Js.svelte:8:9 [2345]",
+    "ERROR src/Js.svelte:9:6 [2322]",
+    "ERROR src/Render.svelte:0:0 [2554]",
+    "ERROR src/Render.svelte:10:9 [2345]",
+    "ERROR src/Render.svelte:11:9 [2345]",
+    "ERROR src/Render.svelte:13:6 [2322]",
+    "ERROR src/Render.svelte:14:34 [2559]",
+    "ERROR src/Render.svelte:15:34 [2554]",
+    "ERROR src/Render.svelte:15:34 [2559]"
+  ]
+}

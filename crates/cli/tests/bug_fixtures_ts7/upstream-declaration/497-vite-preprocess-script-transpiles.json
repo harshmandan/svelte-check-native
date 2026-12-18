@@ -1,0 +1,23 @@
+{
+  "files": 142,
+  "diagnostics": [
+    "ERROR src/IAccessor.svelte:1:10 [typescript_invalid_feature]",
+    "ERROR src/IAccessor.svelte:1:6 [6196]",
+    "ERROR src/IDecorator.svelte:1:13 [6133]",
+    "ERROR src/IDecorator.svelte:1:21 [6133]",
+    "ERROR src/IDecorator.svelte:2:0 [typescript_invalid_feature]",
+    "ERROR src/IDecorator.svelte:2:11 [6196]",
+    "ERROR src/IEnum.svelte:1:0 [typescript_invalid_feature]",
+    "ERROR src/IEnum.svelte:1:5 [6196]",
+    "ERROR src/IParamProp.svelte:1:22 [typescript_invalid_feature]",
+    "ERROR src/IParamProp.svelte:1:30 [6138]",
+    "ERROR src/IParamProp.svelte:1:6 [6196]",
+    "ERROR src/MEnum.svelte:1:0 [typescript_invalid_feature]",
+    "ERROR src/MEnum.svelte:1:5 [6196]",
+    "ERROR src/MNsValue.svelte:1:0 [typescript_invalid_feature]",
+    "ERROR src/MNsValue.svelte:1:10 [6133]",
+    "ERROR src/MParamProp.svelte:1:22 [typescript_invalid_feature]",
+    "ERROR src/MParamProp.svelte:1:30 [6138]",
+    "ERROR src/MParamProp.svelte:1:6 [6196]"
+  ]
+}

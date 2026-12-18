@@ -1,0 +1,13 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR CharBoundary.svelte:14:5 [6133]",
+    "ERROR CharBoundary.svelte:15:50 [2304]",
+    "ERROR CharBoundary.svelte:16:30 [2304]",
+    "ERROR CharBoundary.svelte:16:7 [6133]",
+    "ERROR CharBoundary.svelte:4:5 [6198]",
+    "ERROR CharBoundary.svelte:8:8 [2304]",
+    "ERROR Lines.svelte:11:40 [2304]",
+    "ERROR Lines.svelte:13:26 [2307]"
+  ]
+}

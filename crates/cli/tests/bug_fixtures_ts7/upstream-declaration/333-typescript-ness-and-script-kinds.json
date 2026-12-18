@@ -1,0 +1,9 @@
+{
+  "files": 87,
+  "diagnostics": [
+    "ERROR src/r03/A.svelte:1:7 [8010]",
+    "ERROR src/r03/B.svelte:1:7 [8010]",
+    "ERROR src/r04/A.svelte:0:8 [script_invalid_attribute_value]",
+    "WARNING src/r40/A.svelte:0:8 [script_context_deprecated]"
+  ]
+}

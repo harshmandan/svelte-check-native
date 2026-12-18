@@ -1,0 +1,17 @@
+{
+  "files": 84,
+  "diagnostics": [
+    "ERROR src/PropsKey.svelte:10:1 [2322]",
+    "ERROR src/PropsKey.svelte:11:1 [2322]",
+    "ERROR src/PropsKey.svelte:12:6 [2322]",
+    "ERROR src/PropsKey.svelte:13:6 [2322]",
+    "ERROR src/PropsKey.svelte:15:2 [2322]",
+    "ERROR src/PropsKey.svelte:4:1 [2322]",
+    "ERROR src/PropsKey.svelte:5:1 [2322]",
+    "ERROR src/PropsKey.svelte:6:1 [2322]",
+    "ERROR src/PropsKey.svelte:8:1 [2322]",
+    "ERROR src/PropsKey.svelte:9:1 [2322]",
+    "ERROR src/Use.svelte:0:0 [2353]",
+    "ERROR src/Use.svelte:16:7 [2322]"
+  ]
+}

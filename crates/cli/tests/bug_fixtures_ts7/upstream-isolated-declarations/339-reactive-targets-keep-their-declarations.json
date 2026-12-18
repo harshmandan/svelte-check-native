@@ -1,0 +1,7 @@
+{
+  "files": 85,
+  "diagnostics": [
+    "ERROR src/Definite.svelte:2:12 [2454]",
+    "ERROR src/Import.svelte:2:3 [constant_assignment]"
+  ]
+}

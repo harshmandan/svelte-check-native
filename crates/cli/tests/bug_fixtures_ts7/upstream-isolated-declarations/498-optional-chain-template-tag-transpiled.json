@@ -1,0 +1,8 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR src/OptionalTag.svelte:1:0 [2304]",
+    "ERROR src/OptionalTag.svelte:1:4 [1358]",
+    "ERROR src/OptionalTag.svelte:1:4 [js_parse_error]"
+  ]
+}

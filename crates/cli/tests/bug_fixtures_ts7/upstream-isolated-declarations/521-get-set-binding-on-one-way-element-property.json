@@ -1,0 +1,11 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR input.svelte:10:5 [2322]",
+    "ERROR input.svelte:12:5 [2322]",
+    "ERROR input.svelte:14:7 [2322]",
+    "ERROR input.svelte:15:24 [2345]",
+    "ERROR input.svelte:15:5 [2322]",
+    "ERROR input.svelte:16:21 [2322]"
+  ]
+}

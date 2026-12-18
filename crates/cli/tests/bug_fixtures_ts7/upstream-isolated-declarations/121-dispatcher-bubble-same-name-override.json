@@ -1,0 +1,7 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR Consumer.svelte:30:17 [2345]",
+    "ERROR Inner.svelte:0:0 [1117]"
+  ]
+}

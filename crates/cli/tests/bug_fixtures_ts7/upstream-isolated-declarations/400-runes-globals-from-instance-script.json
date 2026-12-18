@@ -1,0 +1,8 @@
+{
+  "files": 83,
+  "diagnostics": [
+    "ERROR src/Use.svelte:4:3 [2322]",
+    "ERROR src/Use.svelte:5:3 [2322]",
+    "WARNING src/B.svelte:3:12 [store_rune_conflict]"
+  ]
+}

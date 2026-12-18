@@ -1,0 +1,8 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR input.svelte:2:11 [1308]",
+    "ERROR input.svelte:3:27 [1308]",
+    "WARNING input.svelte:1:6 [non_reactive_update]"
+  ]
+}

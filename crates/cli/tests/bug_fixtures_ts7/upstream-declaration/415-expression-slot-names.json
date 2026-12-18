@@ -1,0 +1,12 @@
+{
+  "files": 83,
+  "diagnostics": [
+    "ERROR src/Named2.svelte:0:22 [6133]",
+    "ERROR src/Named2.svelte:0:45 [slot_element_invalid_name]",
+    "ERROR src/Named2.svelte:1:39 [6133]",
+    "ERROR src/UseN.svelte:0:0 [2322]",
+    "ERROR src/UseN.svelte:0:0 [2339]",
+    "ERROR src/UseN.svelte:0:142 [2339]",
+    "ERROR src/UseN.svelte:0:183 [2339]"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "files": 83,
+  "diagnostics": [
+    "WARNING src/Bidi.svelte:1:19 [unknown_code]",
+    "WARNING src/Bidi.svelte:2:15 [bidirectional_control_characters]",
+    "WARNING src/Bidi.svelte:2:18 [bidirectional_control_characters]",
+    "WARNING src/BidiEarlier.svelte:1:77 [unknown_code]"
+  ]
+}

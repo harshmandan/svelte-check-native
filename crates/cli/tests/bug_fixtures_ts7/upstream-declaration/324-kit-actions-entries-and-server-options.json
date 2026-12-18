@@ -1,0 +1,8 @@
+{
+  "files": 67,
+  "diagnostics": [
+    "ERROR src/routes/api/+server.ts:3:28 [7031]",
+    "ERROR src/routes/form/+page.server.ts:10:29 [7031]",
+    "ERROR src/routes/form/+page.server.ts:1:20 [7031]"
+  ]
+}

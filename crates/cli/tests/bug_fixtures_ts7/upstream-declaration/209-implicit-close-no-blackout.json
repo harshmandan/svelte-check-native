@@ -1,0 +1,9 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR input.svelte:1:10 [2322]",
+    "WARNING input.svelte:4:11 [element_implicitly_closed]",
+    "WARNING input.svelte:4:4 [element_implicitly_closed]",
+    "WARNING input.svelte:5:5 [element_implicitly_closed]"
+  ]
+}

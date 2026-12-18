@@ -1,0 +1,10 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR Producer.svelte:0:0 [1005]",
+    "ERROR Producer.svelte:0:0 [1005]",
+    "ERROR Producer.svelte:0:0 [1005]",
+    "ERROR Producer.svelte:0:0 [1144]",
+    "WARNING Producer.svelte:29:4 [slot_element_deprecated]"
+  ]
+}

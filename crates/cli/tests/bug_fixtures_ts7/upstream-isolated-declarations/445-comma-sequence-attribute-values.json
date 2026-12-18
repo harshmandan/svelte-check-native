@@ -1,0 +1,7 @@
+{
+  "files": 83,
+  "diagnostics": [
+    "ERROR src/Comp.svelte:4:9 [2353]",
+    "ERROR src/Const.svelte:3:23 [2695]"
+  ]
+}

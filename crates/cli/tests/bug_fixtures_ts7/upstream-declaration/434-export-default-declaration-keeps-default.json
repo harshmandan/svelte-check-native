@@ -1,0 +1,9 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/DefaultClass.svelte:1:0 [module_illegal_default_export]",
+    "ERROR src/DefaultClass.svelte:1:7 [1128]",
+    "ERROR src/DefaultFunction.svelte:1:0 [module_illegal_default_export]",
+    "ERROR src/DefaultFunction.svelte:1:7 [1128]"
+  ]
+}

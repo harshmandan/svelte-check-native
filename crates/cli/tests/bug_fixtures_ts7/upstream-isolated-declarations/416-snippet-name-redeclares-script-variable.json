@@ -1,0 +1,13 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/T1.svelte:0:54 [2451]",
+    "ERROR src/T1.svelte:0:63 [2588]",
+    "ERROR src/T1.svelte:1:10 [2451]",
+    "ERROR src/T1.svelte:1:10 [declaration_duplicate]",
+    "ERROR src/T2.svelte:1:4 [2451]",
+    "ERROR src/T2.svelte:3:10 [2451]",
+    "ERROR src/T2.svelte:3:10 [6133]",
+    "ERROR src/T2.svelte:3:10 [declaration_duplicate]"
+  ]
+}

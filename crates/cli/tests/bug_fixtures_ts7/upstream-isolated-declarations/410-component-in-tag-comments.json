@@ -1,0 +1,8 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/A.svelte:11:2 [2578]",
+    "ERROR src/A.svelte:5:2 [2578]",
+    "ERROR src/A.svelte:7:30 [2345]"
+  ]
+}

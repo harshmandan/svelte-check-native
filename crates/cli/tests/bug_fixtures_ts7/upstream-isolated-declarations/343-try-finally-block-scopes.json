@@ -1,0 +1,9 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/Legacy.svelte:0:0 [9010]",
+    "ERROR src/Legacy.svelte:0:0 [9013]",
+    "ERROR src/Runes.svelte:0:0 [9010]",
+    "WARNING src/Runes.svelte:0:114 [state_referenced_locally]"
+  ]
+}

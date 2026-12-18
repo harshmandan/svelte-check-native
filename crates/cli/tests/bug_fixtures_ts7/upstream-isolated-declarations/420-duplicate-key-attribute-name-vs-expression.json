@@ -1,0 +1,9 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR src/Input.svelte:11:17 [1117]",
+    "ERROR src/Input.svelte:12:21 [1117]",
+    "ERROR src/Input.svelte:12:3 [2322]",
+    "WARNING src/Input.svelte:13:16 [svelte_element_invalid_this]"
+  ]
+}

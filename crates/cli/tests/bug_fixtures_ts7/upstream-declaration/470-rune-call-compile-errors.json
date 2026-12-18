@@ -1,0 +1,28 @@
+{
+  "files": 103,
+  "diagnostics": [
+    "ERROR src/A01.svelte:1:9 [rune_invalid_arguments_length]",
+    "ERROR src/A02.svelte:1:9 [rune_invalid_arguments_length]",
+    "ERROR src/A03.svelte:1:1 [rune_invalid_arguments_length]",
+    "ERROR src/A04.svelte:1:9 [effect_invalid_placement]",
+    "ERROR src/A05.svelte:2:17 [effect_invalid_placement]",
+    "ERROR src/A06.svelte:1:1 [rune_invalid_arguments]",
+    "ERROR src/A07.svelte:1:1 [rune_invalid_arguments_length]",
+    "ERROR src/A08.svelte:1:1 [rune_invalid_arguments_length]",
+    "ERROR src/A09.svelte:2:1 [rune_invalid_arguments_length]",
+    "ERROR src/A10.svelte:3:2 [inspect_trace_invalid_placement]",
+    "ERROR src/A11.svelte:2:2 [inspect_trace_generator]",
+    "ERROR src/A12.svelte:1:9 [rune_invalid_arguments_length]",
+    "ERROR src/A13.svelte:1:9 [rune_invalid_arguments_length]",
+    "ERROR src/A14.svelte:1:9 [host_invalid_placement]",
+    "ERROR src/A15.svelte:1:9 [rune_invalid_arguments]",
+    "ERROR src/A16.svelte:1:13 [rune_invalid_arguments]",
+    "ERROR src/A17.svelte:2:13 [props_duplicate]",
+    "ERROR src/A18.svelte:1:27 [props_id_invalid_placement]",
+    "ERROR src/A19.svelte:1:15 [props_id_invalid_placement]",
+    "ERROR src/A20.svelte:1:11 [rune_invalid_arguments_length]",
+    "ERROR src/A35.svelte:2:13 [state_invalid_placement]",
+    "ERROR src/A36.svelte:3:4 [effect_invalid_placement]",
+    "ERROR src/A45.svelte:3:39 [inspect_trace_invalid_placement]"
+  ]
+}

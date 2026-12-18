@@ -1,0 +1,9 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "WARNING src/Swap.svelte:0:47 [state_referenced_locally]",
+    "WARNING src/Swap.svelte:0:50 [state_referenced_locally]",
+    "WARNING src/Swap.svelte:0:56 [state_referenced_locally]",
+    "WARNING src/Swap.svelte:0:59 [state_referenced_locally]"
+  ]
+}

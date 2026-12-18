@@ -1,0 +1,17 @@
+{
+  "files": 85,
+  "diagnostics": [
+    "ERROR src/F01.svelte:4:1 [reactive_declaration_cycle]",
+    "ERROR src/F04.svelte:0:0 [9010]",
+    "ERROR src/F04.svelte:0:0 [9013]",
+    "ERROR src/F04.svelte:3:1 [reactive_declaration_cycle]",
+    "ERROR src/F05.svelte:0:0 [9010]",
+    "ERROR src/F05.svelte:0:0 [9013]",
+    "ERROR src/F05.svelte:2:1 [reactive_declaration_cycle]",
+    "ERROR src/F06.svelte:0:0 [9010]",
+    "ERROR src/F06.svelte:0:0 [9013]",
+    "ERROR src/F08.svelte:0:0 [9010]",
+    "ERROR src/F08.svelte:0:0 [9013]",
+    "ERROR src/F08.svelte:3:1 [reactive_declaration_cycle]"
+  ]
+}

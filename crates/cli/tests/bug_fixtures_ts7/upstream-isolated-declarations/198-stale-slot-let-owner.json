@@ -1,0 +1,9 @@
+{
+  "files": 84,
+  "diagnostics": [
+    "ERROR Foo.svelte:0:0 [9010]",
+    "ERROR Wrapper.svelte:0:0 [9010]",
+    "ERROR input.svelte:0:0 [9010]",
+    "ERROR input.svelte:0:0 [9013]"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/SpacedClose.svelte:0:12 [1005]",
+    "ERROR src/SpacedClose.svelte:0:8 [1005]",
+    "ERROR src/SpacedClose.svelte:1:4 [1005]",
+    "ERROR src/SpacedClose.svelte:2:1 [1110]"
+  ]
+}

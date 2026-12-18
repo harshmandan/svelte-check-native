@@ -1,0 +1,10 @@
+{
+  "files": 83,
+  "diagnostics": [
+    "ERROR src/BareScriptLang.svelte:0:0 [9010]",
+    "ERROR src/BareScriptLang.svelte:0:0 [9013]",
+    "ERROR src/ExportEnumInComment.svelte:0:0 [9010]",
+    "ERROR src/ExportEnumInComment.svelte:0:0 [9013]",
+    "WARNING src/BareScriptLang.svelte:4:0 [a11y_missing_attribute]"
+  ]
+}

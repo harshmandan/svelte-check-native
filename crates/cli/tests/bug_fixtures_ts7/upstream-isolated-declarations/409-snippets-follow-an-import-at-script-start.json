@@ -1,0 +1,23 @@
+{
+  "files": 86,
+  "diagnostics": [
+    "ERROR src/BlockComment.svelte:0:0 [2304]",
+    "ERROR src/BlockComment.svelte:0:0 [2304]",
+    "ERROR src/BlockComment.svelte:1:4 [6133]",
+    "ERROR src/BlockComment.svelte:2:10 [6133]",
+    "ERROR src/Direct.svelte:0:0 [2304]",
+    "ERROR src/Direct.svelte:0:0 [2304]",
+    "ERROR src/Direct.svelte:1:4 [6133]",
+    "ERROR src/Direct.svelte:2:10 [6133]",
+    "ERROR src/LineComment.svelte:0:0 [2304]",
+    "ERROR src/LineComment.svelte:0:0 [2304]",
+    "ERROR src/LineComment.svelte:2:4 [6133]",
+    "ERROR src/LineComment.svelte:3:10 [6133]",
+    "ERROR src/Newline.svelte:0:0 [2304]",
+    "ERROR src/Newline.svelte:2:4 [6133]",
+    "ERROR src/Newline.svelte:3:10 [6133]",
+    "ERROR src/NoImport.svelte:0:0 [2304]",
+    "ERROR src/NoImport.svelte:0:22 [6133]",
+    "ERROR src/NoImport.svelte:1:10 [6133]"
+  ]
+}

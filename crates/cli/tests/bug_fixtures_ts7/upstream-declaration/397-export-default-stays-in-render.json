@@ -1,0 +1,9 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/C.svelte:2:0 [1258]",
+    "ERROR src/C.svelte:2:0 [module_illegal_default_export]",
+    "ERROR src/D.svelte:2:2 [1258]",
+    "ERROR src/D.svelte:2:2 [module_illegal_default_export]"
+  ]
+}

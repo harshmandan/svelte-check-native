@@ -1,0 +1,12 @@
+{
+  "files": 88,
+  "diagnostics": [
+    "ERROR src/AfterMixedHandlers.svelte:4:28 [mixed_event_handler_syntaxes]",
+    "ERROR src/Basic.svelte:3:0 [slot_snippet_conflict]",
+    "ERROR src/CustomElementDollarSlots.svelte:4:13 [slot_snippet_conflict]",
+    "ERROR src/DollarSlots.svelte:2:16 [slot_snippet_conflict]",
+    "ERROR src/LatestOfFirstName.svelte:6:0 [slot_snippet_conflict]",
+    "ERROR src/Nested.svelte:4:13 [slot_snippet_conflict]",
+    "WARNING src/CustomElement.svelte:0:16 [options_missing_custom_element]"
+  ]
+}

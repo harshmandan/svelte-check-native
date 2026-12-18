@@ -1,0 +1,30 @@
+{
+  "files": 104,
+  "diagnostics": [
+    "ERROR src/R23Legacy.svelte:0:0 [1005]",
+    "ERROR src/R31Str.svelte:0:0 [1005]",
+    "ERROR src/R31Str.svelte:0:0 [1005]",
+    "ERROR src/R31Str.svelte:0:0 [1128]",
+    "WARNING src/IgnoreNonAscii.svelte:7:0 [a11y_missing_attribute]",
+    "WARNING src/R03Legacy.svelte:0:19 [export_let_unused]",
+    "WARNING src/R04Fn.svelte:0:39 [non_reactive_update]",
+    "WARNING src/R04Let.svelte:0:34 [non_reactive_update]",
+    "WARNING src/R05Legacy.svelte:0:40 [perf_avoid_nested_class]",
+    "WARNING src/R05Runes.svelte:0:48 [perf_avoid_nested_class]",
+    "WARNING src/R07EachRest.svelte:1:22 [bind_invalid_each_rest]",
+    "WARNING src/R07EachRestUnquoted.svelte:1:22 [bind_invalid_each_rest]",
+    "WARNING src/R07Quoted.svelte:0:34 [non_reactive_update]",
+    "WARNING src/R09Ident.svelte:0:93 [state_referenced_locally]",
+    "WARNING src/R13Runes.svelte:0:34 [non_reactive_update]",
+    "WARNING src/R14Expr.svelte:2:9 [a11y_missing_attribute]",
+    "WARNING src/R14Html.svelte:1:19 [legacy_code]",
+    "WARNING src/R14Text.svelte:1:19 [unknown_code]",
+    "WARNING src/R15Ce.svelte:0:16 [options_missing_custom_element]",
+    "WARNING src/R16Paren.svelte:0:8 [attribute_global_event_reference]",
+    "WARNING src/R16Plain.svelte:0:8 [attribute_global_event_reference]",
+    "WARNING src/R16Quoted.svelte:0:8 [attribute_global_event_reference]",
+    "WARNING src/R17Foo.svelte:1:7 [svelte_self_deprecated]",
+    "WARNING src/R23Legacy.svelte:0:27 [perf_avoid_nested_class]",
+    "WARNING src/R28By.svelte:0:49 [state_referenced_locally]"
+  ]
+}

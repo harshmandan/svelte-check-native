@@ -1,0 +1,15 @@
+{
+  "files": 88,
+  "diagnostics": [
+    "ERROR src/Ctors.svelte:0:0 [2351]",
+    "ERROR src/Ctors.svelte:11:1 [2345]",
+    "ERROR src/Ctors.svelte:8:24 [2345]",
+    "ERROR src/Icon.svelte:2:7 [2339]",
+    "ERROR src/Slots.svelte:0:0 [18046]",
+    "ERROR src/Slots.svelte:0:0 [18046]",
+    "ERROR src/Slots.svelte:0:0 [18046]",
+    "ERROR src/Slots.svelte:13:21 [2339]",
+    "ERROR src/Slots.svelte:13:6 [2345]",
+    "ERROR src/Slots.svelte:9:13 [2551]"
+  ]
+}

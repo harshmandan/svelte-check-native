@@ -1,0 +1,7 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "WARNING Producer.svelte:14:9 [state_referenced_locally]",
+    "WARNING Producer.svelte:18:4 [svelte_self_deprecated]"
+  ]
+}

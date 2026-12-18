@@ -1,0 +1,13 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "WARNING src/A.svelte:0:0 [a11y_no_noninteractive_tabindex]",
+    "WARNING src/A.svelte:0:100 [a11y_positive_tabindex]",
+    "WARNING src/A.svelte:0:120 [a11y_no_noninteractive_tabindex]",
+    "WARNING src/A.svelte:0:125 [a11y_positive_tabindex]",
+    "WARNING src/A.svelte:0:26 [a11y_no_noninteractive_tabindex]",
+    "WARNING src/A.svelte:0:31 [a11y_positive_tabindex]",
+    "WARNING src/A.svelte:0:5 [a11y_positive_tabindex]",
+    "WARNING src/A.svelte:0:71 [a11y_no_noninteractive_tabindex]"
+  ]
+}

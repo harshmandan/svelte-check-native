@@ -1,0 +1,6 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR input.svelte:12:0 [const_tag_invalid_placement]"
+  ]
+}

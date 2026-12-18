@@ -1,0 +1,8 @@
+{
+  "files": 83,
+  "diagnostics": [
+    "ERROR src/ConstOptional.svelte:4:65 [2339]",
+    "ERROR src/EachKey.svelte:4:68 [2339]",
+    "ERROR src/SnippetArrow.svelte:3:43 [2339]"
+  ]
+}

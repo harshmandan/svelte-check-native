@@ -1,0 +1,21 @@
+{
+  "files": 86,
+  "diagnostics": [
+    "ERROR src/ImportTwice.svelte:1:28 [2300]",
+    "ERROR src/ImportTwice.svelte:1:28 [js_parse_error]",
+    "ERROR src/ImportTwice.svelte:1:7 [2300]",
+    "ERROR src/ImportTwice.svelte:1:7 [6133]",
+    "ERROR src/LetThenImport.svelte:1:14 [6133]",
+    "ERROR src/LetThenImport.svelte:1:14 [js_parse_error]",
+    "ERROR src/LetThenImport.svelte:1:4 [6133]",
+    "ERROR src/SpecifierTwice.svelte:1:12 [2300]",
+    "ERROR src/SpecifierTwice.svelte:1:12 [js_parse_error]",
+    "ERROR src/SpecifierTwice.svelte:1:9 [2300]",
+    "ERROR src/SpecifierTwice.svelte:1:9 [6133]",
+    "ERROR src/UseStrictDefault.svelte:1:0 [js_parse_error]",
+    "ERROR src/UseStrictDefault.svelte:1:11 [1346]",
+    "ERROR src/UseStrictDefault.svelte:1:11 [6133]",
+    "ERROR src/UseStrictDefault.svelte:1:20 [1347]",
+    "ERROR src/UseStrictDefault.svelte:1:9 [6133]"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "files": 90,
+  "diagnostics": [
+    "ERROR src/ClassDirective.svelte:4:3 [component_invalid_directive]",
+    "ERROR src/DirectiveBeforeBinding.svelte:4:23 [component_invalid_directive]",
+    "ERROR src/DynamicComponent.svelte:4:27 [component_invalid_directive]",
+    "ERROR src/Modifier.svelte:4:8 [event_handler_invalid_component_modifier]",
+    "ERROR src/ModifierTwice.svelte:3:8 [event_handler_invalid_component_modifier]",
+    "ERROR src/SelfComponent.svelte:3:30 [component_invalid_directive]",
+    "ERROR src/SlotFirst.svelte:4:16 [slot_attribute_invalid]",
+    "ERROR src/SlotOrder.svelte:4:16 [component_invalid_directive]"
+  ]
+}

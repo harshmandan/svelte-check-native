@@ -29,6 +29,8 @@
 //                      fixture's tsconfig, to survey both sides under an
 //                      option the fixtures don't set (`{"declaration":true}`),
 //                      with EXPECT_DIR pointing at results recorded the same way
+//                      (`upstream-declaration/`, `upstream-isolated-declarations/`;
+//                      the harness lists the options of each)
 //   KEEP_WORKSPACE     leave the scratch workspace behind and print its path,
 //                      to run either side on a fixture by hand
 //

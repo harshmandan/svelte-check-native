@@ -1,0 +1,11 @@
+{
+  "files": 87,
+  "diagnostics": [
+    "ERROR src/D01.svelte:1:10 [declaration_duplicate]",
+    "ERROR src/D02.svelte:0:0 [declaration_duplicate]",
+    "ERROR src/D03.svelte:5:11 [declaration_duplicate]",
+    "ERROR src/D05.svelte:3:21 [declaration_duplicate]",
+    "ERROR src/D06.svelte:3:15 [declaration_duplicate]",
+    "ERROR src/D07.svelte:3:17 [declaration_duplicate]"
+  ]
+}

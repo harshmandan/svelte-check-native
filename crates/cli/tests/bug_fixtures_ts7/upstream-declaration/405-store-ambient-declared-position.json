@@ -1,0 +1,9 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/A.svelte:0:0 [2451]",
+    "ERROR src/A.svelte:1:4 [2451]",
+    "ERROR src/A.svelte:1:4 [dollar_prefix_invalid]",
+    "ERROR src/B.svelte:1:29 [2552]"
+  ]
+}

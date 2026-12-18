@@ -1,0 +1,7 @@
+{
+  "files": 85,
+  "diagnostics": [
+    "ERROR src/Inst.svelte:4:10 [6133]",
+    "ERROR src/Mod.svelte:4:10 [6133]"
+  ]
+}

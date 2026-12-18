@@ -1,0 +1,14 @@
+{
+  "files": 88,
+  "diagnostics": [
+    "ERROR src/m.mts:0:17 [2307]",
+    "ERROR src/main.ts:2:17 [2307]",
+    "ERROR src/main.ts:3:32 [2307]",
+    "ERROR src/main.ts:4:14 [2307]",
+    "ERROR src/main.ts:5:23 [2307]",
+    "ERROR src/main.ts:7:18 [2307]",
+    "ERROR src/routes/+page.ts:0:17 [2307]",
+    "ERROR src/state.svelte.ts:0:17 [2307]",
+    "WARNING src/App.svelte:0:0 [undefined]"
+  ]
+}

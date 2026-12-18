@@ -1,0 +1,11 @@
+{
+  "files": 86,
+  "diagnostics": [
+    "ERROR src/A30.svelte:2:19 [props_illegal_name]",
+    "ERROR src/A31.svelte:1:7 [dollar_prefix_invalid]",
+    "ERROR src/A32.svelte:1:5 [props_invalid_identifier]",
+    "ERROR src/A33.svelte:1:7 [props_invalid_pattern]",
+    "ERROR src/B11.svelte:3:1 [legacy_props_invalid]",
+    "ERROR src/B12.svelte:3:9 [legacy_props_invalid]"
+  ]
+}

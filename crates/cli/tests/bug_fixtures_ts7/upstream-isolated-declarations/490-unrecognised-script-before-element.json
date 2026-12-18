@@ -1,0 +1,11 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR src/After.svelte:0:0 [1005]",
+    "ERROR src/After.svelte:1:12 [1005]",
+    "ERROR src/After.svelte:1:8 [1005]",
+    "ERROR src/After.svelte:2:4 [1005]",
+    "ERROR src/After.svelte:3:1 [1110]",
+    "ERROR src/After.svelte:5:5 [1005]"
+  ]
+}

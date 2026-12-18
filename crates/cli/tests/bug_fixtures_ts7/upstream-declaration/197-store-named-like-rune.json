@@ -1,0 +1,9 @@
+{
+  "files": 83,
+  "diagnostics": [
+    "ERROR Bad.svelte:6:26 [2339]",
+    "ERROR DerivedBy.svelte:8:10 [7022]",
+    "ERROR DerivedBy.svelte:8:20 [2448]",
+    "WARNING DerivedBy.svelte:9:9 [state_referenced_locally]"
+  ]
+}

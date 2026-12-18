@@ -1,0 +1,7 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR Consumer.svelte:13:26 [2345]",
+    "WARNING Inner.svelte:11:9 [state_referenced_locally]"
+  ]
+}

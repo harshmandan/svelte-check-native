@@ -1,0 +1,6 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR Bad.svelte:6:2 [const_tag_invalid_placement]"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "ERROR input.svelte:2:10 [2322]",
+    "ERROR input.svelte:4:5 [2353]",
+    "ERROR input.svelte:4:5 [bind_invalid_name]"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "files": 89,
+  "diagnostics": [
+    "ERROR src/C01.svelte:4:24 [store_invalid_scoped_subscription]",
+    "ERROR src/C02.svelte:2:28 [store_invalid_scoped_subscription]",
+    "ERROR src/C03.svelte:3:13 [store_invalid_subscription]",
+    "ERROR src/C05.svelte:3:28 [store_invalid_scoped_subscription]",
+    "ERROR src/C06.svelte:4:21 [store_invalid_scoped_subscription]",
+    "ERROR src/C07.svelte:2:28 [store_invalid_scoped_subscription]",
+    "ERROR src/C08.svelte:1:13 [global_reference_invalid]",
+    "ERROR src/C09.svelte:3:23 [store_invalid_subscription]"
+  ]
+}

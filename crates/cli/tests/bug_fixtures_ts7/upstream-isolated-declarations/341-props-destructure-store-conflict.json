@@ -1,0 +1,9 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/Bindable.svelte:0:0 [9010]",
+    "ERROR src/Plain.svelte:0:0 [9010]",
+    "WARNING src/Bindable.svelte:0:57 [store_rune_conflict]",
+    "WARNING src/Plain.svelte:0:42 [store_rune_conflict]"
+  ]
+}

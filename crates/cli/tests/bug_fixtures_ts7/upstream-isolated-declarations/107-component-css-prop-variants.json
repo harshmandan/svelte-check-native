@@ -1,0 +1,6 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "WARNING Child.svelte:4:9 [state_referenced_locally]"
+  ]
+}

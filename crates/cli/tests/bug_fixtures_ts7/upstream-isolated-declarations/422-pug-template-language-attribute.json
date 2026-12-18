@@ -1,0 +1,10 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/HtmlString.svelte:1:8 [2322]",
+    "ERROR src/HtmlString.svelte:1:8 [6133]",
+    "ERROR src/HtmlString.svelte:4:6 [2304]",
+    "ERROR src/TypeAttribute.svelte:2:8 [2322]",
+    "ERROR src/TypeAttribute.svelte:4:10 [2353]"
+  ]
+}

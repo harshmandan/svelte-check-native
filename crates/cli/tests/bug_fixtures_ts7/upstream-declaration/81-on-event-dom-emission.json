@@ -1,0 +1,9 @@
+{
+  "files": 81,
+  "diagnostics": [
+    "WARNING input.svelte:14:8 [event_directive_deprecated]",
+    "WARNING input.svelte:17:8 [event_directive_deprecated]",
+    "WARNING input.svelte:26:48 [event_directive_deprecated]",
+    "WARNING input.svelte:26:8 [event_directive_deprecated]"
+  ]
+}

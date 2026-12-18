@@ -1,0 +1,12 @@
+{
+  "files": 84,
+  "diagnostics": [
+    "ERROR src/Render.svelte:0:0 [9010]",
+    "WARNING src/Arg.svelte:3:14 [store_rune_conflict]",
+    "WARNING src/Arg.svelte:4:15 [store_rune_conflict]",
+    "WARNING src/Callee.svelte:3:2 [store_rune_conflict]",
+    "WARNING src/Callee.svelte:4:12 [store_rune_conflict]",
+    "WARNING src/Render.svelte:5:18 [store_rune_conflict]",
+    "WARNING src/Render.svelte:6:8 [store_rune_conflict]"
+  ]
+}

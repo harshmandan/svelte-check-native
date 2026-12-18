@@ -1,0 +1,9 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/C.svelte:0:37 [6133]",
+    "ERROR src/Uses.svelte:10:11 [2304]",
+    "ERROR src/Uses.svelte:6:3 [component_invalid_directive]",
+    "ERROR src/Uses.svelte:7:9 [2304]"
+  ]
+}

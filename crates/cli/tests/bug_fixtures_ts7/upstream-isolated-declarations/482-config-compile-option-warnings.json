@@ -1,0 +1,8 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/B.svelte:0:0 [9010]",
+    "WARNING src/A.svelte:0:0 [options_deprecated_accessors]",
+    "WARNING src/A.svelte:0:0 [options_removed_hydratable]"
+  ]
+}

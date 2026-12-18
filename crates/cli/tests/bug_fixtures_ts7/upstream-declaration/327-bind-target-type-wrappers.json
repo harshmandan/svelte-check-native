@@ -1,0 +1,7 @@
+{
+  "files": 82,
+  "diagnostics": [
+    "ERROR src/TsAs.svelte:3:7 [constant_binding]",
+    "ERROR src/Wrap.svelte:5:6 [2322]"
+  ]
+}

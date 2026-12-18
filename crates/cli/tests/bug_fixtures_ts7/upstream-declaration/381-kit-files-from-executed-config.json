@@ -1,0 +1,8 @@
+{
+  "files": 67,
+  "diagnostics": [
+    "ERROR src/hooks.server.ts:0:31 [7031]",
+    "ERROR src/hooks.server.ts:0:38 [7031]",
+    "ERROR src/matchers/foo.ts:0:22 [7006]"
+  ]
+}

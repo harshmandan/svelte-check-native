@@ -1,0 +1,21 @@
+{
+  "files": 96,
+  "diagnostics": [
+    "ERROR src/BindValue.svelte:0:19 [bind_invalid_value]",
+    "ERROR src/BindableLocation.svelte:0:26 [bindable_invalid_location]",
+    "ERROR src/DefaultExportSpecifier.svelte:0:29 [module_illegal_default_export]",
+    "ERROR src/DollarBinding.svelte:0:22 [dollar_binding_invalid]",
+    "ERROR src/DollarPrefix.svelte:0:22 [dollar_prefix_invalid]",
+    "ERROR src/DollarRunesNested.svelte:0:59 [dollar_prefix_invalid]",
+    "ERROR src/ExportLet.svelte:0:40 [legacy_export_invalid]",
+    "ERROR src/MixedEvents.svelte:1:8 [mixed_event_handler_syntaxes]",
+    "ERROR src/ReactiveInRunes.svelte:0:40 [legacy_reactive_statement_invalid]",
+    "ERROR src/SelfPlacement.svelte:0:0 [svelte_self_invalid_placement]",
+    "ERROR src/SlotName.svelte:0:24 [6133]",
+    "ERROR src/SlotName.svelte:1:6 [slot_element_invalid_name]",
+    "ERROR src/SlotPlacement.svelte:0:5 [slot_attribute_invalid_placement]",
+    "ERROR src/TablePlacement.svelte:0:7 [node_invalid_placement]",
+    "ERROR src/TableText.svelte:0:7 [node_invalid_placement]",
+    "ERROR src/TopLevelAwait.svelte:0:40 [experimental_async]"
+  ]
+}

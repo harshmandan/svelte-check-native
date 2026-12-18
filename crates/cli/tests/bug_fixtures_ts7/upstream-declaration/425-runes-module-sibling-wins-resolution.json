@@ -1,0 +1,8 @@
+{
+  "files": 84,
+  "diagnostics": [
+    "ERROR src/A.svelte:3:5 [2322]",
+    "ERROR src/lib/index.ts:2:6 [2322]",
+    "ERROR src/lib/index.ts:2:6 [6133]"
+  ]
+}

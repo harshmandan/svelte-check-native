@@ -1,0 +1,10 @@
+{
+  "files": 85,
+  "diagnostics": [
+    "ERROR src/SlotInComment.svelte:3:5 [slot_snippet_conflict]",
+    "ERROR src/SlotInDroppedComment.svelte:3:5 [slot_snippet_conflict]",
+    "ERROR src/SlotInString.svelte:3:21 [slot_snippet_conflict]",
+    "ERROR src/SlotInType.svelte:3:13 [slot_snippet_conflict]",
+    "WARNING src/BidiInTemplate.svelte:2:28 [bidirectional_control_characters]"
+  ]
+}

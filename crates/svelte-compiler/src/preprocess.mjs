@@ -10,9 +10,9 @@
 // where a component's `directory` is where its config is looked up from.
 //
 // stdout, each after a marker of its own:
-// - a line once every config is loaded, before any preprocessing. Loading
-//   a config runs its code, and a Vite plugin may write files the program
-//   imports; the type check waits for this line, as svelte-check loads
+// - a line once every config is loaded and every style preprocessor has
+//   run once, before any component is preprocessed. Loading a config runs
+//   its code, and a Vite plugin may write files the program imports; the type check waits for this line, as svelte-check loads
 //   the config before it type-checks.
 // - then one line with the answer:
 // - directories: for each, { configured, styles, error, files }: whether
@@ -191,6 +191,21 @@ for (const { directory } of [
     ...request.components,
 ]) {
     await facts(directory);
+}
+// A style preprocessor may load more of the project's config the first
+// time it runs: `vitePreprocess` resolves the Vite config then, plugins
+// and all, unless the Svelte plugin already did. Each one that is about
+// to run is run once on an empty plain style first, so that load is over
+// too before the line below is written.
+const warmed = new Set();
+for (const { filename, directory } of request.components) {
+    for (const { style } of stylesFor(await facts(directory))) {
+        if (warmed.has(style)) continue;
+        warmed.add(style);
+        try {
+            await style({ content: '', attributes: {}, markup: '<style></style>', filename });
+        } catch {}
+    }
 }
 process.stdout.write('\n\u0001svn-configs-loaded\n');
 

@@ -139,6 +139,42 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     let svelte_major = svn_typecheck::workspace_svelte_major(check.workspace)
         .map(|major| major.to_string())
         .unwrap_or_default();
+    // The virtual code depends on one thing in a project's Svelte
+    // config, whether accessors are on, and the config is code: Node
+    // loads each project's before TypeScript starts, as svelte-check's
+    // mapper does when TypeScript opens the project. The answers are
+    // kept, so the configs are not loaded again for the Svelte
+    // diagnostics below.
+    let accessor_directories = {
+        let directories: Vec<PathBuf> = svn_typecheck::ts7::projects(check.tsconfig)
+            .iter()
+            .filter_map(|tsconfig| Some(tsconfig.parent()?.to_path_buf()))
+            .collect();
+        let (mut answers, _) = crate::style_preprocess::answers_and_inputs(
+            check.workspace,
+            explicit_config_scope(check),
+            directories
+                .iter()
+                .enumerate()
+                .map(|(idx, dir)| config_probe(idx, dir))
+                .collect(),
+            None,
+        );
+        answers.sort_by_key(|answer| answer.idx);
+        let on: Vec<&PathBuf> = directories
+            .iter()
+            .zip(&answers)
+            .filter(|(_, answer)| {
+                answer
+                    .facts
+                    .as_ref()
+                    .is_some_and(crate::ts7_svelte_config::accessors)
+            })
+            .map(|(dir, _)| dir)
+            .collect();
+        serde_json::to_string(&on).unwrap_or_default()
+    };
+    phase("svelte configs (Node)");
     // What svelte-check sets for the compiler and the content mappers it
     // starts (`compilerEnv`, `ts7/index.ts`): the TypeScript a mapper
     // parses with (unless the caller chose one), no recovery from a
@@ -153,6 +189,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             check.workspace.as_os_str().to_owned(),
         ),
         (content_mapper::SVELTE_MAJOR_ENV, svelte_major.into()),
+        (content_mapper::ACCESSORS_ENV, accessor_directories.into()),
         ("SVELTE_CONTENT_MAPPER_TYPESCRIPT", mapper_typescript),
         (
             "SVELTE_TS_CONTENT_MAPPER_EMIT_ON_TEMPLATE_ERROR",
@@ -400,13 +437,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         let mut asked: Vec<crate::style_preprocess::Item> = config_directories
             .iter()
             .enumerate()
-            .map(|(idx, dir)| crate::style_preprocess::Item {
-                idx,
-                // No component: only the directory's config is wanted.
-                path: dir.join("config.svelte"),
-                source: "".into(),
-                config_directory: dir.clone(),
-            })
+            .map(|(idx, dir)| config_probe(idx, dir))
             .collect();
         // Each styled component's text, and where it was asked about
         // from: `(path, directory)` to the index of its answer.
@@ -805,7 +836,7 @@ fn at_unknown_virtual_position(diagnostic: &mut svn_typecheck::CheckDiagnostic) 
 /// `path` with `.` and `..` folded without touching the filesystem, so
 /// a diagnostic's file (relative to the workspace, as the compiler
 /// prints it) equals the program's own path for the file.
-fn lexical_normalize(path: &Path) -> PathBuf {
+pub(crate) fn lexical_normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for part in path.components() {
         match part {
@@ -914,7 +945,7 @@ impl SvelteFileRules {
             .any(|(open, _)| matches!(lang_attribute(open), Some("coffee" | "coffeescript")));
         let pug_template = svn_typecheck::pug_template_content(&text)
             .map(|(from, to)| (from as usize, to as usize));
-        let parse_failed = content_mapper::virtual_code(path, &text, "")
+        let parse_failed = content_mapper::virtual_code(path, &text, "", false)
             .0
             .is_some_and(|code| code.parse_failure.is_some());
         Some(Self {
@@ -1177,7 +1208,9 @@ fn unmapped_diagnostics(
     let source = std::fs::read_to_string(file).ok();
     let code = source
         .as_deref()
-        .and_then(|source| content_mapper::virtual_code(file, source, shim_prefix).0);
+        // Accessors only add to the component's type, after every store
+        // read: the text up to there is the same without them.
+        .and_then(|source| content_mapper::virtual_code(file, source, shim_prefix, false).0);
     let mut out = Vec::new();
     for raw in raws {
         // A deprecation in generated code is not the user's.
@@ -1400,6 +1433,17 @@ fn config_directory(check: &Ts7Check<'_>, run: &svn_typecheck::ts7::ProjectRun) 
         .parent()
         .unwrap_or(root_directory)
         .to_path_buf()
+}
+
+/// Asks only for the Svelte config found from `directory`: there is no
+/// component to preprocess.
+fn config_probe(idx: usize, directory: &Path) -> crate::style_preprocess::Item {
+    crate::style_preprocess::Item {
+        idx,
+        path: directory.join("config.svelte"),
+        source: "".into(),
+        config_directory: directory.to_path_buf(),
+    }
 }
 
 /// `--config` with the directory it applies below: its own. A project

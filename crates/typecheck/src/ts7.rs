@@ -99,13 +99,7 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Ts7Output, CheckError> {
     let mapper_package = dir.join("content-mapper");
     write_mapper_package(&mapper_package, inputs.mapper_exe)?;
 
-    let mut projects = vec![inputs.tsconfig.to_path_buf()];
-    projects.extend(
-        svn_core::tsconfig::flatten_references_from_chain(inputs.tsconfig)
-            .into_iter()
-            .map(|reference| reference.config_path)
-            .filter(|path| path != inputs.tsconfig),
-    );
+    let projects = projects(inputs.tsconfig);
 
     // TypeScript reads Svelte's declarations from disk, where a
     // `declare module '*.svelte'` resolves every import of a component,
@@ -149,6 +143,19 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Ts7Output, CheckError> {
         projects: runs,
         shims,
     })
+}
+
+/// The tsconfigs checked: the given one, then every project it
+/// references, directly or through another.
+pub fn projects(tsconfig: &Path) -> Vec<PathBuf> {
+    let mut projects = vec![tsconfig.to_path_buf()];
+    projects.extend(
+        svn_core::tsconfig::flatten_references_from_chain(tsconfig)
+            .into_iter()
+            .map(|reference| reference.config_path)
+            .filter(|path| path != tsconfig),
+    );
+    projects
 }
 
 /// One compiler run per project, in order.

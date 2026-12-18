@@ -77,6 +77,7 @@ mod store_subscriptions;
 mod svelte2tsx_layout;
 mod svelte2tsx_nodes;
 mod svelte2tsx_rejects;
+pub use props_emit::with_config_accessors;
 pub use svelte2tsx_rejects::ConversionError;
 mod svelte2tsx_utils;
 mod void_block;

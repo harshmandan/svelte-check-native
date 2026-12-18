@@ -827,7 +827,14 @@ pub(crate) struct VirtualCode {
 /// svelte2tsx itself fails on it, the mapper falls back to
 /// the instance (else module) script alone, verbatim, under an ignore
 /// directive: only the Svelte compiler's error is reported.
-pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<VirtualCode>, bool) {
+///
+/// `accessors` is what the project's Svelte config says of accessors.
+pub(crate) fn virtual_code(
+    file: &Path,
+    source: &str,
+    shims: &str,
+    accessors: bool,
+) -> (Option<VirtualCode>, bool) {
     let (doc, section_errors) = svn_parser::parse_sections(source);
     let (fragment, template_errors) =
         svn_parser::parse_all_template_runs(source, &doc.template.text_runs);
@@ -843,7 +850,9 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
         || svn_lint::script_tag_rejected(&doc)
         || svn_lint::template_parse_rejected(&fragment, source);
     let summary = svn_analyze::walk_template(&fragment, source);
-    let mut emitted = svn_emit::emit_document_with_lang(&doc, &fragment, &summary, file, is_ts);
+    let mut emitted = svn_emit::with_config_accessors(accessors, || {
+        svn_emit::emit_document_with_lang(&doc, &fragment, &summary, file, is_ts)
+    });
     if loose_fatal || emitted.rejected_by_svelte2tsx {
         // The parse error, where our parser has one (the check asks the
         // compiler itself for its place and wording); else the error
@@ -939,8 +948,8 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
     )
 }
 
-fn transform(file: &Path, source: &str, shims: &str) -> Result<Value, String> {
-    let (code, is_ts) = virtual_code(file, source, shims);
+fn transform(file: &Path, source: &str, shims: &str, accessors: bool) -> Result<Value, String> {
+    let (code, is_ts) = virtual_code(file, source, shims, accessors);
     let extension = if is_ts { ".ts" } else { ".js" };
     let Some(code) = code else {
         return Ok(
@@ -994,6 +1003,11 @@ pub(crate) fn in_ignore_region(text: &str, offset: usize) -> bool {
 /// there is no `svelte` install).
 pub(crate) const ROOT_ENV: &str = "SVN_MAPPER_ROOT";
 pub(crate) const SVELTE_MAJOR_ENV: &str = "SVN_MAPPER_SVELTE_MAJOR";
+/// The tsconfig directories whose Svelte config turns accessors on, as
+/// a JSON array. The check loads the configs (they are code, run by
+/// Node) before it starts TypeScript and passes on the one option the
+/// virtual code depends on.
+pub(crate) const ACCESSORS_ENV: &str = "SVN_MAPPER_ACCESSORS";
 
 /// The answer to a `transform` request. A panic becomes an error
 /// response: TypeScript waits for an answer to every request and closes
@@ -1041,10 +1055,21 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
     svn_emit::set_svelte_major(major);
     svn_emit::set_content_mapper_mode(true);
     let shims: Arc<str> = shim_references().into();
+    let accessor_directories: std::collections::HashSet<std::path::PathBuf> =
+        std::env::var(ACCESSORS_ENV)
+            .ok()
+            .and_then(|list| serde_json::from_str(&list).ok())
+            .unwrap_or_default();
+    // Each project TypeScript opened, by its handle: whether its
+    // tsconfig's directory has accessors on. A project's components are
+    // transformed for it alone, so a file in two projects can differ.
+    let mut project_accessors: std::collections::HashMap<String, bool> =
+        std::collections::HashMap::new();
+    let handle_of = |params: &Value| params.get("projectHandle").map(Value::to_string);
     let out = Arc::new(Mutex::new(std::io::stdout()));
     // Transforms run on the pool while requests keep coming; the scope
     // waits for the last of them once TypeScript closes the stream.
-    let read_requests = |spawn: &mut dyn FnMut(Box<dyn FnOnce() + Send>)| {
+    let mut read_requests = |spawn: &mut dyn FnMut(Box<dyn FnOnce() + Send>)| {
         let mut reader = BufReader::new(std::io::stdin().lock());
         while let Some(msg) = read_message(&mut reader) {
             let Some(id) = msg.get("id").cloned() else {
@@ -1057,14 +1082,28 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
                     &out,
                     &json!({"jsonrpc":"2.0","id":id,"result":{"positionEncoding":"utf-8","diagnosticSource":"svelte"}}),
                 ),
+                "openProject" => {
+                    let directory = params
+                        .get("configFileName")
+                        .and_then(Value::as_str)
+                        .and_then(|config| Path::new(config).parent());
+                    if let (Some(handle), Some(directory)) = (handle_of(&params), directory) {
+                        project_accessors.insert(handle, accessor_directories.contains(directory));
+                    }
+                    write_message(&out, &json!({"jsonrpc":"2.0","id":id,"result":{}}));
+                }
                 "transform" => {
                     let out = Arc::clone(&out);
                     let shims = Arc::clone(&shims);
+                    let accessors = handle_of(&params)
+                        .and_then(|handle| project_accessors.get(&handle).copied())
+                        .unwrap_or(false);
                     spawn(Box::new(move || {
                         let file = params.get("fileName").and_then(Value::as_str).unwrap_or("");
                         let content = params.get("content").and_then(Value::as_str).unwrap_or("");
-                        let response =
-                            transform_response(id, || transform(Path::new(file), content, &shims));
+                        let response = transform_response(id, || {
+                            transform(Path::new(file), content, &shims, accessors)
+                        });
                         write_message(&out, &response);
                     }));
                 }

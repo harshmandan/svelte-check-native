@@ -580,6 +580,9 @@ fn run() -> ExitCode {
         } else {
             workspace.join(p)
         };
+        // Without `.` and `..`, as svelte-check resolves it: the
+        // directory it applies below is compared with each project's.
+        let resolved = ts7_check::lexical_normalize(&resolved);
         if !resolved.is_file() {
             eprintln!(
                 "svelte-check-native: could not find config file at {}",

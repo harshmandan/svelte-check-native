@@ -74,6 +74,32 @@ pub(crate) fn from_facts(
     )
 }
 
+/// Whether a project's config gives its components accessors, as
+/// svelte-check's content mapper reads it (`getAccessors`):
+/// `compilerOptions.accessors` when it is set, else `customElement`,
+/// whose components have them. A `customElement` function is asked per
+/// component there; here it counts as unset.
+pub(crate) fn accessors(facts: &svn_svelte_compiler::ConfigFacts) -> bool {
+    use svn_lint::OptionValue;
+    let Some(config) = &facts.config else {
+        return false;
+    };
+    if config.get("error").is_some_and(|error| !error.is_null()) {
+        return false;
+    }
+    let options = config.get("options").map(option_value);
+    let entries = match &options {
+        Some(OptionValue::Object(entries)) => entries.as_slice(),
+        _ => &[],
+    };
+    let entry = |key: &str| entries.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v);
+    match (entry("accessors"), entry("customElement")) {
+        (Some(OptionValue::Bool(accessors)), _) => *accessors,
+        (_, Some(OptionValue::Bool(custom_element))) => *custom_element,
+        _ => false,
+    }
+}
+
 /// What the loader printed for a project whose config is `file`.
 fn project_config(file: &Path, result: &serde_json::Value) -> ProjectConfig {
     if let Some(error) = result.get("error").and_then(|e| e.as_str()) {

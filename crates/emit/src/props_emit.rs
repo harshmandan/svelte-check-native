@@ -69,6 +69,9 @@ pub(crate) fn build_exports_object(
 /// svelte2tsx's `handleSvelteOptions` reads it: a bare attribute is on;
 /// a `{…}` value is on when it is a truthy literal; a text value leaves
 /// the setting alone. The last `accessors` attribute decides.
+///
+/// Without the attribute the Svelte config decides
+/// ([`with_config_accessors`]), as svelte2tsx's `accessors` option does.
 pub(crate) fn uses_accessors(fragment: &svn_parser::Fragment, source: &str) -> bool {
     use svn_parser::{AttrValuePart, Attribute, Node, SvelteElementKind};
     let truthy_literal = |range: svn_core::Range| {
@@ -83,7 +86,7 @@ pub(crate) fn uses_accessors(fragment: &svn_parser::Fragment, source: &str) -> b
             || text.parse::<f64>().is_ok_and(|n| n != 0.0)
             || text.starts_with(['"', '\'', '`']))
     };
-    let mut on = false;
+    let mut on = CONFIG_ACCESSORS.with(std::cell::Cell::get);
     for node in &fragment.nodes {
         let Node::SvelteElement(se) = node else {
             continue;
@@ -559,4 +562,22 @@ fn write_slot_attr_expr_inner(
             write_type_valued_expr(out, t, is_ts);
         }
     }
+}
+
+thread_local! {
+    /// `compilerOptions.accessors` of the Svelte config of the component
+    /// being emitted on this thread.
+    static CONFIG_ACCESSORS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Emit inside `emit` as svelte2tsx does when the project's Svelte
+/// config turns accessors on (`accessors`, or `customElement`, whose
+/// components have them): every exported prop of a component not in
+/// runes mode is also a property of its instance, unless
+/// `<svelte:options accessors={false}>` says otherwise.
+pub fn with_config_accessors<R>(on: bool, emit: impl FnOnce() -> R) -> R {
+    let before = CONFIG_ACCESSORS.with(|cell| cell.replace(on));
+    let result = emit();
+    CONFIG_ACCESSORS.with(|cell| cell.set(before));
+    result
 }

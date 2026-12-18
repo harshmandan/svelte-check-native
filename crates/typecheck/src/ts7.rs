@@ -161,7 +161,7 @@ fn run_projects(
 ) -> Result<Vec<ProjectRun>, CheckError> {
     let mut runs = Vec::with_capacity(projects.len());
     for (index, project) in projects.iter().enumerate() {
-        let chain = svn_core::tsconfig::load_chain(&project).unwrap_or_default();
+        let chain = svn_core::tsconfig::load_chain(project).unwrap_or_default();
         let mappers = svn_core::tsconfig::winning_field(&chain, |f| f.content_mappers.as_ref())
             .map(|(_, value)| value.clone());
         let has_content_mappers = mappers
@@ -173,10 +173,10 @@ fn run_projects(
         // relative path, `${configDir}`, the default `include` and the
         // positions of problems in the file are the project's own.
         let own_mappers = chain.first().is_some_and(|f| f.content_mappers.is_some());
-        let copy = std::fs::read_to_string(&project)
+        let copy = std::fs::read_to_string(project)
             .ok()
-            .map(|text| config_copy(&text, own_mappers, mappers.as_ref(), &mapper_package))
-            .and_then(|text| ConfigCopy::write(&project, &text));
+            .map(|text| config_copy(&text, own_mappers, mappers.as_ref(), mapper_package))
+            .and_then(|text| ConfigCopy::write(project, &text));
         // Without one (a folder we can't write to), a config in our cache
         // that `extends` the project's.
         let generated = match &copy {
@@ -188,7 +188,7 @@ fn run_projects(
                     .join("ts7");
                 std::fs::create_dir_all(&generated_dir)?;
                 let generated = generated_dir.join(format!("tsconfig.{index}.json"));
-                let config = generated_config(&project, &chain, mappers, &mapper_package);
+                let config = generated_config(project, &chain, mappers, mapper_package);
                 cache::write_if_changed(&generated, &serde_json::to_string_pretty(&config)?)?;
                 generated
             }

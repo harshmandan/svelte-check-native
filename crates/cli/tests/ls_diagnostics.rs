@@ -29,6 +29,8 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+mod support;
+
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -72,6 +74,7 @@ fn ls_diagnostics_suite() {
                     (&suite, &fixtures, &typescript_7, &typescript_6, &svelte);
                 scope.spawn(move || {
                     match Command::new("node")
+                        .env("TSGO_BIN", support::generated_source_compiler())
                         .arg(suite.join("run.cjs"))
                         .env("MODE", "tsgo")
                         .env("SKIPS_DIR", suite.join("skips"))

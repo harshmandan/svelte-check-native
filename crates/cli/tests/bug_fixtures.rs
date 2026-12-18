@@ -13,6 +13,8 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+mod support;
+
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -48,6 +50,7 @@ fn bug_fixtures_suite() {
                 let fixtures = fixtures.clone();
                 scope.spawn(move || {
                     match Command::new("node")
+                        .env("TSGO_BIN", support::generated_source_compiler())
                         .arg(runner.to_str().expect("runner path is utf-8"))
                         .env("SVELTE_CHECK_BIN", bin)
                         .env(

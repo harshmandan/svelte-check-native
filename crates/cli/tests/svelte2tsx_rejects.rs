@@ -13,6 +13,8 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+mod support;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -95,6 +97,7 @@ fn files_svelte2tsx_rejects_are_left_out_of_the_check() {
     );
 
     let out = Command::new(bin)
+        .env("TSGO_BIN", support::generated_source_compiler())
         .arg("--workspace")
         .arg(&workspace)
         .args(["--output", "machine-verbose", "--disable-enhance"])

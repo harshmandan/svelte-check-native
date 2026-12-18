@@ -6,6 +6,8 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+mod support;
+
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -32,6 +34,7 @@ fn workspace_temp() -> tempfile::TempDir {
 
 fn run(workspace: &Path) {
     let out = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args(["--workspace", workspace.to_str().unwrap()])
         .args(["--output", "machine"])
         .output()

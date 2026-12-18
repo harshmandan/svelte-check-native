@@ -19,6 +19,8 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+mod support;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -99,6 +101,7 @@ fn scoped_tsconfig_include_does_not_shrink_the_denominator() {
     // source selection, matching upstream — so the count below is the
     // real discovery count, not an artefact of a skipped phase.
     let output = Command::new(bin)
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args([
             "--workspace",
             root.to_str().unwrap(),
@@ -133,6 +136,7 @@ fn js_only_sources_count_only_files_with_diagnostics() {
         .expect("fixture 170 should exist");
 
     let output = Command::new(bin)
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args([
             "--workspace",
             fixture.to_str().unwrap(),
@@ -190,6 +194,7 @@ fn solution_root_is_checked_as_written() {
 
     // `--diagnostic-sources svelte` still runs the type checker.
     let output = Command::new(bin)
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args([
             "--workspace",
             root.to_str().unwrap(),
@@ -244,6 +249,7 @@ fn type_errors_surface_for_every_diagnostic_source_selection() {
 
     for sources in ["js", "svelte", "css", "ts"] {
         let output = Command::new(bin)
+            .env("TSGO_BIN", support::generated_source_compiler())
             .args([
                 "--workspace",
                 root.to_str().unwrap(),
@@ -300,6 +306,7 @@ fn symlinked_files_are_discovered_but_symlinked_dirs_are_not() {
     std::os::unix::fs::symlink("../outside", root.join("src/linkeddir")).expect("dir symlink");
 
     let output = Command::new(bin)
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args([
             "--workspace",
             root.to_str().unwrap(),
@@ -326,6 +333,7 @@ fn symlinked_files_are_discovered_but_symlinked_dirs_are_not() {
 /// `<N> FILES` count.
 fn files_with_svelte_sources(root: &Path) -> Option<u64> {
     let output = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args([
             "--workspace",
             root.to_str().unwrap(),

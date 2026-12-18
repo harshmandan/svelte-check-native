@@ -73,8 +73,10 @@ const UPSTREAM_EXPECT = process.env.UPSTREAM_EXPECT;
 const SUGGESTIONS = !UPSTREAM_CLI && !UPSTREAM_EXPECT;
 const SHARD_COUNT = Number(process.env.SHARD_COUNT || 1);
 const SHARD_INDEX = Number(process.env.SHARD_INDEX || 0);
-const CHILD_ENV = { ...process.env, CLAUDECODE: '', GEMINI_CLI: '', CODEX_CI: '', TSGO_BIN: '' };
-delete CHILD_ENV.TSGO_BIN;
+const CHILD_ENV = { ...process.env, CLAUDECODE: '', GEMINI_CLI: '', CODEX_CI: '' };
+// A pinned compiler keeps the generated-source mode (`MODE=tsgo`, see the
+// Rust harness); the TypeScript 7 mode picks its own.
+if (MODE === 'ts7') delete CHILD_ENV.TSGO_BIN;
 
 // Upstream's fixture tsconfig excludes these, and its content-mapper
 // harness doesn't run them. svelte-check `--tsgo` takes a project's files

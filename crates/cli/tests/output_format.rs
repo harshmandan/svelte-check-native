@@ -10,6 +10,8 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+mod support;
+
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -28,6 +30,7 @@ fn explicit_output_machine_verbose_wins_over_claudecode_default() {
     let tsconfig = fixture.join("tsconfig.json");
 
     let output = Command::new(bin)
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args([
             "--workspace",
             fixture.to_str().unwrap(),
@@ -79,6 +82,7 @@ fn explicit_output_machine_verbose_wins_over_claudecode_default() {
     // sure we don't accidentally only honor `machine-verbose`. The
     // human path emits its own prelude.
     let human = Command::new(bin)
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args([
             "--workspace",
             fixture.to_str().unwrap(),
@@ -143,6 +147,7 @@ fn threshold_error_keeps_warning_count_and_fail_on_warnings() {
         ];
         args.extend_from_slice(extra);
         Command::new(bin)
+            .env("TSGO_BIN", support::generated_source_compiler())
             .args(&args)
             .env("CLAUDECODE", "")
             .env("GEMINI_CLI", "")
@@ -192,6 +197,7 @@ fn unsupported_flags_rejected_cleanly() {
     ];
     for (args, needle) in cases {
         let out = Command::new(bin)
+            .env("TSGO_BIN", support::generated_source_compiler())
             .args(*args)
             .args(["--workspace", "/tmp"])
             .output()

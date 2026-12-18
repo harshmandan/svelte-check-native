@@ -3,6 +3,8 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+mod support;
+
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -36,6 +38,7 @@ struct Run {
 
 fn run(workspace: &Path, extra: &[&str]) -> Run {
     let out = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args(["--workspace", workspace.to_str().unwrap()])
         .args(["--output", "machine", "--timings"])
         .args(extra)
@@ -129,6 +132,7 @@ fn the_kill_switch_turns_it_off() {
     write(&root.join("src/App.svelte"), FIXED);
     run_until_replayed(root);
     let out = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args(["--workspace", root.to_str().unwrap()])
         .args(["--output", "machine", "--timings"])
         .env("SVN_DISABLE_REPLAY", "1")

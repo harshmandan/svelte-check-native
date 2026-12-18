@@ -60,6 +60,14 @@ fn workspace(dir: &Path, typescript: bool, tsrs: bool) -> Option<()> {
         );
     }
     if tsrs {
+        // 7.0: from 7.1 on svelte-check checks through content mappers.
+        let package = dir.join("node_modules/tsrs");
+        std::fs::create_dir_all(&package).unwrap();
+        std::fs::write(
+            package.join("package.json"),
+            r#"{"name":"tsrs","version":"7.0.0-tsrs1"}"#,
+        )
+        .unwrap();
         stand_in(
             &dir.join(format!("node_modules/@tsrs/{tsrs_dir}/tsrs")),
             "tsrs",

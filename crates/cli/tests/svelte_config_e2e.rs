@@ -12,6 +12,8 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+mod support;
+
 use std::fs;
 use std::path::Path;
 
@@ -45,6 +47,7 @@ fn write(path: &Path, content: &str) {
 fn run_svelte_only(workspace: &Path) -> String {
     let bin = env!("CARGO_BIN_EXE_svelte-check-native");
     let output = Command::new(bin)
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args([
             "--workspace",
             workspace.to_str().unwrap(),
@@ -193,6 +196,7 @@ fn explicit_config_flag_ignores_nested_configs() {
 
     let bin = env!("CARGO_BIN_EXE_svelte-check-native");
     let output = Command::new(bin)
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args([
             "--workspace",
             ws.path().to_str().unwrap(),
@@ -233,6 +237,7 @@ fn config_namespace_foreign_does_not_change_attribute_typing() {
     );
     let bin = env!("CARGO_BIN_EXE_svelte-check-native");
     let output = Command::new(bin)
+        .env("TSGO_BIN", support::generated_source_compiler())
         .args([
             "--workspace",
             ws.path().to_str().unwrap(),

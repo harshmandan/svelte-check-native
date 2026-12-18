@@ -1,0 +1,145 @@
+{
+  "_doc": "Cases of upstream's test-ts7.js our binary does not pass. `decided`: a difference we keep, with its reason. `gap`: behaviour still to follow. A case listed here that passes fails the suite as stale. Every case whose name starts with `--watch` is left out of the comparison: watch mode is out of scope.",
+  "entries": [
+    {
+      "test": "test-error: same diagnostics as TypeScript 6, except known differences",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "TypeScript is not loaded (with svelte.config and generated-code diagnostics)",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "the content mapper parses with the TypeScript 7 that checks (TS7 as @typescript/native, TS6 as typescript)",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "without a content mapper, TypeScript's own config errors are in the failure",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "each referenced project with its Svelte config, a file in several projects with each of them",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "--config: overrides projects in its directory tree, also for TypeScript (the content mapper)",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "--config: all projects in scope use it for accessors, runes and warningFilter, ignoring local configs",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "--config: scoped projects ignore own nearer config and configs at or above the scope root",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "--config: scoped projects ignore ancestor nearer config and configs at or above the scope root",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "--config: scoped projects ignore none nearer config and configs at or above the scope root",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "--config: an outside referenced project uses its own config normally",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "--config: an outside referenced project uses its ancestor config normally",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "--config: the entry project outside scope is not forced to use it (own config)",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "--config: same-directory entry and referenced tsconfigs select the same scoped config",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "--config: same-directory entry and referenced tsconfigs select the same own config",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "--config: a sibling sharing the scope directory prefix is outside the scope",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "--incremental: cold and warm errors, then a clean result after editing",
+      "status": "decided",
+      "reason": "The test looks for svelte-check's cache directory, `node_modules/.svelte-check`. Ours is `node_modules/.cache/svelte-check-native`."
+    },
+    {
+      "test": "TypeScript 6 plus a 7.1 alias: default stays TS6, --tsgo uses native checking without loading TS6",
+      "status": "decided",
+      "reason": "Without `--tsgo` svelte-check checks with TypeScript 6 itself. Every run of ours is its `--tsgo`, so the same project is checked through the content mapper with or without the flag."
+    },
+    {
+      "test": "TypeScript 6 plus a 7.0 alias: --tsgo keeps the generated-source legacy route in .svelte-check",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "TypeScript 7.0 as `typescript` cannot run the default checker",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "content mapper package not installed",
+      "status": "decided",
+      "reason": "The tsconfig names `@sveltejs/ts-content-mapper` and the package is not installed, so TypeScript cannot start it for svelte-check. We stand in for that package with our own mapper and never load it, so the check runs."
+    },
+    {
+      "test": "content mapper process cannot be started",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "content mapper runtime failure is fatal with diagnostic sources default",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "content mapper runtime failure is fatal with diagnostic sources js",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "content mapper runtime failure is fatal with diagnostic sources svelte",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "content mapper runtime failure is fatal with diagnostic sources css",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "tsrs without TypeScript 5 or 6: automatic TypeScript 7 support",
+      "status": "gap",
+      "reason": "Not followed yet."
+    },
+    {
+      "test": "tsrs next to TypeScript 6: the default mode, and native TypeScript 7 support with --tsgo",
+      "status": "decided",
+      "reason": "Without `--tsgo` svelte-check checks with TypeScript 6 itself. Every run of ours is its `--tsgo`, so tsrs 7.1 beside TypeScript 6 selects the content mapper with or without the flag."
+    }
+  ]
+}

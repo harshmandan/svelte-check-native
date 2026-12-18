@@ -370,7 +370,6 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                 config_directories.push(dir);
             }
         }
-        let root_directory = check.tsconfig.parent().unwrap_or(check.workspace);
         let mut asked: Vec<crate::style_preprocess::Item> = config_directories
             .iter()
             .enumerate()
@@ -417,7 +416,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         }
         let (mut node_answers, node_inputs) = crate::style_preprocess::answers_and_inputs(
             check.workspace,
-            check.explicit_config.map(|config| (config, root_directory)),
+            explicit_config_scope(check),
             asked,
             None,
         );
@@ -1367,17 +1366,22 @@ struct ConfigErrors {
 }
 
 /// Where a project's Svelte config is looked up from: its tsconfig's
-/// directory, or with `--config` the root tsconfig's.
+/// directory.
 fn config_directory(check: &Ts7Check<'_>, run: &svn_typecheck::ts7::ProjectRun) -> PathBuf {
     let root_directory = check.tsconfig.parent().unwrap_or(check.workspace);
-    if check.explicit_config.is_some() {
-        root_directory.to_path_buf()
-    } else {
-        run.tsconfig
-            .parent()
-            .unwrap_or(root_directory)
-            .to_path_buf()
-    }
+    run.tsconfig
+        .parent()
+        .unwrap_or(root_directory)
+        .to_path_buf()
+}
+
+/// `--config` with the directory it applies below: its own. A project
+/// whose tsconfig sits in that directory's tree uses it and nothing
+/// else; a project outside finds its config as without the flag
+/// (`setExplicitConfigScope`).
+fn explicit_config_scope<'a>(check: &Ts7Check<'a>) -> Option<(&'a Path, &'a Path)> {
+    let config = check.explicit_config?;
+    Some((config, config.parent()?))
 }
 
 /// The resolver with each component's config, the components whose

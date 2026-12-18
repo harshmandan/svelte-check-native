@@ -593,6 +593,14 @@ stale-skip detection.
 `test-sanity.js` unmodified via a node shim. Submodule bump =
 upstream test update applied for free. All of its cases pass.
 
+**End-to-end, TypeScript 7.1 mode — `upstream_ts7`.** The same for
+upstream's `test-ts7.js`: the shim (`upstream_ts7/shim.cjs`) starts our
+binary wherever the test starts svelte-check, with a stand-in for
+svelte-check's own install location. Cases we can't pass are listed in
+`upstream_ts7/expected-failures.json`, each with its reason (`decided`),
+or as a `gap` still to follow; a listed case that passes fails the
+suite. Watch-mode cases are not compared.
+
 **Discovery (not tests).** Real-world repos in `bench/` are _not_
 part of `cargo test`. They're used interactively to find bug classes
 that get extracted into new `bug_fixtures/<NN>-*` entries and locked

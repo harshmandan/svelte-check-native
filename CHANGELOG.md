@@ -43,7 +43,27 @@ content mappers whenever the project's TypeScript 7 is 7.1 or newer.
   generated-files mode does (0.03s on a 1,200-component app, against
   1.9s). The project's config is loaded on Node once per run, not
   twice, and only when something it depends on changed (a cold run went
-  from 5.0s to 3.3s). `--timings` prints the mode's phases.
+  from 5.0s to 3.1s). `--timings` prints the mode's phases.
+- **The mode reads each project's Svelte config as svelte-check does.**
+  `--config` applies to the projects in the config file's directory
+  tree; `compilerOptions.accessors` (or `customElement`) makes exported
+  props properties of the component; a component in two projects with
+  different configs is compiled with both.
+- **Messages in the mode read as svelte-check's**: `bind:` on a prop
+  that is not `$bindable()` says so, the failure for a tsconfig with no
+  content mapper lists the problems TypeScript reported, and a failed
+  content mapper's error is shown whole.
+- The generated-files mode takes its TypeScript 7.0 from the project
+  first, then from where the checker is installed, as svelte-check's
+  `--tsgo` does.
+- Follows svelte2tsx 0.7.67.
+
+### Tests
+
+- svelte-check's own tests of the mode (`test-ts7.js`) run against this
+  binary. Every case that can apply passes; the eleven that don't are
+  listed with their reason (watch mode, the TypeScript 6 engine,
+  svelte-check's own mapper package and cache directory).
 
 ## [1.18.3]
 

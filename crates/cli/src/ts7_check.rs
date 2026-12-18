@@ -33,12 +33,23 @@ pub(crate) struct Ts7Check<'a> {
     /// `--config`, resolved.
     pub explicit_config: Option<&'a Path>,
     pub include_suggestions: bool,
+    /// `--timings`: print how long each phase took.
+    pub timings: bool,
 }
 
 /// svelte-check's error name for the TypeScript 7 mode's failures.
 const TS7_ERROR: &str = "SvelteCheckTs7Error";
 
 pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
+    // Where the run's time goes, phase by phase, for `--timings`.
+    let started = std::time::Instant::now();
+    let phases = std::cell::RefCell::new(Vec::<(&str, std::time::Duration)>::new());
+    let last = std::cell::Cell::new(started);
+    let phase = |name: &'static str| {
+        let now = std::time::Instant::now();
+        phases.borrow_mut().push((name, now - last.get()));
+        last.set(now);
+    };
     // Rebuilding virtual text has to emit what the mapper emitted.
     svn_emit::set_content_mapper_mode(true);
     let compiler = match svn_typecheck::discover(check.workspace) {
@@ -75,6 +86,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         }
         Err(err) => return run_failed(&err),
     };
+    phase("TypeScript (with content mapper)");
     let runs = output.projects;
     let shim_prefix = content_mapper::shim_prefix(&output.shims);
 
@@ -252,13 +264,16 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         return ExitCode::from(1);
     }
 
+    phase("TypeScript results");
     if check.sources.svelte {
         let svelte_files: Vec<&PathBuf> = program_files
             .iter()
             .filter(|f| is_svelte(f) && should_check_file(f))
             .collect();
         let compat = svn_lint::detect_for_workspace(check.workspace);
+        phase("svelte version");
         let projects = project_svelte_configs(check, &runs, &svelte_files);
+        phase("svelte configs");
         let config_resolver = projects
             .as_ref()
             .map_or(check.config_resolver, |(resolver, _, _)| resolver);
@@ -288,6 +303,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                     .unwrap_or_default()
             })
             .collect();
+        phase("compile options");
         let mut per_file: Vec<NativeFileDiagnostics> = svelte_files
             .par_iter()
             .enumerate()
@@ -320,6 +336,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         // component's start. svelte-check compiles the components one
         // after the other in program order; one whose warnings depend on
         // where it starts is linted again from there.
+        phase("svelte lint");
         let mut last_index = 0u32;
         for pf in per_file.iter_mut().filter(|pf| !pf.unread) {
             let (after, warned) = pf.bidi.run(last_index);
@@ -367,6 +384,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                     })
                 })
                 .collect();
+            phase("lint order");
             let root_directory = check.tsconfig.parent().unwrap_or(check.workspace);
             let answers = crate::style_preprocess::answers(
                 check.workspace,
@@ -404,6 +422,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                 per_file[idx] = result;
             }
         }
+        phase("style preprocessing");
         compiler_errors_for_unread_components(check, config_resolver, &mut per_file);
         // A config that failed to load: its error in place of what the
         // compiler says.
@@ -460,6 +479,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         });
     }
 
+    phase("svelte diagnostics (rest)");
     // The mapper passes on what svelte2tsx throws. For a component the
     // compiler's parser rejects that is the compiler's own error, which
     // the project's compiler is asked for: its place and its wording.
@@ -510,6 +530,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         }
     }
 
+    phase("rejected components");
     // The CSS plugin's diagnostics, after the compiler's of each file
     // (the plugin host asks the Svelte plugin first).
     if check.sources.css {
@@ -533,6 +554,17 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         }
     }
 
+    phase("css diagnostics");
+    if check.timings {
+        eprintln!();
+        eprintln!("Phase                             Duration");
+        eprintln!("──────────────────────────────────────────");
+        for (name, took) in phases.borrow().iter() {
+            eprintln!("{name:<33}{took:>9.2?}");
+        }
+        eprintln!("──────────────────────────────────────────");
+        eprintln!("{:<33}{:>9.2?}", "total (before output)", started.elapsed());
+    }
     render_runs(
         check.workspace,
         vec![ProjectRun {

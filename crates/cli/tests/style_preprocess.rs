@@ -202,3 +202,101 @@ fn preprocessed_styles_are_checked_as_the_compiler_reads_them() {
     ts7.sort();
     assert_eq!(ts7, expected);
 }
+
+/// Loading a project's config runs its code, which may write a file the
+/// program imports (a Vite plugin that generates a module, say).
+/// svelte-check loads the config before it type-checks, so the compiler
+/// reads what the config wrote. Here the generated module has no
+/// exports until the config, some time into loading, writes them.
+#[test]
+fn the_compiler_reads_what_loading_the_config_wrote() {
+    let Some(dir) = workspace(&[
+        ("src/generated.ts", ""),
+        (
+            "src/use.ts",
+            "import { c } from './generated';\nexport const n: number = c;\n",
+        ),
+        ("src/App.svelte", "<p>x</p>\n"),
+    ]) else {
+        return;
+    };
+    let config = format!(
+        "import fs from 'node:fs';\n\
+         await new Promise((done) => setTimeout(done, 1500));\n\
+         fs.writeFileSync(new URL('./src/generated.ts', import.meta.url), 'export const c = 1;\\n');\n\
+         {CONFIG}"
+    );
+    fs::write(dir.path().join("svelte.config.js"), config).unwrap();
+    assert_eq!(check(dir.path(), &[]), vec![]);
+}
+
+/// A config with no style preprocessor leaves every `<style>` as it is,
+/// which is known once the config has been loaded: a later run with a
+/// changed component does not load the config again to learn it.
+#[test]
+fn a_config_without_style_preprocessors_is_loaded_once() {
+    let component = |color: &str| {
+        format!("<p class=\"a\">x</p>\n<style>\n\t.a {{ color: {color}; }}\n</style>\n")
+    };
+    let Some(dir) = workspace(&[("src/App.svelte", &component("red"))]) else {
+        return;
+    };
+    let root = dir.path();
+    fs::write(
+        root.join("svelte.config.js"),
+        "import fs from 'node:fs';\n\
+         fs.appendFileSync(new URL('./loads.log', import.meta.url), 'x');\n\
+         export default {};\n",
+    )
+    .unwrap();
+    let loads = || fs::read_to_string(root.join("loads.log")).unwrap_or_default();
+
+    assert_eq!(check(root, &[]), vec![]);
+    assert_eq!(loads(), "x");
+
+    fs::write(root.join("src/App.svelte"), component("blue")).unwrap();
+    assert_eq!(check(root, &[]), vec![]);
+    assert_eq!(loads(), "x");
+}
+
+/// A preprocessor may load its own config only when it first runs
+/// (`vitePreprocess` resolves the Vite config then, plugins and all, when
+/// the project's config is a `svelte.config`). That is still the
+/// project's code writing files: the compiler waits for it too.
+#[test]
+fn the_compiler_reads_what_a_preprocessors_first_run_wrote() {
+    let Some(dir) = workspace(&[
+        ("src/generated.ts", ""),
+        (
+            "src/use.ts",
+            "import { c } from './generated';\nexport const n: number = c;\n",
+        ),
+        (
+            "src/App.svelte",
+            "<p class=\"a\">x</p>\n<style>\n\t.a { color: red; }\n</style>\n",
+        ),
+    ]) else {
+        return;
+    };
+    fs::write(
+        dir.path().join("svelte.config.js"),
+        "import fs from 'node:fs';\n\
+         let ready;\n\
+         export default {\n\
+             preprocess: [{\n\
+                 name: 'lazy',\n\
+                 async style() {\n\
+                     ready ??= new Promise((done) => setTimeout(done, 1500)).then(() =>\n\
+                         fs.writeFileSync(\n\
+                             new URL('./src/generated.ts', import.meta.url),\n\
+                             'export const c = 1;\\n'\n\
+                         )\n\
+                     );\n\
+                     await ready;\n\
+                 },\n\
+             }],\n\
+         };\n",
+    )
+    .unwrap();
+    assert_eq!(check(dir.path(), &[]), vec![]);
+}

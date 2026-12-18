@@ -3195,6 +3195,16 @@ fn check_project(
     }
     let t_emit = mark.elapsed();
 
+    // The compiler reads the program's files, so it starts only once the
+    // project's configs have run.
+    let mark = std::time::Instant::now();
+    if checker.is_some()
+        && let Some(running) = &style_preprocessing
+    {
+        running.wait_for_configs();
+    }
+    let t_configs = mark.elapsed();
+
     // Run tsgo (`js`/`ts` source). Skipped entirely when
     // `--diagnostic-sources` opts out of `js` (`checker` stays None).
     // Every overlay is already on disk from the fan-out's `prepare`
@@ -3727,6 +3737,7 @@ fn check_project(
         eprintln!("─────────────────────────────────────");
         eprintln!("discovery                    {:>9.2?}", t_discovery);
         eprintln!("parse + analyze + emit       {:>9.2?}", t_emit);
+        eprintln!("config load (wait)           {:>9.2?}", t_configs);
         if replayed {
             eprintln!("tsgo type-check (replayed)   {:>9.2?}", t_typecheck);
         } else {

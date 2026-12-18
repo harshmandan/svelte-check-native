@@ -9,12 +9,19 @@
 // stdin: { directories: [dir], components: [{ filename, source, directory }] }
 // where a component's `directory` is where its config is looked up from.
 //
-// stdout (after a marker line):
-// - directories: for each, { configured, error, files }: whether the config
-//   sets a `preprocess` of its own (the fallback does not count, as
-//   getDiagnostics.ts reads `config.preprocess && !isFallbackConfig`), the
-//   "Error in svelte.config.js" message when it failed to load, and the
-//   files its answer depends on.
+// stdout, each after a marker of its own:
+// - a line once every config is loaded and every style preprocessor has
+//   run once, before any component is preprocessed. Loading a config runs
+//   its code, and a Vite plugin may write files the program imports; the type check waits for this line, as svelte-check loads
+//   the config before it type-checks.
+// - then one line with the answer:
+// - directories: for each, { configured, styles, error, files }: whether
+//   the config sets a `preprocess` of its own (the fallback does not
+//   count, as getDiagnostics.ts reads `config.preprocess &&
+//   !isFallbackConfig`), whether any style preprocessor runs for its
+//   components (without one they all come out unchanged), the "Error in
+//   svelte.config.js" message when it failed to load, and the files its
+//   answer depends on.
 // - components: for each, { outcome, files }: outcome is null when the
 //   component comes out unchanged, { code, mappings } (the whole
 //   preprocessed component and its source map's mappings), { error } with
@@ -168,23 +175,56 @@ async function facts(directory) {
     return result;
 }
 
+// The style preprocessors run for a directory's components. A config
+// that failed to load has none: its components get that error alone.
+function stylesFor(f) {
+    return f.error === null ? stylePreprocessors(f.preprocess) : [];
+}
+
 let stdin = '';
 process.stdin.setEncoding('utf8');
 for await (const chunk of process.stdin) stdin += chunk;
 const request = JSON.parse(stdin);
 
+for (const { directory } of [
+    ...request.directories.map((directory) => ({ directory })),
+    ...request.components,
+]) {
+    await facts(directory);
+}
+// A style preprocessor may load more of the project's config the first
+// time it runs: `vitePreprocess` resolves the Vite config then, plugins
+// and all, unless the Svelte plugin already did. Each one that is about
+// to run is run once on an empty plain style first, so that load is over
+// too before the line below is written.
+const warmed = new Set();
+for (const { filename, directory } of request.components) {
+    for (const { style } of stylesFor(await facts(directory))) {
+        if (warmed.has(style)) continue;
+        warmed.add(style);
+        try {
+            await style({ content: '', attributes: {}, markup: '<style></style>', filename });
+        } catch {}
+    }
+}
+process.stdout.write('\n\u0001svn-configs-loaded\n');
+
 const directories = [];
 for (const directory of request.directories) {
     const f = await facts(directory);
-    directories.push({ configured: f.configured, error: f.error, dependencies: f.dependencies });
+    directories.push({
+        configured: f.configured,
+        styles: stylesFor(f).length > 0,
+        error: f.error,
+        dependencies: f.dependencies,
+    });
 }
 
 const components = [];
 for (const { filename, source, directory } of request.components) {
     const f = await facts(directory);
     const dependencies = [...f.dependencies];
-    // A config that failed to load: the component gets that error alone.
-    const styles = f.error === null ? stylePreprocessors(f.preprocess) : [];
+    const styles = stylesFor(f);
     if (styles.length === 0) {
         components.push({ outcome: null, dependencies });
         continue;

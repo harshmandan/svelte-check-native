@@ -1135,6 +1135,9 @@ pub struct ConfigFacts {
     /// The config sets a `preprocess` of its own (the fallback
     /// preprocessor does not count).
     pub configured: bool,
+    /// A style preprocessor runs for the directory's components. Without
+    /// one, every component comes out as written.
+    pub styles: bool,
     /// `Error in svelte.config.js` (or `vite.config`) with Node's error,
     /// when the config failed to load.
     pub error: Option<String>,
@@ -1176,13 +1179,20 @@ struct PreprocessReply {
 /// Always on Node, which svelte-check runs on: preprocessors and the
 /// tools they load behave differently elsewhere. One process, run in
 /// `workspace`, loads each config once.
+///
+/// Loading a config runs its code, which may write files the program
+/// imports. `configs_loaded` is dropped once every config is loaded, or
+/// once it is known that none will be: a receiver that waits for the
+/// disconnect never reads a file while a config is writing it.
 pub fn preprocess_styles(
     workspace: &Path,
     explicit: Option<(&Path, &Path)>,
     directories: &[&Path],
     components: &[StyleInput<'_>],
+    configs_loaded: Option<std::sync::mpsc::Sender<()>>,
 ) -> Option<(Vec<ConfigFacts>, Vec<StyleOutcome>)> {
     const MARKER: &str = "\u{1}svn-style-preprocess:";
+    const CONFIGS_LOADED: &str = "\u{1}svn-configs-loaded";
     if directories.is_empty() && components.is_empty() {
         return Some((Vec::new(), Vec::new()));
     }
@@ -1217,7 +1227,7 @@ pub fn preprocess_styles(
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else {
+    let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
         let _ = child.kill();
         let _ = child.wait();
         return None;
@@ -1229,8 +1239,19 @@ pub fn preprocess_styles(
         let _ = stdin.write_all(body.as_bytes());
     });
     let reader = thread::spawn(move || {
+        let mut configs_loaded = configs_loaded;
         let mut text = String::new();
-        let _ = stdout.read_to_string(&mut text);
+        let mut stdout = BufReader::new(stdout);
+        let mut line = Vec::new();
+        // Line by line, and lossily: a config may print anything.
+        while stdout.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
+            let read = String::from_utf8_lossy(&line);
+            if read.trim_end() == CONFIGS_LOADED {
+                drop(configs_loaded.take());
+            }
+            text.push_str(&read);
+            line.clear();
+        }
         text
     });
     // A config that never settles (a server started at import time)

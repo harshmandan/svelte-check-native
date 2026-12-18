@@ -202,3 +202,30 @@ fn preprocessed_styles_are_checked_as_the_compiler_reads_them() {
     ts7.sort();
     assert_eq!(ts7, expected);
 }
+
+/// Loading a project's config runs its code, which may write a file the
+/// program imports (a Vite plugin that generates a module, say).
+/// svelte-check loads the config before it type-checks, so the compiler
+/// reads what the config wrote. Here the generated module has no
+/// exports until the config, some time into loading, writes them.
+#[test]
+fn the_compiler_reads_what_loading_the_config_wrote() {
+    let Some(dir) = workspace(&[
+        ("src/generated.ts", ""),
+        (
+            "src/use.ts",
+            "import { c } from './generated';\nexport const n: number = c;\n",
+        ),
+        ("src/App.svelte", "<p>x</p>\n"),
+    ]) else {
+        return;
+    };
+    let config = format!(
+        "import fs from 'node:fs';\n\
+         await new Promise((done) => setTimeout(done, 1500));\n\
+         fs.writeFileSync(new URL('./src/generated.ts', import.meta.url), 'export const c = 1;\\n');\n\
+         {CONFIG}"
+    );
+    fs::write(dir.path().join("svelte.config.js"), config).unwrap();
+    assert_eq!(check(dir.path(), &[]), vec![]);
+}

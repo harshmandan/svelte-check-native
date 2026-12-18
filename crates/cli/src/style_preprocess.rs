@@ -160,7 +160,7 @@ pub(crate) fn answers(
     explicit: Option<(&Path, &Path)>,
     items: Vec<Item>,
 ) -> Vec<Answer> {
-    answers_and_inputs(workspace, explicit, items).0
+    answers_and_inputs(workspace, explicit, items, None).0
 }
 
 /// [`answers`], with every path the answers were worked out from
@@ -170,6 +170,7 @@ pub(crate) fn answers_and_inputs(
     workspace: &Path,
     explicit: Option<(&Path, &Path)>,
     items: Vec<Item>,
+    configs_loaded: Option<std::sync::mpsc::Sender<()>>,
 ) -> (Vec<Answer>, Vec<PathBuf>) {
     let cache_dir = svn_typecheck::cache::CacheLayout::for_workspace(workspace)
         .root
@@ -237,7 +238,10 @@ pub(crate) fn answers_and_inputs(
         }
     }
 
-    if !facts_missing.is_empty() || !outcomes_missing.is_empty() {
+    if facts_missing.is_empty() && outcomes_missing.is_empty() {
+        // Everything is cached: Node, and so the configs' code, never runs.
+        drop(configs_loaded);
+    } else {
         let directories: Vec<&Path> = facts_missing.iter().map(|(_, dir)| dir.as_path()).collect();
         let inputs: Vec<svn_svelte_compiler::StyleInput<'_>> = outcomes_missing
             .iter()
@@ -247,8 +251,13 @@ pub(crate) fn answers_and_inputs(
                 config_directory: &item.config_directory,
             })
             .collect();
-        let reply =
-            svn_svelte_compiler::preprocess_styles(workspace, explicit, &directories, &inputs);
+        let reply = svn_svelte_compiler::preprocess_styles(
+            workspace,
+            explicit,
+            &directories,
+            &inputs,
+            configs_loaded,
+        );
         let _ = std::fs::create_dir_all(&cache_dir);
         match reply {
             Some((dir_facts, styles)) => {
@@ -522,9 +531,20 @@ where
 /// The preprocessing running beside the type check (default mode).
 pub(crate) struct Running {
     handle: Option<std::thread::JoinHandle<(Vec<Answer>, Vec<PathBuf>)>>,
+    /// Disconnected once Node has loaded every config, or won't.
+    configs_loaded: std::sync::mpsc::Receiver<()>,
 }
 
 impl Running {
+    /// Wait until no config is still loading. Loading one runs the
+    /// project's code (a Vite config's plugins), which may write files
+    /// the program imports; the compiler must not read them half-written.
+    /// svelte-check loads the config before it type-checks.
+    pub(crate) fn wait_for_configs(&self) {
+        // Nothing is ever sent: this returns when the sender is dropped.
+        let _ = self.configs_loaded.recv();
+    }
+
     /// The answers and the paths they were worked out from (see
     /// [`answers_and_inputs`]), once the thread is done.
     pub(crate) fn join(mut self) -> (Vec<Answer>, Vec<PathBuf>) {
@@ -555,17 +575,19 @@ pub(crate) fn start(
         return None;
     }
     let workspace = workspace.to_path_buf();
+    let (loaded, configs_loaded) = std::sync::mpsc::channel();
     let handle = std::thread::Builder::new()
         .name("svn-style-preprocess".into())
         .spawn(move || {
             let explicit = explicit
                 .as_ref()
                 .map(|(config, root)| (config.as_path(), root.as_path()));
-            answers_and_inputs(&workspace, explicit, items)
+            answers_and_inputs(&workspace, explicit, items, Some(loaded))
         })
         .ok()?;
     Some(Running {
         handle: Some(handle),
+        configs_loaded,
     })
 }
 

@@ -9,7 +9,12 @@
 // stdin: { directories: [dir], components: [{ filename, source, directory }] }
 // where a component's `directory` is where its config is looked up from.
 //
-// stdout (after a marker line):
+// stdout, each after a marker of its own:
+// - a line once every config is loaded, before any preprocessing. Loading
+//   a config runs its code, and a Vite plugin may write files the program
+//   imports; the type check waits for this line, as svelte-check loads
+//   the config before it type-checks.
+// - then one line with the answer:
 // - directories: for each, { configured, error, files }: whether the config
 //   sets a `preprocess` of its own (the fallback does not count, as
 //   getDiagnostics.ts reads `config.preprocess && !isFallbackConfig`), the
@@ -172,6 +177,14 @@ let stdin = '';
 process.stdin.setEncoding('utf8');
 for await (const chunk of process.stdin) stdin += chunk;
 const request = JSON.parse(stdin);
+
+for (const { directory } of [
+    ...request.directories.map((directory) => ({ directory })),
+    ...request.components,
+]) {
+    await facts(directory);
+}
+process.stdout.write('\n\u0001svn-configs-loaded\n');
 
 const directories = [];
 for (const directory of request.directories) {

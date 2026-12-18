@@ -620,6 +620,236 @@ fn glob_prefix(pattern: &str) -> GlobPrefix {
     }
 }
 
+/// A TypeScript 7.1 mode run answered from the previous one.
+///
+/// The compiler checks the project's own tsconfigs there, so nothing is
+/// generated to fingerprint: what the run read is the programs' files
+/// (as the compiler listed them), each project's tsconfig chain, the
+/// folders its `include` patterns reach (a created or deleted file
+/// shows there), the manifests and lockfiles above the workspace, the
+/// compiler binary, and whatever else the caller consulted (the files
+/// Node loaded for the Svelte config, each place a config was looked
+/// for). When all of it is as the stored run left it, that run's
+/// results are this run's.
+pub mod ts7 {
+    use super::*;
+
+    /// Bumped when what is stored changes shape or meaning.
+    const SCHEMA: u32 = 1;
+
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct Stored {
+        schema: u32,
+        /// The invocation: flags, binary, environment.
+        key: String,
+        tsconfigs: Vec<PathBuf>,
+        roots: Roots,
+        program: Vec<FileStat>,
+        /// A consulted path and its stat, `None` for one that was not
+        /// a file: creating it changes the answer.
+        consulted: Vec<(PathBuf, Option<FileStat>)>,
+        results: serde_json::Value,
+    }
+
+    /// What is statted without knowing the programs.
+    #[derive(PartialEq, serde::Serialize, serde::Deserialize)]
+    struct Roots {
+        compiler: Option<FileStat>,
+        chains: Vec<FileStat>,
+        manifests: Vec<FileStat>,
+        walked: Vec<FileStat>,
+    }
+
+    /// The run a result is stored for or asked about.
+    pub struct Run<'a> {
+        /// Where the stored run is kept.
+        pub cache_file: &'a Path,
+        /// The invocation: flags, binary, environment.
+        pub key: &'a str,
+        pub workspace: &'a Path,
+        pub compiler: &'a TsgoBinary,
+    }
+
+    /// The programs' files as they were when the compiler finished,
+    /// each with a hash of its bytes unless it is under `node_modules`.
+    pub struct Snapshot(Vec<FileStat>);
+
+    /// Stat and hash the programs' files. Call right after the compiler
+    /// run, before anything else the run starts can rewrite them
+    /// (loading the project's Vite config makes SvelteKit write its
+    /// generated types again).
+    pub fn snapshot(program_files: &[PathBuf]) -> Snapshot {
+        let mut stats: Vec<FileStat> = program_files
+            .par_iter()
+            .filter_map(|path| {
+                let mut stat = stat_file(path)?;
+                if is_hashed(path) {
+                    stat.content_hash = hash_if_unchanged(&stat);
+                }
+                Some(stat)
+            })
+            .collect();
+        stats.sort_by(|a, b| a.path.cmp(&b.path));
+        stats.dedup_by(|a, b| a.path == b.path);
+        Snapshot(stats)
+    }
+
+    fn roots(workspace: &Path, tsconfigs: &[PathBuf], compiler: &TsgoBinary) -> Roots {
+        let mut chains: Vec<FileStat> = tsconfigs
+            .iter()
+            .flat_map(|config| chain_stats(config))
+            .collect();
+        chains.sort_by(|a, b| a.path.cmp(&b.path));
+        chains.dedup();
+        let mut include_roots: Vec<PathBuf> = Vec::new();
+        let mut files: Vec<PathBuf> = Vec::new();
+        for config in tsconfigs {
+            let chain = svn_core::tsconfig::load_chain(config).unwrap_or_default();
+            let config_dir = config.parent().unwrap_or(Path::new(""));
+            let include = svn_core::tsconfig::winning_field(&chain, |f| f.include.as_ref());
+            // Without `include`, a project is everything below its
+            // tsconfig, unless it lists its `files`.
+            let has_files =
+                svn_core::tsconfig::winning_field(&chain, |f| f.files.as_ref()).is_some();
+            let patterns: Vec<PathBuf> = match include {
+                Some((file, patterns)) => {
+                    let base = file.path.parent().unwrap_or(config_dir);
+                    patterns
+                        .iter()
+                        .map(|pattern| match pattern.strip_prefix("${configDir}") {
+                            Some(rest) => config_dir.join(rest.trim_start_matches('/')),
+                            None => base.join(pattern.trim_start_matches("./")),
+                        })
+                        .collect()
+                }
+                None if has_files => Vec::new(),
+                None => vec![config_dir.to_path_buf()],
+            };
+            for pattern in patterns {
+                match glob_prefix(&pattern.to_string_lossy()) {
+                    GlobPrefix::Dir(root) => {
+                        if !include_roots.iter().any(|r| root.starts_with(r)) {
+                            include_roots.retain(|r| !r.starts_with(&root));
+                            include_roots.push(root);
+                        }
+                    }
+                    GlobPrefix::File(file) => files.push(file),
+                }
+            }
+        }
+        let mut walked: Vec<FileStat> = include_roots
+            .par_iter()
+            .flat_map_iter(|root| walk_stats(root, false))
+            .collect();
+        walked.extend(files.iter().filter_map(|f| stat_file(f)));
+        // Our own cache sits inside the workspace when there is no
+        // `node_modules`; what a run writes there is no input of the
+        // next one (the files of it the compiler reads are among the
+        // programs' files).
+        let own = CacheLayout::for_workspace(workspace).root;
+        walked.retain(|stat| !Path::new(&stat.path).starts_with(&own));
+        walked.sort_by(|a, b| a.path.cmp(&b.path));
+        walked.dedup();
+        Roots {
+            compiler: stat_file(&compiler.path),
+            chains,
+            manifests: manifest_stats(workspace),
+            walked,
+        }
+    }
+
+    fn roots_match(stored: &Roots, current: &Roots) -> bool {
+        stored.compiler == current.compiler
+            && stored.chains == current.chains
+            && stored.manifests == current.manifests
+            && stats_match(&stored.walked, &current.walked)
+    }
+
+    /// The stored run's results, when this run would produce the same.
+    pub fn load(run: &Run<'_>) -> Option<serde_json::Value> {
+        let stored: Stored = serde_json::from_slice(&std::fs::read(run.cache_file).ok()?).ok()?;
+        if stored.schema != SCHEMA || stored.key != run.key {
+            return None;
+        }
+        if !roots_match(
+            &stored.roots,
+            &roots(run.workspace, &stored.tsconfigs, run.compiler),
+        ) {
+            return None;
+        }
+        let program_current = stored
+            .program
+            .par_iter()
+            .all(|then| stat_file(Path::new(&then.path)).is_some_and(|now| then.matches(&now)));
+        let consulted_current = stored.consulted.iter().all(|(path, then)| {
+            let now = stat_file(path);
+            match (then, &now) {
+                (None, None) => true,
+                (Some(then), Some(now)) => then.mtime_ms == now.mtime_ms && then.size == now.size,
+                _ => false,
+            }
+        });
+        (program_current && consulted_current).then_some(stored.results)
+    }
+
+    /// Store a finished run. Nothing is stored when a file of the
+    /// programs no longer has the bytes the compiler read: its results
+    /// would be filed under a state it never checked.
+    pub fn save(
+        run: &Run<'_>,
+        tsconfigs: &[PathBuf],
+        snapshot: Snapshot,
+        consulted: &[PathBuf],
+        results: serde_json::Value,
+    ) {
+        let mut program = snapshot.0;
+        for then in &mut program {
+            let path = Path::new(&then.path);
+            let Some(mut now) = stat_file(path) else {
+                return;
+            };
+            if now.mtime_ms == then.mtime_ms && now.size == then.size {
+                continue;
+            }
+            // Rewritten since: the same bytes keep it, under its new stat.
+            match (then.content_hash, hash_if_unchanged(&now)) {
+                (Some(before), Some(after)) if before == after => {
+                    now.content_hash = Some(after);
+                    *then = now;
+                }
+                _ => return,
+            }
+        }
+        let mut roots = roots(run.workspace, tsconfigs, run.compiler);
+        // A walked file of the programs matches by its bytes too, so a
+        // rewrite with the same content (`svelte-kit sync`) is no change.
+        for stat in &mut roots.walked {
+            if let Ok(at) = program.binary_search_by(|p| p.path.as_str().cmp(stat.path.as_str()))
+                && program[at].mtime_ms == stat.mtime_ms
+                && program[at].size == stat.size
+            {
+                stat.content_hash = program[at].content_hash;
+            }
+        }
+        let stored = Stored {
+            schema: SCHEMA,
+            key: run.key.to_string(),
+            tsconfigs: tsconfigs.to_vec(),
+            roots,
+            program,
+            consulted: consulted
+                .iter()
+                .map(|path| (path.clone(), stat_file(path)))
+                .collect(),
+            results,
+        };
+        if let (Some(dir), Ok(json)) = (run.cache_file.parent(), serde_json::to_vec(&stored)) {
+            let _ = std::fs::create_dir_all(dir);
+            let _ = std::fs::write(run.cache_file, json);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

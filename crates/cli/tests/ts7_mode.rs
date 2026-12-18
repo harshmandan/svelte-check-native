@@ -226,3 +226,60 @@ fn an_error_outside_a_component_has_no_source() {
         "{human}"
     );
 }
+
+/// A run with nothing changed prints the last run's results without
+/// starting the compiler; an edit, or a new file the tsconfig includes,
+/// is a real run again.
+#[test]
+fn an_unchanged_run_is_answered_from_the_last_one() {
+    let tmp = tempfile::tempdir().unwrap();
+    if workspace(tmp.path(), true).is_none() {
+        return;
+    }
+    let timed = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+            .args(["--workspace", tmp.path().to_str().unwrap()])
+            .args(["--output", "machine", "--timings"])
+            .env_remove("TSGO_BIN")
+            .env_remove("SVN_DISABLE_REPLAY")
+            .env("CLAUDECODE", "")
+            .output()
+            .expect("binary should run");
+        let errors: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| l.split_once(' ').map(|(_, rest)| rest.to_string()))
+            .filter(|l| l.starts_with("ERROR"))
+            .collect();
+        let replayed = String::from_utf8_lossy(&out.stderr).contains("nothing changed (replayed)");
+        (errors, replayed)
+    };
+    let (first, replayed) = timed();
+    assert!(!replayed, "the first run has nothing to replay");
+    assert_eq!(first.len(), 1, "{first:?}");
+    let (second, replayed) = timed();
+    assert!(replayed, "nothing changed");
+    assert_eq!(second, first);
+
+    // An edit that fixes the error.
+    std::fs::write(
+        tmp.path().join("src/App.svelte"),
+        "<script lang=\"ts\">\n\tlet count: number = 1;\n</script>\n\n<p>{count}</p>\n",
+    )
+    .unwrap();
+    let (fixed, replayed) = timed();
+    assert!(!replayed, "a component changed");
+    assert_eq!(fixed, Vec::<String>::new());
+
+    // A new file the tsconfig includes, with an error of its own.
+    std::fs::write(
+        tmp.path().join("src/new.ts"),
+        "export const s: string = 1;\n",
+    )
+    .unwrap();
+    let (added, replayed) = timed();
+    assert!(!replayed, "a file was added");
+    assert_eq!(added.len(), 1, "{added:?}");
+    let (again, replayed) = timed();
+    assert!(replayed);
+    assert_eq!(again, added);
+}

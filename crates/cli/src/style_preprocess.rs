@@ -153,19 +153,8 @@ impl Probes {
 }
 
 /// The config facts and style preprocessing of each item, from the cache
-/// or from Node. `explicit` is `--config` with the directory it applies
-/// below.
-pub(crate) fn answers(
-    workspace: &Path,
-    explicit: Option<(&Path, &Path)>,
-    items: Vec<Item>,
-) -> Vec<Answer> {
-    answers_and_inputs(workspace, explicit, items, None).0
-}
-
-/// [`answers`], with every path the answers were worked out from
-/// besides the components themselves: the config and tool files hashed,
-/// and each place a config was looked for, found or not.
+/// or from Node (`explicit` is `--config` with the directory it applies
+/// below), with every path the answers were worked out from.
 pub(crate) fn answers_and_inputs(
     workspace: &Path,
     explicit: Option<(&Path, &Path)>,

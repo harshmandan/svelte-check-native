@@ -37,6 +37,25 @@ pub(crate) struct Ts7Check<'a> {
     pub timings: bool,
 }
 
+/// What a finished run stores for the next one with nothing changed.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct StoredRun {
+    diagnostics: Vec<svn_typecheck::CheckDiagnostic>,
+    program_files: Vec<PathBuf>,
+}
+
+/// `--timings`: how long each phase took.
+fn print_phases(phases: &[(&str, std::time::Duration)], started: std::time::Instant) {
+    eprintln!();
+    eprintln!("Phase                             Duration");
+    eprintln!("──────────────────────────────────────────");
+    for (name, took) in phases {
+        eprintln!("{name:<33}{took:>9.2?}");
+    }
+    eprintln!("──────────────────────────────────────────");
+    eprintln!("{:<33}{:>9.2?}", "total (before output)", started.elapsed());
+}
+
 /// svelte-check's error name for the TypeScript 7 mode's failures.
 const TS7_ERROR: &str = "SvelteCheckTs7Error";
 
@@ -56,6 +75,61 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         Ok(compiler) => compiler,
         Err(err) => return run_failed(&svn_typecheck::CheckError::from(err)),
     };
+    // A run nothing has changed for since the last one is answered from
+    // that one's stored results.
+    let notes_before = svn_core::notes::mark();
+    let replay_file = svn_typecheck::cache::CacheLayout::for_workspace(check.workspace)
+        .root
+        .join("ts7")
+        .join("run.json");
+    let replay_key = (!crate::run_cache::disabled()).then(|| {
+        let mut overrides: Vec<String> = check
+            .compiler_overrides
+            .iter()
+            .map(|(code, severity)| format!("{code}={severity:?}"))
+            .collect();
+        overrides.sort();
+        crate::run_cache::key(&[
+            "typescript-7.1-mode",
+            &check.workspace.to_string_lossy(),
+            &check.tsconfig.to_string_lossy(),
+            &format!("{:?}", check.sources),
+            &overrides.join(","),
+            &format!("{} {:?}", check.include_suggestions, check.explicit_config),
+            &format!("{}", svn_typecheck::incremental()),
+            &compiler.path.to_string_lossy(),
+        ])
+    });
+    let replay_run = replay_key
+        .as_deref()
+        .map(|key| svn_typecheck::ts7_replay::Run {
+            cache_file: &replay_file,
+            key,
+            workspace: check.workspace,
+            compiler: &compiler,
+        });
+    if let Some(run) = &replay_run
+        && let Some(stored) = svn_typecheck::ts7_replay::load(run)
+        && let Ok(stored) = serde_json::from_value::<StoredRun>(stored)
+    {
+        phase("nothing changed (replayed)");
+        if check.timings {
+            print_phases(&phases.borrow(), started);
+        }
+        return render_runs(
+            check.workspace,
+            vec![ProjectRun {
+                diagnostics: stored.diagnostics,
+                entries: stored.program_files.clone(),
+                file_order: stored.program_files,
+            }],
+            check.output_format,
+            check.color,
+            check.threshold,
+            check.fail_on_warnings,
+        );
+    }
+
     let mapper_exe = match std::env::current_exe().and_then(dunce::canonicalize) {
         Ok(exe) => exe,
         Err(err) => return run_failed(&svn_typecheck::CheckError::from(err)),
@@ -88,6 +162,17 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     };
     phase("TypeScript (with content mapper)");
     let runs = output.projects;
+    // The programs' files as the compiler read them, before the config
+    // load below can make SvelteKit write its generated types again.
+    let replay_snapshot = replay_run.as_ref().map(|_| {
+        let files: Vec<PathBuf> = runs
+            .iter()
+            .flat_map(|run| run.output.program_files.iter().cloned())
+            .collect();
+        svn_typecheck::ts7_replay::snapshot(&files)
+    });
+    // What else the run reads: the files Node loaded for the configs.
+    let mut consulted: Vec<PathBuf> = Vec::new();
     let shim_prefix = content_mapper::shim_prefix(&output.shims);
 
     // The program's files, across the projects, first occurrence first.
@@ -330,11 +415,13 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             }
             styled_sources.insert((*file).clone(), source);
         }
-        let mut node_answers = crate::style_preprocess::answers(
+        let (mut node_answers, node_inputs) = crate::style_preprocess::answers_and_inputs(
             check.workspace,
             check.explicit_config.map(|config| (config, root_directory)),
             asked,
+            None,
         );
+        consulted.extend(node_inputs);
         node_answers.sort_by_key(|answer| answer.idx);
         let config_facts: Vec<Option<svn_svelte_compiler::ConfigFacts>> = node_answers
             .iter()
@@ -621,15 +708,22 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     }
 
     phase("css diagnostics");
+    // Stored for the next run, unless this one said something that may
+    // not hold then.
+    if let (Some(run), Some(snapshot)) = (&replay_run, replay_snapshot)
+        && svn_core::notes::said_since(notes_before).is_empty()
+        && !svn_core::notes::said_something_once()
+        && let Ok(results) = serde_json::to_value(StoredRun {
+            diagnostics: diagnostics.clone(),
+            program_files: program_files.clone(),
+        })
+    {
+        let tsconfigs: Vec<PathBuf> = runs.iter().map(|run| run.tsconfig.clone()).collect();
+        svn_typecheck::ts7_replay::save(run, &tsconfigs, snapshot, &consulted, results);
+        phase("storing the run");
+    }
     if check.timings {
-        eprintln!();
-        eprintln!("Phase                             Duration");
-        eprintln!("──────────────────────────────────────────");
-        for (name, took) in phases.borrow().iter() {
-            eprintln!("{name:<33}{took:>9.2?}");
-        }
-        eprintln!("──────────────────────────────────────────");
-        eprintln!("{:<33}{:>9.2?}", "total (before output)", started.elapsed());
+        print_phases(&phases.borrow(), started);
     }
     render_runs(
         check.workspace,

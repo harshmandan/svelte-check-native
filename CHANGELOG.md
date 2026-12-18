@@ -38,6 +38,12 @@ content mappers whenever the project's TypeScript 7 is 7.1 or newer.
   the run fails where the conversion itself breaks.
 - `import x = require(…)` in a component script moves out of the render
   function with the other imports (svelte2tsx 0.7.65).
+- **In the TypeScript 7.1 mode, a run with nothing changed prints the
+  last run's results** without starting the compiler, as the
+  generated-files mode does (0.03s on a 1,200-component app, against
+  1.9s). The project's config is loaded on Node once per run, not
+  twice, and only when something it depends on changed (a cold run went
+  from 5.0s to 3.3s). `--timings` prints the mode's phases.
 
 ## [1.18.3]
 

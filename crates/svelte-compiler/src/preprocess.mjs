@@ -11,6 +11,7 @@
 //
 // stdout, each after a marker of its own:
 // - a line once every config is loaded and every style preprocessor has
+//   (with `more`, followed by the facts of the directories asked so far)
 //   run once, before any component is preprocessed. Loading a config runs
 //   its code, and a Vite plugin may write files the program imports; the type check waits for this line, as svelte-check loads
 //   the config before it type-checks.
@@ -194,44 +195,71 @@ function stylesFor(f) {
     return f.error === null ? stylePreprocessors(f.preprocess) : [];
 }
 
-let stdin = '';
-process.stdin.setEncoding('utf8');
-for await (const chunk of process.stdin) stdin += chunk;
-const request = JSON.parse(stdin);
-
-for (const { directory } of [
-    ...request.directories.map((directory) => ({ directory })),
-    ...request.components,
-]) {
-    await facts(directory);
+// A request is one line of JSON on stdin: `{ directories, components }`.
+// With `more: true` a second one follows, which the caller writes once
+// it has read the facts of the first one's directories from the line
+// that says the configs are loaded.
+const lines = (await import('node:readline'))
+    .createInterface({ input: process.stdin, crlfDelay: Infinity })
+    [Symbol.asyncIterator]();
+async function nextRequest() {
+    const { value, done } = await lines.next();
+    return done ? null : JSON.parse(value);
 }
-// A style preprocessor may load more of the project's config the first
-// time it runs: `vitePreprocess` resolves the Vite config then, plugins
-// and all, unless the Svelte plugin already did. Each one that is about
-// to run is run once on an empty plain style first, so that load is over
-// too before the line below is written.
+
 const warmed = new Set();
-for (const { filename, directory } of request.components) {
-    for (const { style } of stylesFor(await facts(directory))) {
-        if (warmed.has(style)) continue;
-        warmed.add(style);
-        try {
-            await style({ content: '', attributes: {}, markup: '<style></style>', filename });
-        } catch {}
+// Loads the config of every directory a request names. A style
+// preprocessor may load more of the project's config the first time it
+// runs: `vitePreprocess` resolves the Vite config then, plugins and all,
+// unless the Svelte plugin already did. Each one that is about to run is
+// run once on an empty plain style first, so that load is over too.
+async function loadConfigs(asked) {
+    for (const { directory } of [
+        ...asked.directories.map((directory) => ({ directory })),
+        ...asked.components,
+    ]) {
+        await facts(directory);
+    }
+    for (const { filename, directory } of asked.components) {
+        for (const { style } of stylesFor(await facts(directory))) {
+            if (warmed.has(style)) continue;
+            warmed.add(style);
+            try {
+                await style({ content: '', attributes: {}, markup: '<style></style>', filename });
+            } catch {}
+        }
     }
 }
-process.stdout.write('\n\u0001svn-configs-loaded\n');
+async function directoryFacts(asked) {
+    const found = [];
+    for (const directory of asked) {
+        const f = await facts(directory);
+        found.push({
+            configured: f.configured,
+            styles: stylesFor(f).length > 0,
+            config: f.config,
+            error: f.error,
+            dependencies: f.dependencies,
+        });
+    }
+    return found;
+}
 
-const directories = [];
-for (const directory of request.directories) {
-    const f = await facts(directory);
-    directories.push({
-        configured: f.configured,
-        styles: stylesFor(f).length > 0,
-        config: f.config,
-        error: f.error,
-        dependencies: f.dependencies,
-    });
+const request = await nextRequest();
+await loadConfigs(request);
+const directories = await directoryFacts(request.directories);
+process.stdout.write(
+    '\n\u0001svn-configs-loaded' +
+        (request.more
+            ? ':' + JSON.stringify(directories.map(({ dependencies, ...known }) => known))
+            : '') +
+        '\n'
+);
+if (request.more) {
+    const second = (await nextRequest()) ?? { directories: [], components: [] };
+    await loadConfigs(second);
+    directories.push(...(await directoryFacts(second.directories)));
+    request.components = [...request.components, ...second.components];
 }
 
 const components = [];

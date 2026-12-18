@@ -152,169 +152,429 @@ impl Probes {
     }
 }
 
-/// The config facts and style preprocessing of each item, from the cache
-/// or from Node (`explicit` is `--config` with the directory it applies
-/// below), with every path the answers were worked out from.
-pub(crate) fn answers_and_inputs(
-    workspace: &Path,
-    explicit: Option<(&Path, &Path)>,
-    items: Vec<Item>,
-    configs_loaded: Option<std::sync::mpsc::Sender<()>>,
-) -> (Vec<Answer>, Vec<PathBuf>) {
-    let cache_dir = svn_typecheck::cache::CacheLayout::for_workspace(workspace)
-        .root
-        .join("styles");
-    let hashes = FileHashes::default();
-    let probes = Probes::default();
-    // What decides each directory's answers, or `None` where Node has
-    // nothing to say.
-    let mut environments: HashMap<PathBuf, Option<blake3::Hash>> = HashMap::new();
-    let item_environments: Vec<Option<blake3::Hash>> = items
-        .iter()
-        .map(|item| {
-            let dir = &item.config_directory;
-            *environments.entry(dir.clone()).or_insert_with(|| {
-                node_needed(dir, explicit, &probes)
-                    .then(|| environment_hash(dir, explicit, &hashes, &probes))
-            })
-        })
-        .collect();
-    let key = |parts: &[&[u8]]| {
+/// What decides each directory's answers, the cache, and the facts
+/// known so far in this run.
+struct Lookup<'a> {
+    cache_dir: PathBuf,
+    hashes: FileHashes,
+    probes: Probes,
+    explicit: Option<(&'a Path, &'a Path)>,
+    /// `None` where Node has nothing to say.
+    environments: std::cell::RefCell<HashMap<PathBuf, Option<blake3::Hash>>>,
+    /// The config's facts are the same for every directory with the
+    /// same environment (the same config files above it), so they are
+    /// kept, and asked of Node, once per environment.
+    facts: std::cell::RefCell<HashMap<blake3::Hash, Option<ConfigFacts>>>,
+}
+
+/// What a list of items has from the cache and still needs from Node.
+#[derive(Default)]
+struct Plan {
+    environments: Vec<Option<blake3::Hash>>,
+    outcomes: HashMap<usize, StylePreprocess>,
+    /// An environment and a directory to ask its facts from.
+    facts_missing: Vec<(blake3::Hash, PathBuf)>,
+    /// The position of an item whose styles Node has to preprocess.
+    outcomes_missing: Vec<(usize, blake3::Hash)>,
+}
+
+impl Plan {
+    fn needs_node(&self) -> bool {
+        !self.facts_missing.is_empty() || !self.outcomes_missing.is_empty()
+    }
+}
+
+impl Lookup<'_> {
+    fn key(&self, parts: &[&[u8]]) -> PathBuf {
         let mut key = blake3::Hasher::new();
         key.update(CACHE_VERSION.as_bytes());
         for part in parts {
             key.update(part);
             key.update(&[0]);
         }
-        cache_dir.join(format!("{}.json", key.finalize().to_hex()))
-    };
+        self.cache_dir
+            .join(format!("{}.json", key.finalize().to_hex()))
+    }
 
-    // The config's facts are the same for every directory with the same
-    // environment (the same config files above it), so they are kept,
-    // and asked of Node, once per environment.
-    let mut facts: HashMap<blake3::Hash, Option<ConfigFacts>> = HashMap::new();
-    let mut facts_missing: Vec<(blake3::Hash, PathBuf)> = Vec::new();
-    let mut outcomes: HashMap<usize, StylePreprocess> = HashMap::new();
-    let mut outcomes_missing: Vec<(&Item, blake3::Hash)> = Vec::new();
-    for (item, env) in items.iter().zip(&item_environments) {
-        let Some(env) = *env else {
-            outcomes.insert(item.idx, StylePreprocess::Unchanged);
-            continue;
-        };
-        if !facts.contains_key(&env) && !facts_missing.iter().any(|(missing, _)| *missing == env) {
-            match hashes.read::<ConfigFacts>(&key(&[b"config", env.as_bytes()])) {
-                Some(found) => {
-                    facts.insert(env, Some(found));
-                }
-                None => facts_missing.push((env, item.config_directory.clone())),
-            }
-        }
-        // Nothing to preprocess, or, as the config's facts from an
-        // earlier run say, nothing that would: Node has no say, and
-        // loading the config to hear it would hold up the type check.
-        let no_preprocessor = matches!(facts.get(&env), Some(Some(found)) if !found.styles);
-        if !item.has_style() || no_preprocessor {
-            outcomes.insert(item.idx, StylePreprocess::Unchanged);
-            continue;
-        }
-        let file = key(&[
+    fn style_key(&self, item: &Item, env: &blake3::Hash) -> PathBuf {
+        self.key(&[
             b"style",
             env.as_bytes(),
             item.path.to_string_lossy().as_bytes(),
             item.source.as_bytes(),
-        ]);
-        match hashes.read::<StylePreprocess>(&file) {
-            Some(found) => {
-                outcomes.insert(item.idx, found);
-            }
-            None => outcomes_missing.push((item, env)),
-        }
+        ])
     }
 
-    if facts_missing.is_empty() && outcomes_missing.is_empty() {
-        // Everything is cached: Node, and so the configs' code, never runs.
-        drop(configs_loaded);
-    } else {
-        let directories: Vec<&Path> = facts_missing.iter().map(|(_, dir)| dir.as_path()).collect();
-        let inputs: Vec<svn_svelte_compiler::StyleInput<'_>> = outcomes_missing
+    fn environment(&self, directory: &Path) -> Option<blake3::Hash> {
+        if let Some(known) = self.environments.borrow().get(directory) {
+            return *known;
+        }
+        let environment = node_needed(directory, self.explicit, &self.probes)
+            .then(|| environment_hash(directory, self.explicit, &self.hashes, &self.probes));
+        self.environments
+            .borrow_mut()
+            .insert(directory.to_path_buf(), environment);
+        environment
+    }
+
+    /// `asked` are the facts Node is being asked for already.
+    fn plan(&self, items: &[Item], asked: &[(blake3::Hash, PathBuf)]) -> Plan {
+        let mut plan = Plan::default();
+        for (at, item) in items.iter().enumerate() {
+            let env = self.environment(&item.config_directory);
+            plan.environments.push(env);
+            let Some(env) = env else {
+                plan.outcomes.insert(item.idx, StylePreprocess::Unchanged);
+                continue;
+            };
+            let known = self.facts.borrow().contains_key(&env);
+            if !known
+                && !plan
+                    .facts_missing
+                    .iter()
+                    .chain(asked)
+                    .any(|(missing, _)| *missing == env)
+            {
+                match self
+                    .hashes
+                    .read::<ConfigFacts>(&self.key(&[b"config", env.as_bytes()]))
+                {
+                    Some(found) => {
+                        self.facts.borrow_mut().insert(env, Some(found));
+                    }
+                    None => plan
+                        .facts_missing
+                        .push((env, item.config_directory.clone())),
+                }
+            }
+            // Nothing to preprocess, or, as the config's facts say,
+            // nothing that would: Node has no say, and loading the
+            // config to hear it would hold up the type check.
+            let no_preprocessor =
+                matches!(self.facts.borrow().get(&env), Some(Some(found)) if !found.styles);
+            if !item.has_style() || no_preprocessor {
+                plan.outcomes.insert(item.idx, StylePreprocess::Unchanged);
+                continue;
+            }
+            match self
+                .hashes
+                .read::<StylePreprocess>(&self.style_key(item, &env))
+            {
+                Some(found) => {
+                    plan.outcomes.insert(item.idx, found);
+                }
+                None => plan.outcomes_missing.push((at, env)),
+            }
+        }
+        plan
+    }
+
+    /// What Node is asked for a plan.
+    fn request<'i>(
+        items: &'i [Item],
+        plan: &'i Plan,
+    ) -> (Vec<&'i Path>, Vec<svn_svelte_compiler::StyleInput<'i>>) {
+        let directories = plan
+            .facts_missing
             .iter()
-            .map(|(item, _)| svn_svelte_compiler::StyleInput {
-                file: &item.path,
-                source: &item.source,
-                config_directory: &item.config_directory,
+            .map(|(_, dir)| dir.as_path())
+            .collect();
+        let inputs = plan
+            .outcomes_missing
+            .iter()
+            .map(|(at, _)| svn_svelte_compiler::StyleInput {
+                file: &items[*at].path,
+                source: &items[*at].source,
+                config_directory: &items[*at].config_directory,
             })
             .collect();
-        let reply = svn_svelte_compiler::preprocess_styles(
-            workspace,
-            explicit,
-            &directories,
-            &inputs,
-            configs_loaded,
-        );
-        let _ = std::fs::create_dir_all(&cache_dir);
-        match reply {
-            Some((dir_facts, styles)) => {
-                for ((env, _), found) in facts_missing.iter().zip(dir_facts) {
-                    let file = key(&[b"config", env.as_bytes()]);
-                    hashes.write(&file, &found, found.files.as_deref());
-                    facts.insert(*env, Some(found));
-                }
-                for ((item, env), found) in outcomes_missing.iter().zip(styles) {
-                    // A preprocessor that threw may not have said what it
-                    // read, so its error is asked for again next time.
-                    if !matches!(
-                        found.preprocess,
-                        StylePreprocess::NotRun | StylePreprocess::Threw(_)
-                    ) {
-                        let file = key(&[
-                            b"style",
-                            env.as_bytes(),
-                            item.path.to_string_lossy().as_bytes(),
-                            item.source.as_bytes(),
-                        ]);
-                        hashes.write(&file, &found.preprocess, found.files.as_deref());
-                    }
-                    outcomes.insert(item.idx, found.preprocess);
-                }
+        (directories, inputs)
+    }
+
+    /// Take in Node's answers for what a plan was missing (`None` when
+    /// it could not be asked), and keep them for the next run.
+    fn keep(
+        &self,
+        items: &[Item],
+        plan: &mut Plan,
+        reply: Option<(Vec<ConfigFacts>, Vec<svn_svelte_compiler::StyleOutcome>)>,
+    ) {
+        let Some((facts, styles)) = reply else {
+            for (env, _) in &plan.facts_missing {
+                self.facts.borrow_mut().insert(*env, None);
             }
-            None => {
-                for (env, _) in &facts_missing {
-                    facts.insert(*env, None);
+            for (at, _) in &plan.outcomes_missing {
+                plan.outcomes
+                    .insert(items[*at].idx, StylePreprocess::NotRun);
+            }
+            return;
+        };
+        let _ = std::fs::create_dir_all(&self.cache_dir);
+        for ((env, _), found) in plan.facts_missing.iter().zip(facts) {
+            let file = self.key(&[b"config", env.as_bytes()]);
+            self.hashes.write(&file, &found, found.files.as_deref());
+            self.facts.borrow_mut().insert(*env, Some(found));
+        }
+        for ((at, env), found) in plan.outcomes_missing.iter().zip(styles) {
+            let item = &items[*at];
+            // A preprocessor that threw may not have said what it
+            // read, so its error is asked for again next time.
+            if !matches!(
+                found.preprocess,
+                StylePreprocess::NotRun | StylePreprocess::Threw(_)
+            ) {
+                self.hashes.write(
+                    &self.style_key(item, env),
+                    &found.preprocess,
+                    found.files.as_deref(),
+                );
+            }
+            plan.outcomes.insert(item.idx, found.preprocess);
+        }
+    }
+
+    fn answers(&self, items: &[Item], plan: &Plan) -> Vec<Answer> {
+        items
+            .iter()
+            .zip(&plan.environments)
+            .map(|(item, env)| Answer {
+                idx: item.idx,
+                facts: match env {
+                    Some(env) => self.facts.borrow().get(env).cloned().flatten(),
+                    None => Some(ConfigFacts {
+                        configured: false,
+                        styles: false,
+                        config: None,
+                        error: None,
+                        files: None,
+                    }),
+                },
+                preprocess: plan
+                    .outcomes
+                    .get(&item.idx)
+                    .cloned()
+                    .unwrap_or(StylePreprocess::NotRun),
+            })
+            .collect()
+    }
+}
+
+/// Names further items once the first ones' config facts are known.
+pub(crate) type Later<'a> = &'a mut dyn FnMut(&[Answer]) -> Vec<Item>;
+
+/// The config facts and style preprocessing of each item, from the cache
+/// or from Node (`explicit` is `--config` with the directory it applies
+/// below), with every path the answers were worked out from.
+///
+/// With `later`, the caller is shown the answers for `items` as soon as
+/// their configs are loaded and names more items, answered after those
+/// of `items`. The same Node process answers both, so a caller that
+/// needs the configs before it knows its components (it type-checks in
+/// between) loads them once.
+pub(crate) fn answers_and_inputs(
+    workspace: &Path,
+    explicit: Option<(&Path, &Path)>,
+    items: Vec<Item>,
+    configs_loaded: Option<std::sync::mpsc::Sender<()>>,
+    later: Option<Later<'_>>,
+) -> (Vec<Answer>, Vec<PathBuf>) {
+    let lookup = Lookup {
+        cache_dir: svn_typecheck::cache::CacheLayout::for_workspace(workspace)
+            .root
+            .join("styles"),
+        hashes: FileHashes::default(),
+        probes: Probes::default(),
+        explicit,
+        environments: Default::default(),
+        facts: Default::default(),
+    };
+    let ask_node = |items: &[Item], plan: &mut Plan| {
+        if plan.needs_node() {
+            let (directories, inputs) = Lookup::request(items, plan);
+            let reply = svn_svelte_compiler::preprocess_styles(
+                workspace,
+                explicit,
+                &directories,
+                &inputs,
+                None,
+                None,
+            );
+            lookup.keep(items, plan, reply);
+        }
+    };
+    let mut first = lookup.plan(&items, &[]);
+    let mut answers;
+    match later {
+        None => {
+            if first.needs_node() {
+                let (directories, inputs) = Lookup::request(&items, &first);
+                let reply = svn_svelte_compiler::preprocess_styles(
+                    workspace,
+                    explicit,
+                    &directories,
+                    &inputs,
+                    configs_loaded,
+                    None,
+                );
+                lookup.keep(&items, &mut first, reply);
+            } else {
+                // Everything is cached: Node, and so the configs' code,
+                // never runs.
+                drop(configs_loaded);
+            }
+            answers = lookup.answers(&items, &first);
+        }
+        Some(later) if !first.needs_node() => {
+            drop(configs_loaded);
+            answers = lookup.answers(&items, &first);
+            let later_items = later(&answers);
+            let mut second = lookup.plan(&later_items, &[]);
+            ask_node(&later_items, &mut second);
+            answers.extend(lookup.answers(&later_items, &second));
+        }
+        Some(later) => {
+            let mut second: Option<(Vec<Item>, Plan)> = None;
+            let reply = {
+                let (directories, inputs) = Lookup::request(&items, &first);
+                let mut more = |early: Vec<ConfigFacts>| {
+                    // Known for the rest of the run; kept on disk once
+                    // Node says which files they depend on.
+                    for ((env, _), found) in first.facts_missing.iter().zip(early) {
+                        lookup.facts.borrow_mut().insert(*env, Some(found));
+                    }
+                    let later_items = later(&lookup.answers(&items, &first));
+                    let plan = lookup.plan(&later_items, &first.facts_missing);
+                    let wanted = svn_svelte_compiler::MoreStyleInputs {
+                        directories: plan
+                            .facts_missing
+                            .iter()
+                            .map(|(_, dir)| dir.clone())
+                            .collect(),
+                        components: plan
+                            .outcomes_missing
+                            .iter()
+                            .map(|(at, _)| svn_svelte_compiler::LaterStyleInput {
+                                file: later_items[*at].path.clone(),
+                                source: later_items[*at].source.clone(),
+                                config_directory: later_items[*at].config_directory.clone(),
+                            })
+                            .collect(),
+                    };
+                    second = Some((later_items, plan));
+                    wanted
+                };
+                svn_svelte_compiler::preprocess_styles(
+                    workspace,
+                    explicit,
+                    &directories,
+                    &inputs,
+                    configs_loaded,
+                    Some(&mut more),
+                )
+            };
+            match second {
+                Some((later_items, mut plan)) => {
+                    // Node answers the first request's then the second's.
+                    let (first_reply, second_reply) = match reply {
+                        Some((mut facts, mut styles)) => {
+                            let later_facts =
+                                facts.split_off(first.facts_missing.len().min(facts.len()));
+                            let later_styles =
+                                styles.split_off(first.outcomes_missing.len().min(styles.len()));
+                            (Some((facts, styles)), Some((later_facts, later_styles)))
+                        }
+                        None => (None, None),
+                    };
+                    lookup.keep(&items, &mut first, first_reply);
+                    lookup.keep(&later_items, &mut plan, second_reply);
+                    answers = lookup.answers(&items, &first);
+                    answers.extend(lookup.answers(&later_items, &plan));
                 }
-                for (item, _) in &outcomes_missing {
-                    outcomes.insert(item.idx, StylePreprocess::NotRun);
+                // Node never got as far as the configs.
+                None => {
+                    lookup.keep(&items, &mut first, None);
+                    answers = lookup.answers(&items, &first);
+                    let later_items = later(&answers);
+                    let mut plan = lookup.plan(&later_items, &[]);
+                    lookup.keep(&later_items, &mut plan, None);
+                    answers.extend(lookup.answers(&later_items, &plan));
                 }
             }
         }
     }
-
-    let answers = items
-        .iter()
-        .zip(&item_environments)
-        .map(|(item, env)| Answer {
-            idx: item.idx,
-            facts: match env {
-                Some(env) => facts.get(env).cloned().flatten(),
-                None => Some(ConfigFacts {
-                    configured: false,
-                    styles: false,
-                    config: None,
-                    error: None,
-                    files: None,
-                }),
-            },
-            preprocess: outcomes
-                .remove(&item.idx)
-                .unwrap_or(StylePreprocess::NotRun),
-        })
-        .collect();
-    let mut inputs: Vec<PathBuf> = probes.0.into_inner().into_keys().collect();
-    if let Ok(hashed) = hashes.0.into_inner() {
+    let mut inputs: Vec<PathBuf> = lookup.probes.0.into_inner().into_keys().collect();
+    if let Ok(hashed) = lookup.hashes.0.into_inner() {
         inputs.extend(hashed.into_keys());
     }
     inputs.sort();
     inputs.dedup();
     (answers, inputs)
+}
+
+/// [`answers_and_inputs`] on a thread of its own for a caller that
+/// type-checks between the two requests: the first items' answers, then
+/// [`TwoRequests::finish`] with the later items.
+pub(crate) struct TwoRequests {
+    /// The answers for the first items.
+    pub early: Vec<Answer>,
+    later: std::sync::mpsc::Sender<Vec<Item>>,
+    handle: Option<std::thread::JoinHandle<(Vec<Answer>, Vec<PathBuf>)>>,
+}
+
+impl TwoRequests {
+    /// The answers for `items`, and every path all the answers were
+    /// worked out from.
+    pub(crate) fn finish(mut self, items: Vec<Item>) -> (Vec<Answer>, Vec<PathBuf>) {
+        let first = self.early.len();
+        let _ = self.later.send(items);
+        let (mut answers, inputs) = self
+            .handle
+            .take()
+            .and_then(|h| h.join().ok())
+            .unwrap_or_default();
+        (answers.split_off(first.min(answers.len())), inputs)
+    }
+}
+
+impl Drop for TwoRequests {
+    /// A run that ends early names no further items and waits for Node,
+    /// which it would otherwise leave running.
+    fn drop(&mut self) {
+        let _ = self.later.send(Vec::new());
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+/// Start on `items`, and return once their config facts are known.
+pub(crate) fn start_two_requests(
+    workspace: &Path,
+    explicit: Option<(PathBuf, PathBuf)>,
+    items: Vec<Item>,
+) -> TwoRequests {
+    let workspace = workspace.to_path_buf();
+    let (early_sender, early) = std::sync::mpsc::channel::<Vec<Answer>>();
+    let (later, later_items) = std::sync::mpsc::channel::<Vec<Item>>();
+    let handle = std::thread::Builder::new()
+        .name("svn-style-preprocess".into())
+        .spawn(move || {
+            let explicit = explicit
+                .as_ref()
+                .map(|(config, root)| (config.as_path(), root.as_path()));
+            let mut ask = |answers: &[Answer]| {
+                let _ = early_sender.send(answers.to_vec());
+                later_items.recv().unwrap_or_default()
+            };
+            answers_and_inputs(&workspace, explicit, items, None, Some(&mut ask))
+        })
+        .ok();
+    TwoRequests {
+        // Nothing arrives when the thread could not start or stopped.
+        early: early.recv().unwrap_or_default(),
+        later,
+        handle,
+    }
 }
 
 /// The config files the language server's search looks for in a
@@ -577,7 +837,7 @@ pub(crate) fn start(
             let explicit = explicit
                 .as_ref()
                 .map(|(config, root)| (config.as_path(), root.as_path()));
-            answers_and_inputs(&workspace, explicit, items, Some(loaded))
+            answers_and_inputs(&workspace, explicit, items, Some(loaded), None)
         })
         .ok()?;
     Some(Running {

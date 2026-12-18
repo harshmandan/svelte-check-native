@@ -143,30 +143,47 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     // config, whether accessors are on, and the config is code: Node
     // loads each project's before TypeScript starts, as svelte-check's
     // mapper does when TypeScript opens the project. The answers are
-    // kept, so the configs are not loaded again for the Svelte
-    // diagnostics below.
-    let accessor_directories = {
-        let directories: Vec<PathBuf> = svn_typecheck::ts7::projects(check.tsconfig)
+    // The same Node process preprocesses the components' styles once
+    // the type check has said which components there are, so the
+    // configs are loaded once.
+    let config_directories: Vec<PathBuf> = {
+        let mut directories = Vec::new();
+        for tsconfig in svn_typecheck::ts7::projects(check.tsconfig) {
+            if let Some(dir) = tsconfig.parent()
+                && !directories.iter().any(|known| known == dir)
+            {
+                directories.push(dir.to_path_buf());
+            }
+        }
+        directories
+    };
+    let node = crate::style_preprocess::start_two_requests(
+        check.workspace,
+        explicit_config_scope(check)
+            .map(|(config, root)| (config.to_path_buf(), root.to_path_buf())),
+        config_directories
             .iter()
-            .filter_map(|tsconfig| Some(tsconfig.parent()?.to_path_buf()))
-            .collect();
-        let (mut answers, _) = crate::style_preprocess::answers_and_inputs(
-            check.workspace,
-            explicit_config_scope(check),
-            directories
+            .enumerate()
+            .map(|(idx, dir)| config_probe(idx, dir))
+            .collect(),
+    );
+    let config_facts: Vec<Option<svn_svelte_compiler::ConfigFacts>> = config_directories
+        .iter()
+        .enumerate()
+        .map(|(idx, _)| {
+            node.early
                 .iter()
-                .enumerate()
-                .map(|(idx, dir)| config_probe(idx, dir))
-                .collect(),
-            None,
-        );
-        answers.sort_by_key(|answer| answer.idx);
-        let on: Vec<&PathBuf> = directories
+                .find(|answer| answer.idx == idx)
+                .and_then(|answer| answer.facts.clone())
+        })
+        .collect();
+    let mut node = Some(node);
+    let accessor_directories = {
+        let on: Vec<&PathBuf> = config_directories
             .iter()
-            .zip(&answers)
-            .filter(|(_, answer)| {
-                answer
-                    .facts
+            .zip(&config_facts)
+            .filter(|(_, facts)| {
+                facts
                     .as_ref()
                     .is_some_and(crate::ts7_svelte_config::accessors)
             })
@@ -443,13 +460,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         // `<style>`. A component is asked about from every project that
         // has it; which project's config it compiles with is known only
         // once the configs are in.
-        let mut config_directories: Vec<PathBuf> = Vec::new();
-        for run in &runs {
-            let dir = config_directory(check, run);
-            if !config_directories.contains(&dir) {
-                config_directories.push(dir);
-            }
-        }
+        // The configs' answers come first, as they were asked first.
         let mut asked: Vec<crate::style_preprocess::Item> = config_directories
             .iter()
             .enumerate()
@@ -488,20 +499,18 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             }
             styled_sources.insert((*file).clone(), source);
         }
-        let (mut node_answers, node_inputs) = crate::style_preprocess::answers_and_inputs(
-            check.workspace,
-            explicit_config_scope(check),
-            asked,
-            None,
-        );
+        let (mut node_answers, node_inputs) = match node.take() {
+            Some(node) => {
+                let mut answers = node.early.clone();
+                let (styled, inputs) = node.finish(asked.split_off(config_directories.len()));
+                answers.extend(styled);
+                (answers, inputs)
+            }
+            None => Default::default(),
+        };
         consulted.extend(node_inputs);
         node_answers.sort_by_key(|answer| answer.idx);
-        let config_facts: Vec<Option<svn_svelte_compiler::ConfigFacts>> = node_answers
-            .iter()
-            .take(config_directories.len())
-            .map(|answer| answer.facts.clone())
-            .collect();
-        phase("svelte configs and styles (Node)");
+        phase("style preprocessing (Node)");
         let projects = project_svelte_configs(
             check,
             &runs,

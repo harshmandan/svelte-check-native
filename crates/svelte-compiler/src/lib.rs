@@ -1128,6 +1128,28 @@ pub struct StyleInput<'a> {
     pub config_directory: &'a Path,
 }
 
+/// A component for [`preprocess_styles`] that the caller names once it
+/// has read the configs' facts.
+pub struct LaterStyleInput {
+    pub file: PathBuf,
+    pub source: std::sync::Arc<str>,
+    pub config_directory: PathBuf,
+}
+
+/// What a caller of [`preprocess_styles`] asks for once the configs are
+/// loaded: further directories' facts and further components.
+#[derive(Default)]
+pub struct MoreStyleInputs {
+    pub directories: Vec<PathBuf>,
+    pub components: Vec<LaterStyleInput>,
+}
+
+/// Called with the facts of the directories asked about first (their
+/// `files` not known yet), once Node has loaded the configs; the same
+/// process then answers what it returns too. Not called when Node
+/// could not get that far.
+pub type MoreStyles<'a> = &'a mut dyn FnMut(Vec<ConfigFacts>) -> MoreStyleInputs;
+
 /// What the language server works with for the Svelte config of a
 /// directory.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
@@ -1195,10 +1217,11 @@ pub fn preprocess_styles(
     directories: &[&Path],
     components: &[StyleInput<'_>],
     configs_loaded: Option<std::sync::mpsc::Sender<()>>,
+    mut more: Option<MoreStyles<'_>>,
 ) -> Option<(Vec<ConfigFacts>, Vec<StyleOutcome>)> {
     const MARKER: &str = "\u{1}svn-style-preprocess:";
     const CONFIGS_LOADED: &str = "\u{1}svn-configs-loaded";
-    if directories.is_empty() && components.is_empty() {
+    if directories.is_empty() && components.is_empty() && more.is_none() {
         return Some((Vec::new(), Vec::new()));
     }
     let node = which_in_path("node").ok()?;
@@ -1209,6 +1232,7 @@ pub fn preprocess_styles(
         })),
     });
     let request = serde_json::json!({
+        "more": more.is_some(),
         "directories": directories.iter().map(|d| d.to_string_lossy()).collect::<Vec<_>>(),
         "components": components
             .iter()
@@ -1239,10 +1263,15 @@ pub fn preprocess_styles(
     };
     let body = request.to_string();
     // Written and read on their own threads: the child answers only once
-    // it has read everything, and may print a lot meanwhile.
+    // it has read everything, and may print a lot meanwhile. The pipe
+    // stays open for a second request when there is one to come.
+    let second_request = more.is_some();
     let writer = thread::spawn(move || {
         let _ = stdin.write_all(body.as_bytes());
+        let _ = stdin.write_all(b"\n");
+        second_request.then_some(stdin)
     });
+    let (early, early_facts) = std::sync::mpsc::channel::<String>();
     let reader = thread::spawn(move || {
         let mut configs_loaded = configs_loaded;
         let mut text = String::new();
@@ -1251,8 +1280,11 @@ pub fn preprocess_styles(
         // Line by line, and lossily: a config may print anything.
         while stdout.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
             let read = String::from_utf8_lossy(&line);
-            if read.trim_end() == CONFIGS_LOADED {
+            if let Some(facts) = read.trim_end().strip_prefix(CONFIGS_LOADED) {
                 drop(configs_loaded.take());
+                if let Some(facts) = facts.strip_prefix(':') {
+                    let _ = early.send(facts.to_string());
+                }
             }
             text.push_str(&read);
             line.clear();
@@ -1261,8 +1293,45 @@ pub fn preprocess_styles(
     });
     // A config that never settles (a server started at import time)
     // must not hang the check.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(300);
+    let limit = std::time::Duration::from_secs(300);
+    let mut deadline = std::time::Instant::now() + limit;
+    let mut writer = Some(writer);
+    let (mut directories_asked, mut components_asked) = (directories.len(), components.len());
     loop {
+        // The configs are loaded: the caller reads their facts and says
+        // what else it wants, however long that takes it.
+        if let Some(ask) = more.as_mut()
+            && let Ok(facts) = early_facts.try_recv()
+        {
+            let facts: Vec<ConfigFacts> = serde_json::from_str(&facts).unwrap_or_default();
+            let wanted = if facts.len() == directories.len() {
+                ask(facts)
+            } else {
+                MoreStyleInputs::default()
+            };
+            more = None;
+            directories_asked += wanted.directories.len();
+            components_asked += wanted.components.len();
+            let second = serde_json::json!({
+                "directories": wanted.directories.iter().map(|d| d.to_string_lossy()).collect::<Vec<_>>(),
+                "components": wanted
+                    .components
+                    .iter()
+                    .map(|c| {
+                        serde_json::json!({
+                            "filename": c.file.to_string_lossy(),
+                            "source": &*c.source,
+                            "directory": c.config_directory.to_string_lossy(),
+                        })
+                    })
+                    .collect::<Vec<_>>(),
+            });
+            if let Some(Some(mut stdin)) = writer.take().and_then(|w| w.join().ok()) {
+                let _ = stdin.write_all(second.to_string().as_bytes());
+                let _ = stdin.write_all(b"\n");
+            }
+            deadline = std::time::Instant::now() + limit;
+        }
         match child.try_wait() {
             Ok(Some(_)) => break,
             Ok(None) if std::time::Instant::now() < deadline => {
@@ -1275,11 +1344,13 @@ pub fn preprocess_styles(
             }
         }
     }
-    let _ = writer.join();
+    if let Some(writer) = writer {
+        let _ = writer.join();
+    }
     let text = reader.join().ok()?;
     let line = text.lines().rev().find_map(|l| l.strip_prefix(MARKER))?;
     let reply: PreprocessReply = serde_json::from_str(line).ok()?;
-    if reply.directories.len() != directories.len() || reply.components.len() != components.len() {
+    if reply.directories.len() != directories_asked || reply.components.len() != components_asked {
         return None;
     }
     let outcomes = reply

@@ -107,8 +107,60 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Ts7Output, CheckError> {
             .filter(|path| path != inputs.tsconfig),
     );
 
+    // TypeScript reads Svelte's declarations from disk, where a
+    // `declare module '*.svelte'` resolves every import of a component,
+    // the missing ones too. svelte-check blanks that declaration in the
+    // project's Svelte before it checks, and again in any other copy the
+    // programs turn out to read, checking once more if it had to.
+    let svelte_types = |from: &Path| {
+        crate::ts_version::find_package("svelte", from)
+            .and_then(|svelte| Some(svelte.package_json.parent()?.join("types/index.d.ts")))
+    };
+    let failed = |message: String| {
+        CheckError::Ts7(format!(
+            "Cannot prepare Svelte declarations for TypeScript: {message}"
+        ))
+    };
+    remove_svelte_ambient_declarations(
+        projects
+            .iter()
+            .filter_map(|config| svelte_types(config.parent()?)),
+    )
+    .map_err(failed)?;
+    let runs = loop {
+        let runs = run_projects(inputs, &projects, &dir, &mapper_package, &shims_value)?;
+        let read = runs
+            .iter()
+            .flat_map(|run| &run.output.program_files)
+            .filter(|file| {
+                file.to_string_lossy()
+                    .replace('\\', "/")
+                    .ends_with("/node_modules/svelte/types/index.d.ts")
+            })
+            .cloned();
+        if remove_svelte_ambient_declarations(read)
+            .map_err(failed)?
+            .is_empty()
+        {
+            break runs;
+        }
+    };
+    Ok(Ts7Output {
+        projects: runs,
+        shims,
+    })
+}
+
+/// One compiler run per project, in order.
+fn run_projects(
+    inputs: &Ts7Inputs<'_>,
+    projects: &[PathBuf],
+    dir: &Path,
+    mapper_package: &Path,
+    shims_value: &OsString,
+) -> Result<Vec<ProjectRun>, CheckError> {
     let mut runs = Vec::with_capacity(projects.len());
-    for (index, project) in projects.into_iter().enumerate() {
+    for (index, project) in projects.iter().enumerate() {
         let chain = svn_core::tsconfig::load_chain(&project).unwrap_or_default();
         let mappers = svn_core::tsconfig::winning_field(&chain, |f| f.content_mappers.as_ref())
             .map(|(_, value)| value.clone());
@@ -187,15 +239,129 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Ts7Output, CheckError> {
             copy.attribute_to_project(&mut output, project_dir);
         }
         runs.push(ProjectRun {
-            tsconfig: project,
+            tsconfig: project.clone(),
             has_content_mappers,
             output,
         });
     }
-    Ok(Ts7Output {
-        projects: runs,
-        shims,
-    })
+    Ok(runs)
+}
+
+/// svelte-check's `removeSvelteAmbientDeclarations`: blank every
+/// `declare module '*.svelte' { … }` in the given Svelte declaration
+/// files, and say which files changed. The file is replaced, not
+/// written into: a package manager's store may hold the same file
+/// under a hard link, which a replacement leaves as it was.
+fn remove_svelte_ambient_declarations(
+    candidates: impl Iterator<Item = PathBuf>,
+) -> Result<Vec<PathBuf>, String> {
+    let mut patched = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for candidate in candidates {
+        let missing = |e: &std::io::Error| {
+            matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            )
+        };
+        let file = match std::fs::canonicalize(&candidate) {
+            Ok(file) => file,
+            Err(e) if missing(&e) => continue,
+            Err(e) => {
+                return Err(format!(
+                    "Could not resolve declaration {}: {e}",
+                    candidate.display()
+                ));
+            }
+        };
+        if !seen.insert(file.clone()) {
+            continue;
+        }
+        let replace = || -> std::io::Result<bool> {
+            let original = std::fs::read_to_string(&file)?;
+            let updated = blank_ambient_declarations(&original);
+            Ok(updated != original && replace_atomically(&file, &original, &updated)?)
+        };
+        match replace() {
+            Ok(true) => patched.push(file),
+            Ok(false) => {}
+            Err(e) => {
+                return Err(format!(
+                    "Could not remove Svelte's ambient '*.svelte' declaration from {}: {e}",
+                    candidate.display()
+                ));
+            }
+        }
+    }
+    Ok(patched)
+}
+
+/// `text` with each `declare module '*.svelte' {` … `\n}` turned into
+/// spaces, line breaks kept, so every position after it stays put.
+fn blank_ambient_declarations(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    loop {
+        let found = [
+            "declare module '*.svelte' {",
+            "declare module \"*.svelte\" {",
+        ]
+        .iter()
+        .filter_map(|open| rest.find(open))
+        .min();
+        let Some(start) = found else { break };
+        let Some(close) = rest[start..].find("\n}") else {
+            break;
+        };
+        let end = start + close + 2;
+        out.push_str(&rest[..start]);
+        out.extend(
+            rest[start..end]
+                .chars()
+                .map(|c| if c == '\n' || c == '\r' { c } else { ' ' }),
+        );
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Put `updated` in place of `file`, unless it changed meanwhile.
+/// `false` when another run already made the same change.
+fn replace_atomically(file: &Path, original: &str, updated: &str) -> std::io::Result<bool> {
+    use std::io::Write;
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let temporary =
+        file.with_file_name(format!(".svelte-check-{}-{unique}.tmp", std::process::id()));
+    let write = || -> std::io::Result<bool> {
+        let permissions = std::fs::metadata(file)?.permissions();
+        let mut handle = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)?;
+        handle.write_all(updated.as_bytes())?;
+        handle.set_permissions(permissions)?;
+        handle.sync_all()?;
+        drop(handle);
+        let current = std::fs::read_to_string(file)?;
+        if current != original {
+            if current == updated {
+                return Ok(false);
+            }
+            return Err(std::io::Error::other(
+                "The file changed while preparing its replacement; retry the check",
+            ));
+        }
+        std::fs::rename(&temporary, file)?;
+        Ok(true)
+    };
+    let result = write();
+    if !matches!(result, Ok(true)) {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    result
 }
 
 /// A copy of a project's tsconfig beside it, for one compiler run.

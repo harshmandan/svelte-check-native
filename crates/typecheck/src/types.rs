@@ -326,6 +326,11 @@ pub enum CheckError {
 
     #[error("failed to serialize overlay tsconfig: {0}")]
     Serialize(#[from] serde_json::Error),
+
+    /// The TypeScript 7 mode could not get going: svelte-check's
+    /// `SvelteCheckTs7Error`, with its message.
+    #[error("{0}")]
+    Ts7(String),
 }
 
 /// Bundle of what [`crate::check`] returns.

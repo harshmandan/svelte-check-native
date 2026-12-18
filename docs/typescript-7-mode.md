@@ -50,7 +50,10 @@ These are svelte-check's own rules for the mode.
 - **A tsconfig is required**, and `--no-tsconfig` is an error.
 - **Referenced projects must be built.** TypeScript runs without `--build`, so a project named in `references` is read from its declaration files. One that isn't built is TS6305, with a hint.
 - **Svelte's `*.svelte` module declaration is blanked.** Before checking, `declare module '*.svelte'` in `node_modules/svelte/types/index.d.ts` is replaced by spaces, so that importing a component that doesn't exist is an error. svelte-check makes the same edit. Reinstalling Svelte restores the file.
-- **One Svelte config per TypeScript project**: the one next to or above its tsconfig, not the one nearest to each component. A component in several projects is compiled with the config of each, and what the compiler says is reported once. `compilerOptions.accessors` (or `customElement`) of that config decides whether exported props are also properties of the component.
+- **One Svelte config per TypeScript project**: the one next to or above its tsconfig, not the one nearest to each component. A component in several projects is compiled with the config of each, and what the compiler says is reported once. `--config` applies to the projects in that config file's directory tree, which ignore nearer configs; a project outside the tree finds its config as without the flag.
+- **The config shapes the type code too**: `compilerOptions.accessors` (or `customElement`, also as a function of the file name) makes exported props properties of the component, `namespace: 'foreign'` keeps attribute names as written, and the tsconfig's `svelteOptions.namespace` names the element typings (`svelteNative`).
+- **Declarations.** With `declaration` on, TypeScript also reports a component whose type names something it cannot write into a declaration file. The types a component's props, exported members and events name are moved out of the render function where they can be, so what is left is a type that depends on a value of the component, or on a class or enum declared in it.
+- **`isolatedDeclarations`.** A component's default export is annotated with its type wherever the source alone says what that is: typed `$props()`, exports with declared types or annotated signatures, one typed event dispatcher, slots without props. TypeScript reports the components that could not be annotated (TS9010).
 - **A component that can't be converted** is reported with the parser's error. Where the conversion itself breaks, the whole run fails and names the file.
 
 `--incremental` is accepted and keeps TypeScript's build info in the checker's cache.
@@ -58,6 +61,4 @@ These are svelte-check's own rules for the mode.
 ## Known limits
 
 - **`outDir` outside the package.** When `outDir` resolves outside the package that holds the Svelte files (set in a shared base tsconfig of a monorepo, for example), TypeScript 7.1 reports TS18125 for every Svelte file: the mapper's `.ts` output does not match the module format of the declaration output. Keep `outDir` inside the package, in the tsconfig that includes the Svelte files. `"noEmit": true` alone does not avoid it. svelte-check reports the same.
-- **`isolatedDeclarations`** is not followed yet: svelte-check annotates the component's export for it, and this checker doesn't.
-- **`--config`** applies to the projects in that config file's directory tree, which ignore nearer configs. A project outside the tree finds its config as without the flag.
 - The tsgo enhancements (`--external-components`, typed route data, missing-import checks) belong to the generated-files mode and don't run here.

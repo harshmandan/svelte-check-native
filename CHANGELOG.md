@@ -57,6 +57,27 @@ content mappers whenever the project's TypeScript 7 is 7.1 or newer.
   first, then from where the checker is installed, as svelte-check's
   `--tsgo` does.
 - Follows svelte2tsx 0.7.67.
+- **Declaration errors in the mode match svelte-check's.** The types a
+  component's props, exported members and events name move to module
+  scope as svelte2tsx moves them for the content mapper, so a project
+  with `declaration` on gets the same "private name" errors. TypeScript
+  is told which parts of the mapper's code to report nothing in;
+  problems it used to count there kept it from reporting any
+  declaration error.
+- **`isolatedDeclarations` is followed.** A component's default export
+  is annotated with its type where the source states it, and TypeScript
+  reports the components where it doesn't, as with svelte-check.
+- **More of the configs reach the type code**: `customElement` as a
+  function of the file name, `namespace: 'foreign'`, and the
+  tsconfig's `svelteOptions.namespace`.
+- A problem in a `generics="…"` constraint is reported in the
+  attribute.
+
+### Fixed
+
+- **An exported function with overload signatures** was listed once per
+  declaration in the component's exports type, which TypeScript
+  rejected as duplicate identifiers (both modes).
 
 ### Tests
 
@@ -64,6 +85,12 @@ content mappers whenever the project's TypeScript 7 is 7.1 or newer.
   binary. Every case that can apply passes; the eleven that don't are
   listed with their reason (watch mode, the TypeScript 6 engine,
   svelte-check's own mapper package and cache directory).
+- Its content mapper's host tests (`host.test.mjs`) run against our
+  mapper, and every sample component is compared with what
+  svelte-check's mapper hands TypeScript: where types are declared and
+  what the default export is annotated with.
+- The mode's fixture suite compares with svelte-check three times: as
+  is, with `declaration`, and with `isolatedDeclarations`.
 
 ## [1.18.3]
 

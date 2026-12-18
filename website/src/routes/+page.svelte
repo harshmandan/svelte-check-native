@@ -6,7 +6,10 @@
 
 	const REPO_URL = 'https://github.com/harshmandan/svelte-check-native';
 	const NPM_URL = 'https://www.npmjs.com/package/svelte-check-native';
-	const INSTALL = 'npm i -D svelte-check-native';
+	// TypeScript 5 or 6 as `typescript`, TypeScript 7 beside it: what
+	// `svelte-check --tsgo` needs.
+	const INSTALL = 'npm i -D svelte-check-native typescript@~6 @typescript/native@npm:typescript@7';
+	const MAPPER_ENTRY = '"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]';
 	// Lines a finished tool prints per millisecond, so a few hundred
 	// diagnostics scroll by like a terminal instead of appearing at once.
 	const LINES_PER_MS = 0.4;
@@ -367,6 +370,16 @@
 		<code><span class="ps1">$</span> {INSTALL}</code>
 		<button onclick={copy}>{copied ? 'copied' : 'copy'}</button>
 	</div>
+	<p class="dim">
+		That installs TypeScript 7.1, which reads Svelte files through a content mapper. Add this to
+		your tsconfig, next to <code>compilerOptions</code>:
+	</p>
+	<div class="row">
+		<code>{MAPPER_ENTRY}</code>
+	</div>
+	<p class="dim">
+		Svelte 5 only. For Svelte 4, install <code>@typescript/native@npm:typescript@~7.0</code>.
+	</p>
 	<a href={NPM_URL} target="_blank" rel="noopener">npmjs.com/package/svelte-check-native →</a>
 </div>
 
@@ -746,6 +759,12 @@
 	}
 	.install:popover-open {
 		display: grid;
+	}
+	.install {
+		max-width: min(96ch, calc(100vw - 4ch));
+	}
+	.install p {
+		margin: 0;
 	}
 	.install .row {
 		display: flex;

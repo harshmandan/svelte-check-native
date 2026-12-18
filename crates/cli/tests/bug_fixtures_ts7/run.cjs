@@ -25,6 +25,10 @@
 //                      { "fixture": "<name>", "reason": "<why>" }
 //   SHARD_COUNT / SHARD_INDEX   optional sharding
 //   ONLY               optional regular expression on fixture names
+//   EXTRA_COMPILER_OPTIONS   optional JSON of compiler options set in every
+//                      fixture's tsconfig, to survey both sides under an
+//                      option the fixtures don't set (`{"declaration":true}`),
+//                      with EXPECT_DIR pointing at results recorded the same way
 //   KEEP_WORKSPACE     leave the scratch workspace behind and print its path,
 //                      to run either side on a fixture by hand
 //
@@ -72,6 +76,7 @@ const UPSTREAM_CLI = process.env.UPSTREAM_CLI;
 const UPSTREAM_MAPPER = process.env.UPSTREAM_MAPPER;
 const UPSTREAM_OUT = process.env.UPSTREAM_OUT;
 const RECORDING = !!UPSTREAM_CLI;
+const EXTRA_OPTIONS = JSON.parse(process.env.EXTRA_COMPILER_OPTIONS || '{}');
 if (RECORDING && (!UPSTREAM_MAPPER || !UPSTREAM_OUT)) {
     console.error('recording needs UPSTREAM_CLI, UPSTREAM_MAPPER and UPSTREAM_OUT');
     process.exit(2);
@@ -164,7 +169,7 @@ async function check(name) {
     // Upstream runs the compiler without `--noEmit`; with it in the
     // tsconfig, a fixture's `.js` beside its `.ts` (TS5055) does not
     // stop the check on either side.
-    config.compilerOptions = { ...(config.compilerOptions || {}), noEmit: true };
+    config.compilerOptions = { ...(config.compilerOptions || {}), noEmit: true, ...EXTRA_OPTIONS };
     config.contentMappers = [{ package: '@sveltejs/ts-content-mapper', extensions: ['.svelte'] }];
     fs.writeFileSync(tsconfig, JSON.stringify(config, null, 4));
     const args = ['--workspace', dir, '--tsconfig', tsconfig, '--tsgo', '--output', 'machine-verbose'];

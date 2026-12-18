@@ -1,4 +1,0 @@
-{
-    "fixture": "404-second-props-rune-typed-by-first",
-    "reason": "A component that calls `$props()` twice, which the compiler rejects (props_duplicate, reported by both). In mapper mode svelte2tsx declares one `$$ComponentProps`, from the last call, and annotates that call alone; we declare it from the first call and annotate both, so the second destructure also gets TS2339. Following it means the analysis picking the last call for this one broken shape."
-}

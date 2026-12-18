@@ -146,7 +146,7 @@ pub(crate) fn synthesise_js_props_typedef_body(
 ) -> Option<String> {
     let mut body = String::from("{");
     let mut first = true;
-    for entry in &props_info.destructures[..props_info.first_props_call_len] {
+    for entry in props_info.props_call() {
         if entry.is_rest || entry.local_only {
             // Covered by the `withUnknown` widening below — upstream
             // pushes no prop key for these elements.
@@ -203,6 +203,7 @@ pub(crate) fn synthesise_js_props_typedef_body(
 pub(crate) fn inject_component_props_annotation(
     content: &str,
     lang: svn_parser::ScriptLang,
+    last_only: bool,
 ) -> String {
     let alloc = Allocator::default();
     // Read with TypeScript's parser whatever the language, as
@@ -226,6 +227,12 @@ pub(crate) fn inject_component_props_annotation(
     }
     if actions.is_empty() {
         return content.to_string();
+    }
+    // For the content mapper svelte2tsx keeps one pending rewrite,
+    // which each `$props()` declaration overwrites: the last one alone
+    // is annotated.
+    if last_only {
+        actions.drain(..actions.len() - 1);
     }
     let mut out = content.to_string();
     for action in actions.into_iter().rev() {

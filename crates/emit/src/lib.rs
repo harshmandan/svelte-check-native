@@ -260,6 +260,50 @@ fn component_scripts<'p, 'a>(
     )
 }
 
+/// Write `type $$ComponentProps = <body>;`, the alias svelte2tsx gives
+/// a `$props()` type that has no name: at the top of the render
+/// function, or at module scope with the component's generics as
+/// `parameters` when it uses them.
+fn emit_props_alias(
+    buf: &mut EmitBuffer,
+    doc: &Document<'_>,
+    props_info: &PropsInfo,
+    body: Option<&str>,
+    indent: &str,
+    parameters: Option<&str>,
+) {
+    let Some(body) = body else { return };
+    let head = match parameters {
+        Some(parameters) => format!("type $$ComponentProps<{parameters}> = "),
+        None => "type $$ComponentProps = ".to_string(),
+    };
+    // The user's own annotation or type argument moved here, as
+    // upstream moves it: its bytes keep their source positions, and
+    // the alias head svelte2tsx prepends to the moved text maps to
+    // where that text starts, the whitespace after the `:` or `<`
+    // included.
+    match (props_info.type_span, doc.instance_script.as_ref()) {
+        (Some((start, end)), Some(script)) => {
+            let base = script.content_range.start;
+            let moved_start = script.content[..start as usize]
+                .trim_end_matches(|c: char| c.is_whitespace())
+                .len() as u32;
+            buf.push_str(indent);
+            buf.append_with_source(
+                &head,
+                svn_core::Range::new(base + moved_start, base + moved_start + 1),
+            );
+            buf.append_with_source(body, svn_core::Range::new(base + start, base + end));
+        }
+        _ => {
+            buf.push_str(indent);
+            buf.push_str(&head);
+            buf.push_str(body);
+        }
+    }
+    buf.push_str(";\n");
+}
+
 /// What the instance-script split needs to decide which type
 /// declarations move to module scope.
 fn hoist_context(
@@ -268,16 +312,30 @@ fn hoist_context(
     generics: Option<&(SmolStr, util::GenericsOrigin)>,
     props_info: &PropsInfo,
     store_refs: &[SmolStr],
+    is_ts: bool,
 ) -> HoistContext {
     let (generic_names, generic_constraints) =
         util::generic_hoist_inputs(generics, instance_content);
     let props_type = match (&props_info.source, props_info.type_text.as_deref()) {
         (svn_analyze::PropsSource::RuneAnnotation, Some(text)) => {
-            PropsTypeShape::from_type_text(text)
+            PropsTypeShape::from_type_text_for(text, util::content_mapper_mode())
         }
         _ => PropsTypeShape::Untyped,
     };
     HoistContext {
+        hoist_all_public_types: util::content_mapper_mode(),
+        is_ts,
+        props_type_text: match &props_type {
+            PropsTypeShape::Reference(_) => props_info.type_text.clone(),
+            _ => None,
+        },
+        untyped_props_type: match props_info.source {
+            svn_analyze::PropsSource::SynthesisedFromDestructure if is_ts => {
+                props_info.type_text.clone()
+            }
+            _ => None,
+        },
+        implicit_reactive_names: Vec::new(),
         module_script: doc.module_script.as_ref().map(|m| m.content.to_string()),
         generic_names,
         generic_constraints,
@@ -631,7 +689,12 @@ fn emit_document_with_render_name(
     // than the lossy declare-const stub.
     let raw_props_info: PropsInfo =
         if let (Some(s), Some(parsed)) = (doc.instance_script.as_ref(), parsed_instance) {
-            PropsInfo::build(&parsed.program, s.content, runes_mode)
+            PropsInfo::build_with(
+                &parsed.program,
+                s.content,
+                runes_mode,
+                util::content_mapper_mode(),
+            )
         } else {
             PropsInfo::default()
         };
@@ -678,8 +741,8 @@ fn emit_document_with_render_name(
                 && (is_ts || raw_props_info.props_type_comment.is_none())
         })
         .map(|kind| {
-            let keys: Vec<&str> = raw_props_info.destructures
-                [..raw_props_info.first_props_call_len]
+            let keys: Vec<&str> = raw_props_info
+                .props_call()
                 .iter()
                 .filter(|p| !p.is_rest && !p.local_only)
                 .map(|p| p.prop_key.as_str())
@@ -696,7 +759,7 @@ fn emit_document_with_render_name(
         let synth = if is_ts
             && !is_route_file
             && raw_props_info.type_text.is_none()
-            && (raw_props_info.first_props_call_len > 0 || raw_props_info.props_with_unknown)
+            && (!raw_props_info.props_call().is_empty() || raw_props_info.props_with_unknown)
         {
             synthesise_js_props_typedef_body(&raw_props_info)
         } else {
@@ -712,7 +775,8 @@ fn emit_document_with_render_name(
             (raw_props_info.props_rune
                 && raw_props_info.type_text.is_none()
                 && !raw_props_info.props_with_unknown
-                && raw_props_info.destructures[..raw_props_info.first_props_call_len]
+                && raw_props_info
+                    .props_call()
                     .iter()
                     .all(|d| d.local_only || d.is_rest))
             .then(|| {
@@ -1143,6 +1207,16 @@ fn emit_document_with_render_name(
     let should_alias = props_info.type_text.is_some()
         && match props_info.source {
             svn_analyze::PropsSource::SynthesisedFromDestructure => is_ts,
+            // For the content mapper, as svelte2tsx does it: every
+            // type but a reference to a named one gets the alias.
+            svn_analyze::PropsSource::RuneAnnotation if util::content_mapper_mode() => {
+                props_info.type_text.as_deref().is_some_and(|text| {
+                    !matches!(
+                        PropsTypeShape::from_type_text(text),
+                        PropsTypeShape::Reference(_) | PropsTypeShape::Untyped
+                    )
+                })
+            }
             svn_analyze::PropsSource::RuneAnnotation => ty_is_literal,
             _ => false,
         };
@@ -1208,7 +1282,7 @@ fn emit_document_with_render_name(
         // downstream reads of `data.chartData` collapse to `any`,
         // breaking generic-component inference on consumers.
         if will_emit_component_props_alias {
-            inject_component_props_annotation(&after_state, s.lang)
+            inject_component_props_annotation(&after_state, s.lang, util::content_mapper_mode())
         } else if js_route_props_typed {
             inject_jsdoc_props_cast(&after_state, s.lang)
         } else {
@@ -1238,7 +1312,7 @@ fn emit_document_with_render_name(
         parsed_module,
         rewritten_content.as_deref(),
     );
-    let split = doc.instance_script.as_ref().map(|s| {
+    let mut split = doc.instance_script.as_ref().map(|s| {
         let content = rewritten_content.as_deref().unwrap_or(s.content);
         let hoist = hoist_context(
             doc,
@@ -1246,6 +1320,7 @@ fn emit_document_with_render_name(
             generics_with_origin.as_ref(),
             &props_info,
             &store_refs,
+            is_ts,
         );
         // The script as written, parsed as TypeScript already, unless
         // the rewrites above changed it.
@@ -1350,8 +1425,41 @@ fn emit_document_with_render_name(
     // original `props_info.type_text`. Carrying these as locals keeps
     // `props_info` itself immutable for the rest of emit, matching
     // architecture rule #2's "analyze outputs are read-only".
+    // For the content mapper the alias goes to module scope when
+    // everything it names can be named there (see
+    // `hoistable_interfaces`), as svelte2tsx writes it; with the
+    // component's generics as its own type parameters when it uses
+    // them, and then every reference passes them on.
+    let alias_at_module = alias_body.is_some()
+        && split
+            .as_ref()
+            .is_some_and(|s| s.hoist.props_alias_at_module);
+    let alias_generics: Option<(String, String)> = generics_with_origin
+        .as_ref()
+        .filter(|_| {
+            alias_at_module
+                && split
+                    .as_ref()
+                    .is_some_and(|s| s.hoist.props_alias_uses_generics)
+        })
+        .map(|(g, _)| (util::generic_alias_params(g), util::generic_arg_names(g)));
+    if let (Some((_, arguments)), Some(split)) = (&alias_generics, split.as_mut()) {
+        // The reference the annotation was replaced with: the first
+        // `$$ComponentProps` after the marker that opens it.
+        const OPENS: &str = "/*\u{3a9}ignore_start\u{3a9}*/";
+        const NAME: &str = "$$ComponentProps";
+        if let Some(name_end) = split.body.find(OPENS).and_then(|marker| {
+            let after = marker + OPENS.len();
+            Some(after + split.body[after..].find(NAME)? + NAME.len())
+        }) {
+            split.body.insert_str(name_end, &format!("<{arguments}>"));
+        }
+    }
     let effective_props_type_text: Option<String> = if alias_body.is_some() {
-        Some("$$ComponentProps".to_string())
+        Some(match &alias_generics {
+            Some((_, arguments)) => format!("$$ComponentProps<{arguments}>"),
+            None => "$$ComponentProps".to_string(),
+        })
     } else {
         props_info.type_text.clone()
     };
@@ -1400,6 +1508,18 @@ fn emit_document_with_render_name(
                 &mut snippet_action_counter,
             );
         }
+    }
+    if alias_at_module {
+        emit_props_alias(
+            &mut buf,
+            doc,
+            &props_info,
+            alias_body.as_deref(),
+            "",
+            alias_generics
+                .as_ref()
+                .map(|(parameters, _)| parameters.as_str()),
+        );
     }
     let render_function_start = buf.len();
     match &generics_with_origin {
@@ -1459,31 +1579,15 @@ fn emit_document_with_render_name(
     // it. The `T` in `<script generics="T">` is the render fn's binder
     // and is in scope here.
     // A JavaScript component gets the alias too (see `should_alias`).
-    if let Some(body) = alias_body.as_deref() {
-        // The user's own annotation or type argument moved here, as
-        // upstream moves it: its bytes keep their source positions, and
-        // the alias head svelte2tsx prepends to the moved text maps to
-        // where that text starts, the whitespace after the `:` or `<`
-        // included.
-        match (props_info.type_span, doc.instance_script.as_ref()) {
-            (Some((start, end)), Some(script)) => {
-                let base = script.content_range.start;
-                let moved_start = script.content[..start as usize]
-                    .trim_end_matches(|c: char| c.is_whitespace())
-                    .len() as u32;
-                buf.push_str("    ");
-                buf.append_with_source(
-                    "type $$ComponentProps = ",
-                    svn_core::Range::new(base + moved_start, base + moved_start + 1),
-                );
-                buf.append_with_source(body, svn_core::Range::new(base + start, base + end));
-            }
-            _ => {
-                buf.push_str("    type $$ComponentProps = ");
-                buf.push_str(body);
-            }
-        }
-        buf.push_str(";\n");
+    if !alias_at_module {
+        emit_props_alias(
+            &mut buf,
+            doc,
+            &props_info,
+            alias_body.as_deref(),
+            "    ",
+            None,
+        );
     }
     // Synthesised `type $$Events = { [K in keyof <T>]:
     // CustomEvent<<T>[K]> };` from a typed

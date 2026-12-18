@@ -13,7 +13,7 @@
 //! |---|---|---|
 //! | (half of) `ExportedNames.ts` | `exported_type_info.rs` | `collect_export_type_infos` — declaration → `ExportedLocalInfo` |
 //! | `HoistableInterfaces.ts` (`collectTypeDependencies`) | `type_deps.rs` | `collect_alias_deps` / `collect_interface_deps` / `collect_type_node_deps` — AST type-dependency walk for hoistability |
-//! | `HoistableInterfaces.ts` (decision) + `InterfacesAndTypes.ts` | `hoistable_interfaces.rs` | `hoisted_type_spans` — which instance-script types move to module scope |
+//! | `HoistableInterfaces.ts` (decision) + `InterfacesAndTypes.ts` | `hoistable_interfaces.rs` | `decide` — which instance-script types move to module scope |
 //!
 //! ## Pointer-only stubs (logic lives elsewhere)
 //!

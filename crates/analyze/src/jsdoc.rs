@@ -18,5 +18,5 @@ use crate::PropsInfo;
 pub fn should_synthesise_js_props(props_info: &PropsInfo) -> bool {
     props_info.props_type_comment.is_none()
         && !matches!(props_info.source, crate::PropsSource::RuneAnnotation)
-        && (props_info.first_props_call_len > 0 || props_info.props_with_unknown)
+        && (!props_info.props_call().is_empty() || props_info.props_with_unknown)
 }

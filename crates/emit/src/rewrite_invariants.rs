@@ -119,12 +119,12 @@ fn props_annotation_injection_preserves_line_count() {
     // Insert shape: untyped `$props()` destructure gains
     // `: $$ComponentProps`.
     let src = "const { data } = $props();\ndata;\n";
-    let out = inject_component_props_annotation(src, ScriptLang::Ts);
+    let out = inject_component_props_annotation(src, ScriptLang::Ts, false);
     assert_line_preserving_rewrite(src, &out);
 
     // Replace shape: a literal annotation is swapped for the alias.
     let src = "const { data }: { data: string } = $props();\ndata;\n";
-    let out = inject_component_props_annotation(src, ScriptLang::Ts);
+    let out = inject_component_props_annotation(src, ScriptLang::Ts, false);
     assert_line_preserving_rewrite(src, &out);
 }
 

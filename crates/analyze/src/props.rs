@@ -181,6 +181,10 @@ pub struct PropsInfo {
     /// declaration takes effect, so the component's props are the first
     /// destructure's.
     pub first_props_call_len: usize,
+    /// Where in `destructures` the deciding `$props()` declarator's
+    /// entries start: 0, unless the last one decides (see
+    /// [`PropsInfo::build_with`]).
+    pub props_call_start: usize,
     /// Upstream handle$propsRune's `withUnknown`: true when the
     /// `$props()` object pattern has any non-simple element (nested
     /// pattern, non-identifier key, or `...rest`). The synthesised
@@ -225,6 +229,26 @@ impl PropsInfo {
     /// [`crate::RunesProbe`]); in runes mode props come only from
     /// `$props()`, never from the export list.
     pub fn build(program: &oxc_ast::ast::Program<'_>, source: &str, runes_mode: bool) -> Self {
+        Self::build_with(program, source, runes_mode, false)
+    }
+
+    /// The entries of `destructures` the deciding `$props()` declarator
+    /// introduced: the component's props.
+    pub fn props_call(&self) -> &[PropInfo] {
+        &self.destructures[self.props_call_start..self.first_props_call_len]
+    }
+
+    /// [`Self::build`]. With `last_call_decides`, a component that
+    /// calls `$props()` more than once (the compiler rejects it) takes
+    /// its props from the last call, not the first: svelte2tsx keeps
+    /// one pending alias for the content mapper, which each call
+    /// overwrites.
+    pub fn build_with(
+        program: &oxc_ast::ast::Program<'_>,
+        source: &str,
+        runes_mode: bool,
+        last_call_decides: bool,
+    ) -> Self {
         let mut destructures: Vec<PropInfo> = Vec::new();
         let mut type_text: Option<String> = None;
         let mut type_span: Option<(u32, u32)> = None;
@@ -232,6 +256,7 @@ impl PropsInfo {
         let mut props_source = PropsSource::None;
         let mut props_with_unknown = false;
         let mut first_props_call_len = 0usize;
+        let mut props_call_start = 0usize;
         let mut props_rune = false;
         let mut props_object_pattern = false;
         let mut props_type_comment: Option<String> = None;
@@ -264,7 +289,7 @@ impl PropsInfo {
                 if !is_props_call_like(init) {
                     continue;
                 }
-                if !props_rune {
+                if !props_rune || last_call_decides {
                     props_decl_anchor = u32::try_from(trivia_start).ok();
                     props_object_pattern =
                         matches!(declarator.id, BindingPattern::ObjectPattern(_));
@@ -283,13 +308,20 @@ impl PropsInfo {
                         )
                     });
                 }
-                let first_call = !props_rune;
+                let deciding_call = !props_rune || last_call_decides;
                 props_rune = true;
+                let before = destructures.len();
                 let with_unknown =
                     collect_props_destructure(&declarator.id, source, &mut destructures);
-                if first_call {
+                if deciding_call {
                     props_with_unknown = with_unknown;
+                    props_call_start = before;
                     first_props_call_len = destructures.len();
+                }
+                if last_call_decides {
+                    type_text = None;
+                    type_span = None;
+                    props_source = PropsSource::None;
                 }
                 if type_text.is_some() {
                     continue;
@@ -340,6 +372,7 @@ impl PropsInfo {
             type_root_name,
             destructures,
             first_props_call_len,
+            props_call_start,
             props_with_unknown,
             props_rune,
             props_object_pattern,

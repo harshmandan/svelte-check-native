@@ -806,6 +806,9 @@ fn clip_ignored(mapping: [u32; 5], ignored: &[(u32, u32)]) -> Vec<[u32; 5]> {
 pub(crate) struct VirtualCode {
     pub text: String,
     pub mappings: Vec<[u32; 5]>,
+    /// The ranges TypeScript is told to report nothing in:
+    /// `[originalStart, originalLength, virtualStart, virtualEnd, Ignore]`.
+    pub directives: Vec<[u32; 5]>,
     /// svelte2tsx failed: the text is the script alone, and TypeScript is
     /// told to ignore it — `(original start, length)`.
     pub ignored_script: Option<(u32, u32)>,
@@ -881,6 +884,7 @@ pub(crate) fn virtual_code(
                     Some(VirtualCode {
                         text: String::new(),
                         mappings: Vec::new(),
+                        directives: Vec::new(),
                         ignored_script: None,
                         parse_failure: None,
                         crashed: true,
@@ -904,6 +908,7 @@ pub(crate) fn virtual_code(
             None => VirtualCode {
                 text: String::new(),
                 mappings: Vec::new(),
+                directives: Vec::new(),
                 ignored_script: None,
                 parse_failure: Some(failure),
                 crashed: false,
@@ -918,6 +923,7 @@ pub(crate) fn virtual_code(
                     } else {
                         Vec::new()
                     },
+                    directives: Vec::new(),
                     ignored_script: (len > 0).then_some((start, len)),
                     parse_failure: Some(failure),
                     crashed: false,
@@ -936,10 +942,12 @@ pub(crate) fn virtual_code(
     text.push_str(shims);
     text.push_str(&std::mem::take(&mut emitted.typescript));
     name_default_export(file, &mut text, &mut maps);
+    let directives = ignore_directives(&text, &maps);
     (
         Some(VirtualCode {
             text,
             mappings: maps,
+            directives,
             ignored_script: None,
             parse_failure: None,
             crashed: false,
@@ -977,6 +985,12 @@ fn transform(file: &Path, source: &str, shims: &str, accessors: bool) -> Result<
             "code": -1,
         }]);
     }
+    if !code.directives.is_empty() {
+        result["diagnosticDirectives"] = json!({
+            "unusedExpectDirectiveDiagnostics": [],
+            "directives": code.directives,
+        });
+    }
     if let Some((start, len)) = code.ignored_script {
         // `[originalStart, originalLength, virtualStart, virtualEnd, Ignore]`
         result["diagnosticDirectives"] = json!({
@@ -987,10 +1001,129 @@ fn transform(file: &Path, source: &str, shims: &str, accessors: bool) -> Result<
     Ok(result)
 }
 
+/// The ranges of virtual code TypeScript reports no semantic problem
+/// in, as svelte2tsx lists them for it (`createIgnoreDirectives`): every
+/// ignore region, nested and touching ones merged, without the argument
+/// of a hidden store read (a value that is no store is reported there),
+/// and the `$` of each reactive statement's label (an unused label).
+///
+/// TypeScript has to drop these itself. A problem it still counts stops
+/// it from writing declarations, and with them the declaration problems
+/// svelte-check reports for a project that has `declaration` on.
+fn ignore_directives(text: &str, mappings: &[[u32; 5]]) -> Vec<[u32; 5]> {
+    // Our own markers, and the ones svelte2tsx writes around a
+    // `$$ComponentProps` reference, which our emit writes the same way.
+    const MARKERS: [(&str, &str); 2] = [
+        (
+            svn_typecheck::IGNORE_START_MARKER,
+            svn_typecheck::IGNORE_END_MARKER,
+        ),
+        (
+            "/*\u{3a9}ignore_start\u{3a9}*/",
+            "/*\u{3a9}ignore_end\u{3a9}*/",
+        ),
+    ];
+    // Opening and closing comments in order; a region without its end
+    // is not ignored.
+    let mut comments: Vec<(usize, bool, usize)> = Vec::new();
+    for (open, close) in MARKERS {
+        comments.extend(
+            text.match_indices(open)
+                .map(|(at, _)| (at, true, open.len())),
+        );
+        comments.extend(
+            text.match_indices(close)
+                .map(|(at, _)| (at, false, close.len())),
+        );
+    }
+    comments.sort_unstable();
+    let mut regions: Vec<(usize, usize)> = Vec::new();
+    let (mut depth, mut region_start) = (0usize, 0usize);
+    for (at, opens, len) in comments {
+        if opens {
+            if depth == 0 {
+                region_start = at;
+            }
+            depth += 1;
+        } else if depth > 0 {
+            depth -= 1;
+            if depth == 0 {
+                regions.push((region_start, at + len));
+            }
+        }
+    }
+    // The arguments of hidden store reads stay checked.
+    const STORE_READ: &str = "__svn_store_get(";
+    let keep: Vec<(usize, usize)> = text
+        .match_indices(STORE_READ)
+        .filter_map(|(at, _)| {
+            let start = at + STORE_READ.len();
+            let len = text[start..].find(')')?;
+            Some((start, start + len))
+        })
+        .collect();
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    for (start, end) in regions {
+        let mut current = start;
+        for &(hole_start, hole_end) in &keep {
+            if hole_end <= current || hole_start >= end {
+                continue;
+            }
+            if hole_start > current {
+                ranges.push((current, hole_start));
+            }
+            current = current.max(hole_end);
+        }
+        if current < end {
+            ranges.push((current, end));
+        }
+    }
+    // `$:` at the start of a line, or of the function a reactive
+    // expression statement is wrapped in.
+    const WRAPPED: &str = ";() => {";
+    let mut line_start = 0;
+    for line in text.split_inclusive('\n') {
+        let mut candidates = vec![line.len() - line.trim_start_matches([' ', '\t']).len()];
+        candidates.extend(
+            line.match_indices(WRAPPED)
+                .map(|(at, _)| at + WRAPPED.len()),
+        );
+        for at in candidates {
+            let rest = &line[at..];
+            if rest.starts_with('$') && rest[1..].trim_start().starts_with(':') {
+                ranges.push((line_start + at, line_start + at + 1));
+            }
+        }
+        line_start += line.len();
+    }
+    ranges.sort_unstable();
+    let mut merged: Vec<(usize, usize)> = Vec::new();
+    for (start, end) in ranges {
+        match merged.last_mut() {
+            Some(last) if last.1 >= start => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
+        }
+    }
+    // Where in the original each range's code is attached: the end of
+    // the last span before it. Informational.
+    let mut spans: Vec<&[u32; 5]> = mappings.iter().collect();
+    spans.sort_unstable_by_key(|m| m[0]);
+    let (mut next, mut anchor) = (0usize, 0u32);
+    merged
+        .into_iter()
+        .map(|(start, end)| {
+            while next < spans.len() && (spans[next][0] + spans[next][1]) as usize <= start {
+                anchor = spans[next][2] + spans[next][3];
+                next += 1;
+            }
+            [anchor, 0, start as u32, end as u32, 0]
+        })
+        .collect()
+}
+
 /// Whether byte `offset` of a component's virtual text lies inside an
-/// ignore region. TypeScript drops what it finds there itself when the
-/// span map says so, as svelte2tsx's says for every region; ours leaves
-/// that to the check.
+/// ignore region. TypeScript drops what it finds there itself, as the
+/// directives tell it to; the check drops what it still sees.
 pub(crate) fn in_ignore_region(text: &str, offset: usize) -> bool {
     ignore_regions(text)
         .iter()

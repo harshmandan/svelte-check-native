@@ -32,7 +32,7 @@ use svn_parser::{ParsedScript, ScriptLang, parse_script_body};
 
 use crate::jsdoc::{attached_jsdoc_tags, has_type_tag};
 use crate::svelte2tsx_nodes::exported_type_info::collect_export_type_infos;
-use crate::svelte2tsx_nodes::hoistable_interfaces::{HoistContext, hoisted_type_spans};
+use crate::svelte2tsx_nodes::hoistable_interfaces::{HoistContext, HoistDecision, decide};
 use crate::util::current_line;
 
 /// `hoisted`: statements lifted to module top level (newline-joined).
@@ -74,6 +74,9 @@ pub struct SplitScript {
     /// `ts.getJSDocType(declaration)` gives a type in the source as
     /// written, before any `export` keyword is stripped.
     pub jsdoc_typed: Vec<SmolStr>,
+    /// Which type declarations moved to module scope, and what can be
+    /// named from there.
+    pub hoist: HoistDecision,
 }
 
 /// Surface-facing type info for one `export function/let/const` — what
@@ -216,6 +219,7 @@ pub fn split_imports_parsed(
             hoisted_stmt_spans: Vec::new(),
             export_type_infos: Vec::new(),
             jsdoc_typed: Vec::new(),
+            hoist: HoistDecision::default(),
         };
     }
 
@@ -440,7 +444,8 @@ pub fn split_imports_parsed(
             is_named_export: true,
         });
     }
-    hoist_spans.extend(hoisted_type_spans(&parsed.program, hoist));
+    let hoist = decide(&parsed.program, hoist);
+    hoist_spans.extend(hoist.spans.iter().copied());
     hoist_spans.sort_unstable();
 
     if hoist_spans.is_empty() && strip_keyword_spans.is_empty() && drop_spans.is_empty() {
@@ -453,6 +458,7 @@ pub fn split_imports_parsed(
             hoisted_stmt_spans: Vec::new(),
             export_type_infos,
             jsdoc_typed,
+            hoist,
         };
     }
 
@@ -552,6 +558,7 @@ pub fn split_imports_parsed(
         hoisted_stmt_spans,
         export_type_infos,
         jsdoc_typed,
+        hoist,
     }
 }
 

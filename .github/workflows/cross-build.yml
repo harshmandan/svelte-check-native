@@ -59,7 +59,7 @@ jobs:
           - aarch64-unknown-linux-musl
           - x86_64-pc-windows-gnu
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       # rust-toolchain.toml pins the toolchain; add the target to that one.
       - name: Add target
@@ -87,7 +87,7 @@ jobs:
           - aarch64-apple-darwin
           - x86_64-apple-darwin
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Add target
         run: rustup target add ${{ matrix.target }}

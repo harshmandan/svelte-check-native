@@ -35,7 +35,7 @@ function $$render_e40e2c10() {
     void RenameFoo;
     void renamebar;
     void renamebaz;
-    return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: __svn_$$bindings(''), exports: /** @type {{ name1: string; name2: string; name3: string; name4: string; renamed1: string; renamed2: string; Foo: typeof Foo; bar: typeof bar; baz: string; RenamedFoo: typeof RenameFoo; renamedbar: typeof renamebar; renamedbaz: string; }} */ ({}) };
+    return { props: /** @type {Record<string, never>} */ ({}), exports: /** @type {{ name1: string; name2: string; name3: string; name4: string; renamed1: string; renamed2: string; Foo: typeof Foo; bar: typeof bar; baz: string; RenamedFoo: typeof RenameFoo; renamedbar: typeof renamebar; renamedbaz: string; }} */ ({}), bindings: __svn_$$bindings(''), slots: {}, events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}) };
 }
 $$render_e40e2c10;
 /** @type {import('svelte').Component<Awaited<ReturnType<typeof $$render_e40e2c10>>['props'], Awaited<ReturnType<typeof $$render_e40e2c10>>['exports'], Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings']>} */

@@ -8,7 +8,7 @@ function $$render_358c28ea() {
         // template type-check body (incremental)
         props.a;
     });
-    return { props: undefined as any as ($$ComponentProps), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: __svn_$$bindings(''), exports: undefined as any as ({}) };
+    return { props: undefined as any as ($$ComponentProps), exports: undefined as any as ({}), bindings: __svn_$$bindings(''), slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_358c28ea;
 const __svn_component_default = __svn_fn_component(null as any as { props: Awaited<ReturnType<typeof $$render_358c28ea>>['props']; exports: Awaited<ReturnType<typeof $$render_358c28ea>>['exports']; bindings: Awaited<ReturnType<typeof $$render_358c28ea>>['bindings'] });
@@ -25,7 +25,7 @@ function $$render_e40e2c10() {
         // template type-check body (incremental)
         a;
     });
-    return { props: undefined as any as ($$ComponentProps), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: __svn_$$bindings(''), exports: undefined as any as ({}) };
+    return { props: undefined as any as ($$ComponentProps), exports: undefined as any as ({}), bindings: __svn_$$bindings(''), slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_fn_component(null as any as { props: Awaited<ReturnType<typeof $$render_e40e2c10>>['props']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });

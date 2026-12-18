@@ -25,7 +25,7 @@ function $$render_e40e2c10() {
     });
     void bar;
     void foobar;
-    return { props: undefined as any as ({ bar: Bar; foobar?: typeof foobar; }), events: undefined as any as $$Events, slots: { 'default': { bar: (bar) } }, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as ({ bar: Bar; foobar?: typeof foobar; }), exports: undefined as any as ({}), bindings: undefined as any as string, slots: { 'default': { bar: (bar) } }, events: undefined as any as $$Events };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: __SvnSvelte4SlotedProps<Awaited<ReturnType<typeof $$render_e40e2c10>>['props'], Awaited<ReturnType<typeof $$render_e40e2c10>>['props']>; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings']; typedEvents: Awaited<ReturnType<typeof $$render_e40e2c10>>['events'] });

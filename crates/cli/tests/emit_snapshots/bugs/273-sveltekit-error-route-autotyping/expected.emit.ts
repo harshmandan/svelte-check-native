@@ -17,7 +17,7 @@ function $$render_1d27d78b() {
         { svelteHTML.createElement("p", {});             error.message;
         }
     });
-    return { props: undefined as any as ($$ComponentProps), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: __svn_$$bindings(''), exports: undefined as any as ({}) };
+    return { props: undefined as any as ($$ComponentProps), exports: undefined as any as ({}), bindings: __svn_$$bindings(''), slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_1d27d78b;
 const __svn_component_default = __svn_fn_component(null as any as { props: Awaited<ReturnType<typeof $$render_1d27d78b>>['props']; exports: Awaited<ReturnType<typeof $$render_1d27d78b>>['exports']; bindings: Awaited<ReturnType<typeof $$render_1d27d78b>>['bindings'] });

@@ -7,7 +7,7 @@ function $$render_d657bc91() {
         // template type-check body (incremental)
         n;
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_d657bc91;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_d657bc91>>['props']; events: Awaited<ReturnType<typeof $$render_d657bc91>>['events']; slots: Awaited<ReturnType<typeof $$render_d657bc91>>['slots']; exports: Awaited<ReturnType<typeof $$render_d657bc91>>['exports']; bindings: Awaited<ReturnType<typeof $$render_d657bc91>>['bindings'] });
@@ -48,7 +48,7 @@ function $$render_e40e2c10() {
         { svelteHTML.createElement("button", {             "on:click": (() => dispatch('btn', '')),         });
         }
     });
-    return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {({ [__svn_K in keyof (({
+    return { props: /** @type {Record<string, never>} */ ({}), exports: {}, bindings: /** @type {string} */ (''), slots: {}, events: /** @type {({ [__svn_K in keyof (({
     
     hi: boolean; 
     
@@ -62,7 +62,7 @@ function $$render_e40e2c10() {
     
     [bla]: boolean;
     
-    btn: string;}))[__svn_K]> }) & { [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };
+    btn: string;}))[__svn_K]> }) & { [evt: string]: CustomEvent<any> }} */ ({}) };
 }
 $$render_e40e2c10;
 /** @type {__SvnIsomorphicComponent<__SvnExpand<__SvnPropsAnyFallback<Awaited<ReturnType<typeof $$render_e40e2c10>>['props']>>, Awaited<ReturnType<typeof $$render_e40e2c10>>['events'], __SvnExpand<__SvnSlotsAnyFallback<Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']>>, Awaited<ReturnType<typeof $$render_e40e2c10>>['exports'], Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings']>} */

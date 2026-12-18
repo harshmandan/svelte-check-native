@@ -30,7 +30,7 @@ function $$render_e40e2c10() {
     void c;
     void d;
     void e;
-    return { props: /** @type {{ a: any; b: any; c: any; d: any; e: any; }} */({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };
+    return { props: /** @type {{ a: any; b: any; c: any; d: any; e: any; }} */({}), exports: {}, bindings: /** @type {string} */ (''), slots: {}, events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}) };
 }
 $$render_e40e2c10;
 /** @type {__SvnIsomorphicComponent<__SvnExpand<__SvnPropsAnyFallback<Awaited<ReturnType<typeof $$render_e40e2c10>>['props']>>, Awaited<ReturnType<typeof $$render_e40e2c10>>['events'], __SvnExpand<__SvnSlotsAnyFallback<Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']>>, Awaited<ReturnType<typeof $$render_e40e2c10>>['exports'], Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings']>} */

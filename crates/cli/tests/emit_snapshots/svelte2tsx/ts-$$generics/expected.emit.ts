@@ -30,7 +30,7 @@ function $$render_e40e2c10/*svn:ignore_start*/<A, B extends keyof A, C extends b
     void b;
     void c;
     void getA;
-    return { props: undefined as any as ({ a: A; b: B; c: C; getA?: typeof getA; }), events: undefined as any as $$Events, slots: { 'default': { c: (c) } }, bindings: undefined as any as string, exports: undefined as any as ({ getA: typeof getA; }) };
+    return { props: undefined as any as ({ a: A; b: B; c: C; getA?: typeof getA; }), exports: undefined as any as ({ getA: typeof getA; }), bindings: undefined as any as string, slots: { 'default': { c: (c) } }, events: undefined as any as $$Events };
 }
 $$render_e40e2c10;
 declare class __svn_Render_e40e2c10<A, B extends keyof A, C extends boolean> {

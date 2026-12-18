@@ -15,7 +15,7 @@ function $$render_86f64a55() {
             L;
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_86f64a55;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_86f64a55>>['props']; events: Awaited<ReturnType<typeof $$render_86f64a55>>['events']; slots: Awaited<ReturnType<typeof $$render_86f64a55>>['slots']; exports: Awaited<ReturnType<typeof $$render_86f64a55>>['exports']; bindings: Awaited<ReturnType<typeof $$render_86f64a55>>['bindings'] });
@@ -38,7 +38,7 @@ function $$render_76cc262b() {
         }
     });
     void list;
-    return { props: undefined as any as ({ list?: (Item | null)[]; }), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: { 'default': { item: (__svn_unwrap_arr(list.filter((x): x is Item => x !== null))) } }, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as ({ list?: (Item | null)[]; }), exports: undefined as any as ({}), bindings: undefined as any as string, slots: { 'default': { item: (__svn_unwrap_arr(list.filter((x): x is Item => x !== null))) } }, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_76cc262b;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: __SvnSvelte4SlotedProps<Awaited<ReturnType<typeof $$render_76cc262b>>['props'], Awaited<ReturnType<typeof $$render_76cc262b>>['props']>; events: Awaited<ReturnType<typeof $$render_76cc262b>>['events']; slots: Awaited<ReturnType<typeof $$render_76cc262b>>['slots']; exports: Awaited<ReturnType<typeof $$render_76cc262b>>['exports']; bindings: Awaited<ReturnType<typeof $$render_76cc262b>>['bindings'] });
@@ -61,7 +61,7 @@ function $$render_758c71fe() {
         }
     });
     void list;
-    return { props: undefined as any as ({ list?: Item[] | undefined; }), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: { 'default': { item: (__svn_unwrap_arr(list ?? [])) } }, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as ({ list?: Item[] | undefined; }), exports: undefined as any as ({}), bindings: undefined as any as string, slots: { 'default': { item: (__svn_unwrap_arr(list ?? [])) } }, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_758c71fe;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: __SvnSvelte4SlotedProps<Awaited<ReturnType<typeof $$render_758c71fe>>['props'], Awaited<ReturnType<typeof $$render_758c71fe>>['props']>; events: Awaited<ReturnType<typeof $$render_758c71fe>>['events']; slots: Awaited<ReturnType<typeof $$render_758c71fe>>['slots']; exports: Awaited<ReturnType<typeof $$render_758c71fe>>['exports']; bindings: Awaited<ReturnType<typeof $$render_758c71fe>>['bindings'] });
@@ -84,7 +84,7 @@ function $$render_5b9f5cf4() {
             L;
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_5b9f5cf4;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_5b9f5cf4>>['props']; events: Awaited<ReturnType<typeof $$render_5b9f5cf4>>['events']; slots: Awaited<ReturnType<typeof $$render_5b9f5cf4>>['slots']; exports: Awaited<ReturnType<typeof $$render_5b9f5cf4>>['exports']; bindings: Awaited<ReturnType<typeof $$render_5b9f5cf4>>['bindings'] });
@@ -107,7 +107,7 @@ function $$render_e40e2c10() {
             L;
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_e40e2c10>>['props']; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });

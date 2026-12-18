@@ -20,7 +20,7 @@ function $$render_e40e2c10() {
     void First;
     void Second;
     void wide;
-    return { props: undefined as any as ({ First: Component; Second: Component; wide?: typeof wide; }), events: undefined as any as $$Events, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as ({ First: Component; Second: Component; wide?: typeof wide; }), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as $$Events };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_e40e2c10>>['props']; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings']; typedEvents: Awaited<ReturnType<typeof $$render_e40e2c10>>['events'] });

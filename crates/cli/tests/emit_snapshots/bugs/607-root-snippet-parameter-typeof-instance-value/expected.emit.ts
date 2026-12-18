@@ -22,7 +22,7 @@ function $$render_e40e2c10() {
         // template type-check body (incremental)
         __svn_ensure_snippet(side(start, parts(start)));
     });
-    return { props: undefined as any as ($$ComponentProps), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: __svn_$$bindings(''), exports: undefined as any as ({}) };
+    return { props: undefined as any as ($$ComponentProps), exports: undefined as any as ({}), bindings: __svn_$$bindings(''), slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_fn_component(null as any as { props: Awaited<ReturnType<typeof $$render_e40e2c10>>['props']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });

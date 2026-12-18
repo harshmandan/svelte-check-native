@@ -21,13 +21,13 @@ function $$render_e40e2c10() {
         { svelteHTML.createElement("button", {             "on:click": undefined,         });
         }
     });
-    return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {(Omit<Omit<{ [__svn_K in keyof (Omit<({
+    return { props: /** @type {Record<string, never>} */ ({}), exports: {}, bindings: /** @type {string} */ (''), slots: {}, events: /** @type {(Omit<Omit<{ [__svn_K in keyof (Omit<({
     
     hi: boolean;
     }), keyof ({hi: string;})> & ({hi: string;}))]: CustomEvent<(Omit<({
     
     hi: boolean;
-    }), keyof ({hi: string;})> & ({hi: string;}))[__svn_K]> }, keyof ({ "click": HTMLElementEventMap["click"] })> & ({ "click": HTMLElementEventMap["click"] }), keyof ({ "bye": CustomEvent<any>, "hi": CustomEvent<any> })> & ({ "bye": CustomEvent<any>, "hi": CustomEvent<any> })) & { [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };
+    }), keyof ({hi: string;})> & ({hi: string;}))[__svn_K]> }, keyof ({ "click": HTMLElementEventMap["click"] })> & ({ "click": HTMLElementEventMap["click"] }), keyof ({ "bye": CustomEvent<any>, "hi": CustomEvent<any> })> & ({ "bye": CustomEvent<any>, "hi": CustomEvent<any> })) & { [evt: string]: CustomEvent<any> }} */ ({}) };
 }
 $$render_e40e2c10;
 /** @type {__SvnIsomorphicComponent<__SvnExpand<__SvnPropsAnyFallback<Awaited<ReturnType<typeof $$render_e40e2c10>>['props']>>, Awaited<ReturnType<typeof $$render_e40e2c10>>['events'], __SvnExpand<__SvnSlotsAnyFallback<Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']>>, Awaited<ReturnType<typeof $$render_e40e2c10>>['exports'], Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings']>} */

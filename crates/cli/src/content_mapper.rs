@@ -294,6 +294,275 @@ fn svelte2tsx_attributes(text: &str) -> Vec<(String, Option<String>)> {
 /// The declaration of the component every emit exports as default.
 const DEFAULT_EXPORT_DECLARATION: &str = "const __svn_component_default";
 
+/// The name the emit gives the component it exports as default.
+const EMITTED_COMPONENT_NAME: &str = "__svn_component_default";
+
+/// Global types svelte2tsx's own export code names: a component called
+/// like one keeps the suffix, so its `type <Name>` doesn't hide them.
+const RESERVED_COMPONENT_NAMES: [&str; 10] = [
+    "Record",
+    "ReturnType",
+    "InstanceType",
+    "Awaited",
+    "CustomEvent",
+    "HTMLElementEventMap",
+    "WindowEventMap",
+    "HTMLBodyElementEventMap",
+    "SvelteComponent",
+    "SvelteComponentTyped",
+];
+
+/// Give the default export the name svelte2tsx's content mapper gives
+/// it: the component's file name in Pascal case, with svelte2tsx's
+/// suffix when that name is taken (`resolveComponentClassName`).
+/// TypeScript words some errors by it: a named import the component
+/// doesn't have is "Did you mean 'Button'?" when the names are close.
+/// The spans after a renamed place move with it.
+fn name_default_export(file: &Path, text: &mut String, mappings: &mut [[u32; 5]]) {
+    let Some(base) = class_name_from_filename(file) else {
+        return;
+    };
+    let Some(declared) = text.find(DEFAULT_EXPORT_DECLARATION) else {
+        return;
+    };
+    let taken = RESERVED_COMPONENT_NAMES.contains(&base.as_str())
+        || contains_identifier(&text[..declared], &base);
+    let name = if taken {
+        format!("{base}__SvelteComponent_")
+    } else {
+        base
+    };
+    let places: Vec<usize> = text
+        .match_indices(EMITTED_COMPONENT_NAME)
+        .map(|(at, _)| at)
+        .collect();
+    let (old, new) = (EMITTED_COMPONENT_NAME.len() as i64, name.len() as i64);
+    for mapping in mappings.iter_mut() {
+        let (start, end) = (mapping[0] as usize, (mapping[0] + mapping[1]) as usize);
+        let before = places.iter().filter(|at| **at < start).count() as i64;
+        let inside = places
+            .iter()
+            .filter(|at| start <= **at && **at < end)
+            .count() as i64;
+        mapping[0] = (i64::from(mapping[0]) + before * (new - old)) as u32;
+        mapping[1] = (i64::from(mapping[1]) + inside * (new - old)) as u32;
+    }
+    *text = text.replace(EMITTED_COMPONENT_NAME, &name);
+}
+
+/// svelte2tsx's `classNameFromFilename`: the file name up to its first
+/// dot, without the characters a tag name can't have, from its first
+/// letter on, in Pascal case (each `-` or `_` separated part
+/// capitalised). `None` for a name with nothing to go by.
+fn class_name_from_filename(file: &Path) -> Option<String> {
+    let name = file.file_name()?.to_str()?;
+    let stem = name.split('.').next()?;
+    let valid: String = stem
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .collect();
+    let first_letter = valid.find(|c: char| c.is_ascii_alphabetic());
+    let rest = first_letter.map_or("", |at| &valid[at..]);
+    let mut pascal = String::with_capacity(rest.len() + 1);
+    if first_letter.is_none() {
+        pascal.push('A');
+    }
+    for part in rest.split(['-', '_']).filter(|part| !part.is_empty()) {
+        let mut chars = part.chars();
+        if let Some(first) = chars.next() {
+            pascal.push(first.to_ascii_uppercase());
+            pascal.push_str(chars.as_str());
+        }
+    }
+    Some(pascal)
+}
+
+/// svelte2tsx's `containsIdentifier`: whether `name` is an identifier
+/// somewhere in `code`, or mentioned in a JSDoc comment. Strings,
+/// regular expressions, other comments, a property access (`.Name`)
+/// and the imported side of `import { Name as Alias }` don't count.
+fn contains_identifier(code: &str, name: &str) -> bool {
+    if !code.contains(name) {
+        return false;
+    }
+    let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let mentions = |text: &str| {
+        text.match_indices(name).any(|(at, _)| {
+            !text[..at].chars().next_back().is_some_and(is_word)
+                && !text[at + name.len()..].chars().next().is_some_and(is_word)
+        })
+    };
+    #[derive(Clone, Copy, PartialEq)]
+    enum Prev {
+        Other,
+        Dot,
+        As,
+        /// What an expression can end with: a `/` after it divides.
+        Value,
+    }
+    #[derive(PartialEq)]
+    enum Import {
+        None,
+        Clause,
+        Named,
+    }
+    let bytes = code.as_bytes();
+    let mut i = 0;
+    let mut prev = Prev::Other;
+    let mut import = Import::None;
+    // Brace depth inside each open template literal's `${ … }`.
+    let mut templates: Vec<u32> = Vec::new();
+    let mut pending_import_match = false;
+    // Scan a template literal's text from `i` to its end or its next
+    // `${`; `true` when it ended.
+    let template_text = |i: &mut usize| loop {
+        match bytes.get(*i) {
+            None => return true,
+            Some(b'\\') => *i += 2,
+            Some(b'`') => {
+                *i += 1;
+                return true;
+            }
+            Some(b'$') if bytes.get(*i + 1) == Some(&b'{') => {
+                *i += 2;
+                return false;
+            }
+            Some(_) => *i += 1,
+        }
+    };
+    while i < bytes.len() {
+        let c = bytes[i];
+        if c.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if c == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            i = code[i..].find('\n').map_or(bytes.len(), |n| i + n);
+            continue;
+        }
+        if c == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            let end = code[i + 2..]
+                .find("*/")
+                .map_or(bytes.len(), |n| i + 2 + n + 2);
+            let comment = &code[i..end];
+            if comment.starts_with("/**") && mentions(comment) {
+                return true;
+            }
+            i = end;
+            continue;
+        }
+        // From here on the token is no trivia.
+        let mut now = Prev::Other;
+        let mut is_as = false;
+        let mut matched = false;
+        let token_start = i;
+        if c == b'\'' || c == b'"' {
+            i += 1;
+            while i < bytes.len() && bytes[i] != c && bytes[i] != b'\n' {
+                i += if bytes[i] == b'\\' { 2 } else { 1 };
+            }
+            i = (i + 1).min(bytes.len());
+            now = Prev::Value;
+        } else if c == b'`' {
+            i += 1;
+            if template_text(&mut i) {
+                now = Prev::Value;
+            } else {
+                templates.push(0);
+            }
+        } else if c == b'/' && prev != Prev::Value {
+            // A regular expression: to its closing `/`, classes whole.
+            i += 1;
+            let mut in_class = false;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                match bytes[i] {
+                    b'\\' => i += 1,
+                    b'[' => in_class = true,
+                    b']' => in_class = false,
+                    b'/' if !in_class => break,
+                    _ => {}
+                }
+                i += 1;
+            }
+            i = (i + 1).min(bytes.len());
+            while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
+                i += 1;
+            }
+            now = Prev::Value;
+        } else if is_word(c as char) || c >= 0x80 {
+            while i < bytes.len() && (is_word(bytes[i] as char) || bytes[i] >= 0x80) {
+                i += 1;
+            }
+            let word = &code[token_start..i];
+            now = Prev::Value;
+            if word == "as" {
+                is_as = true;
+                now = Prev::As;
+            } else if word == "import" && prev != Prev::Dot && templates.is_empty() {
+                import = Import::Clause;
+                now = Prev::Other;
+            } else if word == name && prev != Prev::Dot && !c.is_ascii_digit() {
+                matched = true;
+            } else if matches!(word, "return" | "typeof" | "case" | "in" | "of" | "void") {
+                now = Prev::Other;
+            }
+        } else {
+            i += 1;
+            match c {
+                b'.' => now = Prev::Dot,
+                b'?' if bytes.get(i) == Some(&b'.') => {
+                    i += 1;
+                    now = Prev::Dot;
+                }
+                b')' | b']' => now = Prev::Value,
+                b'{' => {
+                    if let Some(depth) = templates.last_mut() {
+                        *depth += 1;
+                    } else if import == Import::Clause {
+                        import = Import::Named;
+                    }
+                }
+                b'}' => match templates.last_mut() {
+                    Some(0) => {
+                        if template_text(&mut i) {
+                            templates.pop();
+                            now = Prev::Value;
+                        }
+                    }
+                    Some(depth) => *depth -= 1,
+                    None => {
+                        if import == Import::Named {
+                            import = Import::None;
+                        }
+                    }
+                },
+                _ => {}
+            }
+            if templates.is_empty() && import == Import::Clause && !matches!(c, b',' | b'{') {
+                import = Import::None;
+            }
+        }
+        // `import { Name as Alias }` names nothing called `Name` here:
+        // the match waits for the token after it.
+        if pending_import_match {
+            if is_as {
+                pending_import_match = false;
+            } else {
+                return true;
+            }
+        }
+        if matched {
+            if import == Import::Named && prev != Prev::As {
+                pending_import_match = true;
+            } else {
+                return true;
+            }
+        }
+        prev = now;
+    }
+    pending_import_match
+}
+
 /// `start..end` widened to the character boundaries around it in `text`.
 fn char_bounds(text: &str, start: u32, end: u32) -> (u32, u32) {
     let mut start = (start as usize).min(text.len());
@@ -657,6 +926,7 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
     let mut text = String::with_capacity(shims.len() + emitted.typescript.len());
     text.push_str(shims);
     text.push_str(&std::mem::take(&mut emitted.typescript));
+    name_default_export(file, &mut text, &mut maps);
     (
         Some(VirtualCode {
             text,
@@ -812,7 +1082,82 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{aligned_spans, fallback_script, svelte2tsx_attributes, transform_response};
+    use super::{
+        aligned_spans, class_name_from_filename, contains_identifier, fallback_script,
+        name_default_export, svelte2tsx_attributes, transform_response,
+    };
+    use std::path::Path;
+
+    #[test]
+    fn the_component_is_named_after_its_file() {
+        let name = |file: &str| class_name_from_filename(Path::new(file)).unwrap();
+        assert_eq!(name("/a/button.svelte"), "Button");
+        assert_eq!(name("my-comp.svelte"), "MyComp");
+        assert_eq!(name("my_comp.test.svelte"), "MyComp");
+        assert_eq!(name("XMLHttp.svelte"), "XMLHttp");
+        assert_eq!(name("+page.svelte"), "Page");
+        assert_eq!(name("2foo.svelte"), "Foo");
+        assert_eq!(name("foo-2.svelte"), "Foo2");
+        assert_eq!(name("+.svelte"), "A");
+    }
+
+    #[test]
+    fn a_name_counts_as_taken_only_where_it_is_an_identifier() {
+        assert!(contains_identifier("const Button = 1;", "Button"));
+        assert!(contains_identifier("/** uses Button */ x;", "Button"));
+        assert!(contains_identifier(
+            "import { Button } from './b';",
+            "Button"
+        ));
+        assert!(contains_identifier(
+            "import { X as Button } from './b';",
+            "Button"
+        ));
+        assert!(contains_identifier("`${Button}`", "Button"));
+        assert!(contains_identifier("a / Button / b", "Button"));
+        assert!(!contains_identifier(
+            "import { Button as B } from './b';",
+            "Button"
+        ));
+        assert!(!contains_identifier("x.Button; y?.Button;", "Button"));
+        assert!(!contains_identifier(
+            "'Button'; \"Button\"; `Button`",
+            "Button"
+        ));
+        assert!(!contains_identifier("// Button\n/* Button */ x;", "Button"));
+        assert!(!contains_identifier("x = /Button/g;", "Button"));
+        assert!(!contains_identifier(
+            "const Buttons = 1; MyButton;",
+            "Button"
+        ));
+    }
+
+    #[test]
+    fn renaming_the_export_moves_the_spans_after_it() {
+        let mut text =
+            "x;\nconst __svn_component_default = 1;\nexport default __svn_component_default;\n"
+                .to_string();
+        let at = text.find("const").unwrap() as u32;
+        let mut maps = [[0, 1, 0, 1, 0], [at, 29, 0, 0, 1], [at + 60, 4, 9, 4, 0]];
+        name_default_export(Path::new("my-comp.svelte"), &mut text, &mut maps);
+        assert_eq!(text, "x;\nconst MyComp = 1;\nexport default MyComp;\n");
+        // The anchor covers `const MyComp`; the span behind both names
+        // moved by twice the difference.
+        assert_eq!(maps[0], [0, 1, 0, 1, 0]);
+        assert_eq!(maps[1], [at, 12, 0, 0, 1]);
+        assert_eq!(maps[2], [at + 60 - 2 * 17, 4, 9, 4, 0]);
+    }
+
+    #[test]
+    fn a_taken_name_keeps_the_suffix() {
+        let mut text = "const Record = 0;\nconst __svn_component_default = 1;\n".to_string();
+        name_default_export(Path::new("record.svelte"), &mut text, &mut []);
+        assert!(
+            text.ends_with("const Record__SvelteComponent_ = 1;\n"),
+            "{text}"
+        );
+    }
+
     use serde_json::json;
 
     #[test]

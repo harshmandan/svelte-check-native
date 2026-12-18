@@ -18,7 +18,7 @@ function $$render_e40e2c10() {
         { svelteHTML.createElement("div", {});             ( (/** @type {number} */ n) => (count = n))(/** @type {HTMLElementTagNameMap['div']} */ (/** @type {any} */ (null)));
         }
     });
-    return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: __svn_$$bindings(''), exports: {} };
+    return { props: /** @type {Record<string, never>} */ ({}), exports: {}, bindings: __svn_$$bindings(''), slots: {}, events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}) };
 }
 $$render_e40e2c10;
 /** @type {import('svelte').Component<Awaited<ReturnType<typeof $$render_e40e2c10>>['props'], Awaited<ReturnType<typeof $$render_e40e2c10>>['exports'], Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings']>} */

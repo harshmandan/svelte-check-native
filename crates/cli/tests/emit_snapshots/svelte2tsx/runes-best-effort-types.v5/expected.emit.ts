@@ -9,7 +9,7 @@ function $$render_e40e2c10() {
     });
     void j;
     void k;
-    return { props: /** @type {$$ComponentProps} */({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: __svn_$$bindings('j', 'k'), exports: {} };
+    return { props: /** @type {$$ComponentProps} */({}), exports: {}, bindings: __svn_$$bindings('j', 'k'), slots: {}, events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}) };
 }
 $$render_e40e2c10;
 /** @type {import('svelte').Component<Awaited<ReturnType<typeof $$render_e40e2c10>>['props'], Awaited<ReturnType<typeof $$render_e40e2c10>>['exports'], Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings']>} */

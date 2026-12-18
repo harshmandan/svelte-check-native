@@ -10,7 +10,7 @@ function $$render_0a59fd6a() {
         { svelteHTML.createElement("p", {});             fn({ count: 1, from: 2 });
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_0a59fd6a;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_0a59fd6a>>['props']; events: Awaited<ReturnType<typeof $$render_0a59fd6a>>['events']; slots: Awaited<ReturnType<typeof $$render_0a59fd6a>>['slots']; exports: Awaited<ReturnType<typeof $$render_0a59fd6a>>['exports']; bindings: Awaited<ReturnType<typeof $$render_0a59fd6a>>['bindings'] });
@@ -27,7 +27,7 @@ function $$render_d6648a59() {
         { svelteHTML.createElement("p", {});             (new (class { #count = 1; get v() { return this.#count; } })()).v;
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_d6648a59;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_d6648a59>>['props']; events: Awaited<ReturnType<typeof $$render_d6648a59>>['events']; slots: Awaited<ReturnType<typeof $$render_d6648a59>>['slots']; exports: Awaited<ReturnType<typeof $$render_d6648a59>>['exports']; bindings: Awaited<ReturnType<typeof $$render_d6648a59>>['bindings'] });
@@ -45,7 +45,7 @@ function $$render_a1fa1ca4() {
         { svelteHTML.createElement("p", {});             s.replace(/count/g, '');
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_a1fa1ca4;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_a1fa1ca4>>['props']; events: Awaited<ReturnType<typeof $$render_a1fa1ca4>>['events']; slots: Awaited<ReturnType<typeof $$render_a1fa1ca4>>['slots']; exports: Awaited<ReturnType<typeof $$render_a1fa1ca4>>['exports']; bindings: Awaited<ReturnType<typeof $$render_a1fa1ca4>>['bindings'] });
@@ -66,7 +66,7 @@ function $$render_03a8371a() {
         { svelteHTML.createElement("p", {});             s.replace(/"/g, '') + tail + $count;
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_03a8371a;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_03a8371a>>['props']; events: Awaited<ReturnType<typeof $$render_03a8371a>>['events']; slots: Awaited<ReturnType<typeof $$render_03a8371a>>['slots']; exports: Awaited<ReturnType<typeof $$render_03a8371a>>['exports']; bindings: Awaited<ReturnType<typeof $$render_03a8371a>>['bindings'] });
@@ -86,7 +86,7 @@ function $$render_67b95d21() {
             s.replace(/\$count/, '');
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_67b95d21;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_67b95d21>>['props']; events: Awaited<ReturnType<typeof $$render_67b95d21>>['events']; slots: Awaited<ReturnType<typeof $$render_67b95d21>>['slots']; exports: Awaited<ReturnType<typeof $$render_67b95d21>>['exports']; bindings: Awaited<ReturnType<typeof $$render_67b95d21>>['bindings'] });
@@ -105,7 +105,7 @@ function $$render_8a8626ca() {
         { svelteHTML.createElement("p", {});             fn({ AppVideo: 1 });
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_8a8626ca;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_8a8626ca>>['props']; events: Awaited<ReturnType<typeof $$render_8a8626ca>>['events']; slots: Awaited<ReturnType<typeof $$render_8a8626ca>>['slots']; exports: Awaited<ReturnType<typeof $$render_8a8626ca>>['exports']; bindings: Awaited<ReturnType<typeof $$render_8a8626ca>>['bindings'] });
@@ -122,7 +122,7 @@ function $$render_e40e2c10() {
         { svelteHTML.createElement("div", {});             el = svelteHTML.createElement("div", {});
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_e40e2c10>>['props']; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });

@@ -15,7 +15,7 @@ function $$render_6a78bc66() {
         }
     });
     void xyz;
-    return { props: undefined as any as ({ xyz: string; }), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: { 'default': {  } }, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as ({ xyz: string; }), exports: undefined as any as ({}), bindings: undefined as any as string, slots: { 'default': {  } }, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_6a78bc66;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: __SvnSvelte4SlotedProps<Awaited<ReturnType<typeof $$render_6a78bc66>>['props'], Awaited<ReturnType<typeof $$render_6a78bc66>>['props']>; events: Awaited<ReturnType<typeof $$render_6a78bc66>>['events']; slots: Awaited<ReturnType<typeof $$render_6a78bc66>>['slots']; exports: Awaited<ReturnType<typeof $$render_6a78bc66>>['exports']; bindings: Awaited<ReturnType<typeof $$render_6a78bc66>>['bindings'] });
@@ -33,7 +33,7 @@ function $$render_e40e2c10() {
         {             const __svn_C_46 = __svn_ensure_component(Badge);             new __svn_C_46({ target: __svn_any(), props: {"xyz": "my-css-class"} });
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_e40e2c10>>['props']; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });

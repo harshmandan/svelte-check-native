@@ -45,7 +45,7 @@ function $$render_e40e2c10() {
     void RenameFoo;
     void renamebar;
     void renamebaz;
-    return { props: { ...__svn_ensure_right_props<{exported1: string,exported2?: string,name1?: string,name2: string,renamed1?: string,renamed2: string}>(__svn_any("") as $$Props) } as {Foo?: typeof Foo,bar?: typeof bar,baz?: string,RenamedFoo?: typeof RenameFoo,renamedbar?: typeof renamebar,renamedbaz?: string} & $$Props, events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({ Foo: typeof Foo; bar: typeof bar; baz: string; RenamedFoo: typeof RenameFoo; renamedbar: typeof renamebar; renamedbaz: string; }) };
+    return { props: { ...__svn_ensure_right_props<{exported1: string,exported2?: string,name1?: string,name2: string,renamed1?: string,renamed2: string}>(__svn_any("") as $$Props) } as {Foo?: typeof Foo,bar?: typeof bar,baz?: string,RenamedFoo?: typeof RenameFoo,renamedbar?: typeof renamebar,renamedbaz?: string} & $$Props, exports: undefined as any as ({ Foo: typeof Foo; bar: typeof bar; baz: string; RenamedFoo: typeof RenameFoo; renamedbar: typeof renamebar; renamedbaz: string; }), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_e40e2c10>>['props']; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });

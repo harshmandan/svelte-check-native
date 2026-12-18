@@ -28,7 +28,7 @@ function $$render_e40e2c10() {
         }
     });
     void out;
-    return { props: undefined as any as ({ out?: typeof out; }), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({ out: typeof out; }) };
+    return { props: undefined as any as ({ out?: typeof out; }), exports: undefined as any as ({ out: typeof out; }), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_e40e2c10>>['props']; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });
@@ -42,7 +42,7 @@ function $$render_0afea720() {
         // template type-check body (incremental)
         { svelteHTML.createElement("p", {});         }
     });
-    return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: {} };
+    return { props: /** @type {Record<string, never>} */ ({}), exports: {}, bindings: /** @type {string} */ (''), slots: {}, events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}) };
 }
 $$render_0afea720;
 /** @type {__SvnIsomorphicComponent<__SvnExpand<__SvnPropsAnyFallback<Awaited<ReturnType<typeof $$render_0afea720>>['props']>>, Awaited<ReturnType<typeof $$render_0afea720>>['events'], __SvnExpand<__SvnSlotsAnyFallback<Awaited<ReturnType<typeof $$render_0afea720>>['slots']>>, Awaited<ReturnType<typeof $$render_0afea720>>['exports'], Awaited<ReturnType<typeof $$render_0afea720>>['bindings']>} */

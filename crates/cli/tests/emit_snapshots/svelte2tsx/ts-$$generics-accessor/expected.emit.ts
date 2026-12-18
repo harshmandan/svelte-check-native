@@ -11,7 +11,7 @@ function $$render_e40e2c10/*svn:ignore_start*/<A>/*svn:ignore_end*/() {
         }
     });
     void a;
-    return { props: undefined as any as ({ a: A; }), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({ a: A; }) };
+    return { props: undefined as any as ({ a: A; }), exports: undefined as any as ({ a: A; }), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 declare class __svn_Render_e40e2c10<A> {

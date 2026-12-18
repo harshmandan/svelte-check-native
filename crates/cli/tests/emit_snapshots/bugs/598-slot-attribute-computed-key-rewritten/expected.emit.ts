@@ -15,7 +15,7 @@ function $$render_895078c7() {
             Input;
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_895078c7;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_895078c7>>['props']; events: Awaited<ReturnType<typeof $$render_895078c7>>['events']; slots: Awaited<ReturnType<typeof $$render_895078c7>>['slots']; exports: Awaited<ReturnType<typeof $$render_895078c7>>['exports']; bindings: Awaited<ReturnType<typeof $$render_895078c7>>['bindings'] });
@@ -40,7 +40,7 @@ function $$render_e40e2c10() {
     });
     void items;
     void map;
-    return { props: undefined as any as ({ items: { id: string }[]; map: Record<string, number>; }), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: { 'default': { v: (map[__svn_unwrap_arr(items).id]), w: (map[i + 1]), x: (map?.[__svn_unwrap_arr(items).id]) } }, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as ({ items: { id: string }[]; map: Record<string, number>; }), exports: undefined as any as ({}), bindings: undefined as any as string, slots: { 'default': { v: (map[__svn_unwrap_arr(items).id]), w: (map[i + 1]), x: (map?.[__svn_unwrap_arr(items).id]) } }, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: __SvnSvelte4SlotedProps<Awaited<ReturnType<typeof $$render_e40e2c10>>['props'], Awaited<ReturnType<typeof $$render_e40e2c10>>['props']>; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });

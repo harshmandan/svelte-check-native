@@ -11,7 +11,7 @@ function $$render_ebbf9128() {
         }
     });
     void item;
-    return { props: undefined as any as ({ item?: { a: boolean; b: string }; }), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: { 'default': { item: (item) } }, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as ({ item?: { a: boolean; b: string }; }), exports: undefined as any as ({}), bindings: undefined as any as string, slots: { 'default': { item: (item) } }, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_ebbf9128;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: __SvnSvelte4SlotedProps<Awaited<ReturnType<typeof $$render_ebbf9128>>['props'], Awaited<ReturnType<typeof $$render_ebbf9128>>['props']>; events: Awaited<ReturnType<typeof $$render_ebbf9128>>['events']; slots: Awaited<ReturnType<typeof $$render_ebbf9128>>['slots']; exports: Awaited<ReturnType<typeof $$render_ebbf9128>>['exports']; bindings: Awaited<ReturnType<typeof $$render_ebbf9128>>['bindings'] });
@@ -35,7 +35,7 @@ function $$render_e40e2c10() {
             Inner;
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_e40e2c10>>['props']; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });

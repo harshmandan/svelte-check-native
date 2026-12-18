@@ -8,7 +8,7 @@ function $$render_bd9efed1() {
             __svn_create_slot("default", {  });
         }
     });
-    return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: { 'default': {  } }, bindings: /** @type {string} */ (''), exports: {} };
+    return { props: /** @type {Record<string, never>} */ ({}), exports: {}, bindings: /** @type {string} */ (''), slots: { 'default': {  } }, events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}) };
 }
 $$render_bd9efed1;
 /** @type {__SvnIsomorphicComponent<__SvnSvelte4SlotedProps<__SvnExpand<__SvnPropsAnyFallback<Awaited<ReturnType<typeof $$render_bd9efed1>>['props']>>, __SvnExpand<__SvnPropsAnyFallback<Awaited<ReturnType<typeof $$render_bd9efed1>>['props']>>>, Awaited<ReturnType<typeof $$render_bd9efed1>>['events'], __SvnExpand<__SvnSlotsAnyFallback<Awaited<ReturnType<typeof $$render_bd9efed1>>['slots']>>, Awaited<ReturnType<typeof $$render_bd9efed1>>['exports'], Awaited<ReturnType<typeof $$render_bd9efed1>>['bindings']>} */
@@ -26,7 +26,7 @@ function $$render_65aa230b() {
             __svn_create_slot("default", { thing: (42) });
         }
     });
-    return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: { 'default': { thing: (42) } }, bindings: /** @type {string} */ (''), exports: {} };
+    return { props: /** @type {Record<string, never>} */ ({}), exports: {}, bindings: /** @type {string} */ (''), slots: { 'default': { thing: (42) } }, events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}) };
 }
 $$render_65aa230b;
 /** @type {__SvnIsomorphicComponent<__SvnSvelte4SlotedProps<__SvnExpand<__SvnPropsAnyFallback<Awaited<ReturnType<typeof $$render_65aa230b>>['props']>>, __SvnExpand<__SvnPropsAnyFallback<Awaited<ReturnType<typeof $$render_65aa230b>>['props']>>>, Awaited<ReturnType<typeof $$render_65aa230b>>['events'], __SvnExpand<__SvnSlotsAnyFallback<Awaited<ReturnType<typeof $$render_65aa230b>>['slots']>>, Awaited<ReturnType<typeof $$render_65aa230b>>['exports'], Awaited<ReturnType<typeof $$render_65aa230b>>['bindings']>} */
@@ -47,7 +47,7 @@ function $$render_74f92bad() {
             __svn_create_slot("default", {  });
         }
     });
-    return { props: /** @type {Record<string, never>} */ ({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: { 'x': { thing: ("hello") }, 'default': {  } }, bindings: /** @type {string} */ (''), exports: {} };
+    return { props: /** @type {Record<string, never>} */ ({}), exports: {}, bindings: /** @type {string} */ (''), slots: { 'x': { thing: ("hello") }, 'default': {  } }, events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}) };
 }
 $$render_74f92bad;
 /** @type {__SvnIsomorphicComponent<__SvnSvelte4SlotedProps<__SvnExpand<__SvnPropsAnyFallback<Awaited<ReturnType<typeof $$render_74f92bad>>['props']>>, __SvnExpand<__SvnPropsAnyFallback<Awaited<ReturnType<typeof $$render_74f92bad>>['props']>>>, Awaited<ReturnType<typeof $$render_74f92bad>>['events'], __SvnExpand<__SvnSlotsAnyFallback<Awaited<ReturnType<typeof $$render_74f92bad>>['slots']>>, Awaited<ReturnType<typeof $$render_74f92bad>>['exports'], Awaited<ReturnType<typeof $$render_74f92bad>>['bindings']>} */
@@ -83,7 +83,7 @@ function $$render_e40e2c10() {
             Wrapper;
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: { 'default': { a: ((__svn_instance_of(Wrapper).$$slot_def['x'].thing)) } }, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: { 'default': { a: ((__svn_instance_of(Wrapper).$$slot_def['x'].thing)) } }, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: __SvnSvelte4SlotedProps<Awaited<ReturnType<typeof $$render_e40e2c10>>['props'], Awaited<ReturnType<typeof $$render_e40e2c10>>['props']>; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });

@@ -343,13 +343,10 @@ pub(crate) fn emit_render_body_return(
         let bindings_field = build_bindings_field(props_info, false, runes_mode);
         let _ = write!(
             buf,
-            "    return {{ props: {props_expr}, events: /** @type {{{events_ty}}} */ ({{}}), slots: ",
+            "    return {{ props: {props_expr}, exports: {exports_expr}, bindings: {bindings_field}, slots: ",
         );
         write_slots_field_type(buf.raw_string_mut(), doc.source, slot_defs, false);
-        let _ = writeln!(
-            buf,
-            ", bindings: {bindings_field}, exports: {exports_expr} }};"
-        );
+        let _ = writeln!(buf, ", events: /** @type {{{events_ty}}} */ ({{}}) }};");
         return;
     }
     // TS overlay path. Emit a structured return `{ props, events,
@@ -431,13 +428,10 @@ pub(crate) fn emit_render_body_return(
         };
         let _ = write!(
             buf,
-            "    return {{ props: undefined as any as ({props_ty}), events: undefined as any as {events_field}, slots: ",
+            "    return {{ props: undefined as any as ({props_ty}), exports: undefined as any as ({exports_field}), bindings: {bindings_field}, slots: ",
         );
         write_slots_field(buf.raw_string_mut());
-        let _ = writeln!(
-            buf,
-            ", bindings: {bindings_field}, exports: undefined as any as ({exports_field}) }};",
-        );
+        let _ = writeln!(buf, ", events: undefined as any as {events_field} }};");
         return;
     }
     // No generics. Pick the Props source per priority above. When no
@@ -497,13 +491,10 @@ pub(crate) fn emit_render_body_return(
         };
         let _ = write!(
             buf,
-            ") }} as {others_shape}$$Props, events: undefined as any as {events_field}, slots: ",
+            ") }} as {others_shape}$$Props, exports: undefined as any as ({exports_field}), bindings: {bindings_field}, slots: ",
         );
         write_slots_field(buf.raw_string_mut());
-        let _ = writeln!(
-            buf,
-            ", bindings: {bindings_field}, exports: undefined as any as ({exports_field}) }};",
-        );
+        let _ = writeln!(buf, ", events: undefined as any as {events_field} }};");
         return;
     }
     let props_ty: String = prop_type_source
@@ -511,13 +502,10 @@ pub(crate) fn emit_render_body_return(
         .unwrap_or_else(|| no_props.to_string());
     let _ = write!(
         buf,
-        "    return {{ props: undefined as any as ({props_ty}), events: undefined as any as {events_field}, slots: ",
+        "    return {{ props: undefined as any as ({props_ty}), exports: undefined as any as ({exports_field}), bindings: {bindings_field}, slots: ",
     );
     write_slots_field(buf.raw_string_mut());
-    let _ = writeln!(
-        buf,
-        ", bindings: {bindings_field}, exports: undefined as any as ({exports_field}) }};",
-    );
+    let _ = writeln!(buf, ", events: undefined as any as {events_field} }};");
 }
 
 /// Build the `bindings:` field expression for the render-fn return.

@@ -19,7 +19,7 @@ function $$render_e40e2c10<T>() {
             __svn_create_slot("default", {  });
         }
     });
-    return { props: /** @type {{ b: T }}*/({}), events: /** @type {{}} */ ({}), slots: { 'default': {  } }, bindings: __svn_$$bindings(''), exports: {} };
+    return { props: /** @type {{ b: T }}*/({}), exports: {}, bindings: __svn_$$bindings(''), slots: { 'default': {  } }, events: /** @type {{}} */ ({}) };
 }
 $$render_e40e2c10;
 /** @type {__SvnIsomorphicComponent<__SvnSvelte4SlotedProps<Awaited<ReturnType<typeof $$render_e40e2c10>>['props'], Awaited<ReturnType<typeof $$render_e40e2c10>>['props']>, Awaited<ReturnType<typeof $$render_e40e2c10>>['events'], Awaited<ReturnType<typeof $$render_e40e2c10>>['slots'], Awaited<ReturnType<typeof $$render_e40e2c10>>['exports'], Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings']>} */

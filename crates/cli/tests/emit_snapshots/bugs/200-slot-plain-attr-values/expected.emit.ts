@@ -14,7 +14,7 @@ second line`, count: (1 + 1), good: `prefix ${known} suffix` });
             __svn_create_slot("labeled", { label: `prefix ${missingName} suffix` });
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: { 'header': { tooltip: ("first line\nsecond line"), count: (1 + 1), good: undefined as any as (string) }, 'labeled': { label: undefined as any as (string) } }, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: { 'header': { tooltip: ("first line\nsecond line"), count: (1 + 1), good: undefined as any as (string) }, 'labeled': { label: undefined as any as (string) } }, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_e40e2c10>>['props']; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });

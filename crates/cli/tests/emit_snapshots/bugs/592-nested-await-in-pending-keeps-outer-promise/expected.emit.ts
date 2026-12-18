@@ -17,7 +17,7 @@ function $$render_1d364517() {
             Nested;
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_1d364517;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_1d364517>>['props']; events: Awaited<ReturnType<typeof $$render_1d364517>>['events']; slots: Awaited<ReturnType<typeof $$render_1d364517>>['slots']; exports: Awaited<ReturnType<typeof $$render_1d364517>>['exports']; bindings: Awaited<ReturnType<typeof $$render_1d364517>>['bindings'] });
@@ -52,7 +52,7 @@ function $$render_e40e2c10() {
     });
     void outer;
     void inner;
-    return { props: undefined as any as ({ outer: Promise<{ name: string }>; inner: Promise<number>; }), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: { 'default': { foo: (__svn_unwrap_promise_like(outer)) } }, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as ({ outer: Promise<{ name: string }>; inner: Promise<number>; }), exports: undefined as any as ({}), bindings: undefined as any as string, slots: { 'default': { foo: (__svn_unwrap_promise_like(outer)) } }, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: __SvnSvelte4SlotedProps<Awaited<ReturnType<typeof $$render_e40e2c10>>['props'], Awaited<ReturnType<typeof $$render_e40e2c10>>['props']>; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });

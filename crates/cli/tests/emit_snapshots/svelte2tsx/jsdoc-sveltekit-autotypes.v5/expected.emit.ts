@@ -11,7 +11,7 @@ function $$render_aad4163e() {
     void data;
     void form;
     void snapshot;
-    return { props: /** @type {{ data: any; form: any; snapshot?: typeof snapshot; }} */({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: /** @type {{ snapshot: typeof snapshot; }} */ ({}) };
+    return { props: /** @type {{ data: any; form: any; snapshot?: typeof snapshot; }} */({}), exports: /** @type {{ snapshot: typeof snapshot; }} */ ({}), bindings: /** @type {string} */ (''), slots: {}, events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}) };
 }
 $$render_aad4163e;
 /** @type {__SvnIsomorphicComponent<__SvnExpand<__SvnPropsAnyFallback<Awaited<ReturnType<typeof $$render_aad4163e>>['props']>>, Awaited<ReturnType<typeof $$render_aad4163e>>['events'], __SvnExpand<__SvnSlotsAnyFallback<Awaited<ReturnType<typeof $$render_aad4163e>>['slots']>>, Awaited<ReturnType<typeof $$render_aad4163e>>['exports'], Awaited<ReturnType<typeof $$render_aad4163e>>['bindings']>} */

@@ -12,7 +12,7 @@ function $$render_d01ef561() {
     });
     void test;
     void bar;
-    return { props: /** @type {{ test?: typeof test; bar?: typeof bar; }} */({}), events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}), slots: {}, bindings: /** @type {string} */ (''), exports: /** @type {{ test: typeof test; bar: typeof bar; }} */ ({}) };
+    return { props: /** @type {{ test?: typeof test; bar?: typeof bar; }} */({}), exports: /** @type {{ test: typeof test; bar: typeof bar; }} */ ({}), bindings: /** @type {string} */ (''), slots: {}, events: /** @type {{ [evt: string]: CustomEvent<any> }} */ ({}) };
 }
 $$render_d01ef561;
 /** @type {__SvnIsomorphicComponent<__SvnExpand<__SvnPropsAnyFallback<Awaited<ReturnType<typeof $$render_d01ef561>>['props']>>, Awaited<ReturnType<typeof $$render_d01ef561>>['events'], __SvnExpand<__SvnSlotsAnyFallback<Awaited<ReturnType<typeof $$render_d01ef561>>['slots']>>, Awaited<ReturnType<typeof $$render_d01ef561>>['exports'], Awaited<ReturnType<typeof $$render_d01ef561>>['bindings']>} */
@@ -37,7 +37,7 @@ function $$render_e40e2c10() {
         {             const __svn_C_d3 = __svn_ensure_component(Child);             new __svn_C_d3({ target: __svn_any(), props: {} });
         }
     });
-    return { props: undefined as any as (Record<string, never>), events: undefined as any as { [evt: string]: CustomEvent<any> }, slots: undefined as any as {}, bindings: undefined as any as string, exports: undefined as any as ({}) };
+    return { props: undefined as any as (Record<string, never>), exports: undefined as any as ({}), bindings: undefined as any as string, slots: undefined as any as {}, events: undefined as any as { [evt: string]: CustomEvent<any> } };
 }
 $$render_e40e2c10;
 const __svn_component_default = __svn_isomorphic_component(null as any as { props: Awaited<ReturnType<typeof $$render_e40e2c10>>['props']; events: Awaited<ReturnType<typeof $$render_e40e2c10>>['events']; slots: Awaited<ReturnType<typeof $$render_e40e2c10>>['slots']; exports: Awaited<ReturnType<typeof $$render_e40e2c10>>['exports']; bindings: Awaited<ReturnType<typeof $$render_e40e2c10>>['bindings'] });

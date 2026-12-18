@@ -601,6 +601,32 @@ svelte-check's own install location. Cases we can't pass are listed in
 or as a `gap` still to follow; a listed case that passes fails the
 suite. Watch-mode cases are not compared.
 
+**The content mapper's code — `mapper_parity`, `upstream_mapper_host`.**
+Two more gates for the TypeScript 7.1 mode, on what our mapper hands
+TypeScript rather than on what the check prints. `mapper_parity` runs
+`scripts/diff-mapper.mjs`: svelte-check's mapper and ours are started
+as TypeScript starts them and asked for every sample component, and
+the script compares where the type declarations live (module scope or
+the render function) and what the default export is annotated with,
+once without and once with `isolatedDeclarations`. Decided
+differences go in `scripts/diff-mapper-allow.json` (there are none).
+`upstream_mapper_host` runs upstream's own mapper tests
+(`typescript-content-mapper/test/host.test.mjs`, plain `tsc` with the
+mapper) against our mapper; `upstream_mapper_host/expected-failures.json`
+lists the cases that need more than the mapper's code. When a
+mapper-mode diagnostic differs from upstream, `node
+scripts/diff-mapper.mjs <name-part>` with `OUT=<dir>` writes both
+sides' full text to compare.
+
+The 7.1 mode fixture suite (`bug_fixtures_ts7`) compares each fixture
+with svelte-check three times: as it is, with `declaration` on, and
+with `declaration` and `isolatedDeclarations` on. TypeScript only
+reports declaration problems for a program without semantic errors, so
+a problem it counts in generated code (one our check would drop) hides
+them all; the mapper sends TypeScript the ignore ranges for that
+reason, and the `declaration` variant is what notices when one is
+missing.
+
 **Discovery (not tests).** Real-world repos in `bench/` are _not_
 part of `cargo test`. They're used interactively to find bug classes
 that get extracted into new `bug_fixtures/<NN>-*` entries and locked

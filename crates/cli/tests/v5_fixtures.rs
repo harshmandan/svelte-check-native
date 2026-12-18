@@ -92,7 +92,9 @@ fn v5_fixtures_suite() {
     // compiler rejects that with `experimental_async` unless the
     // project enables `experimental.async`, which these bare samples
     // cannot, so it counts as a failure here while matching upstream.
-    const MAX_FAILED: usize = 16;
+    // `imports-no-semicolon-hoisted-props.v5` imports `./a` and `./b`,
+    // which the sample does not have: two "Cannot find module" errors.
+    const MAX_FAILED: usize = 17;
     assert!(
         passed >= MIN_PASSED,
         "v5 fixture pass count regressed: got {passed}, baseline is {MIN_PASSED}.\n\

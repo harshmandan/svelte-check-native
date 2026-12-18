@@ -1985,7 +1985,16 @@ fn emit_document_with_render_name(
     let rejected_by_svelte2tsx =
         svelte2tsx_rejects::svelte2tsx_rejects(doc, fragment, parsed_instance, parsed_module);
     let conversion_error = rejected_by_svelte2tsx
-        .then(|| svelte2tsx_rejects::module_script_error(doc, fragment, parsed_module))
+        .then(|| {
+            svelte2tsx_rejects::module_script_error(doc, fragment, parsed_module).or_else(|| {
+                svelte2tsx_rejects::instance_script_error(
+                    doc,
+                    fragment,
+                    parsed_instance,
+                    parsed_module,
+                )
+            })
+        })
         .flatten();
     EmitOutput {
         typescript: out,

@@ -471,6 +471,37 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         });
     }
 
+    // The mapper passes on what svelte2tsx throws. For a component the
+    // compiler's parser rejects that is the compiler's own error, which
+    // the project's compiler is asked for: its place and its wording.
+    let rejected: Vec<(PathBuf, String)> = {
+        let mut seen = HashSet::new();
+        mapper_problems
+            .iter()
+            .filter(|p| seen.insert(p.source_path.clone()))
+            .filter_map(|p| {
+                Some((
+                    p.source_path.clone(),
+                    std::fs::read_to_string(&p.source_path).ok()?,
+                ))
+            })
+            .collect()
+    };
+    if let Ok(answers) = svn_svelte_compiler::rejections(check.workspace, &rejected, false) {
+        for (path, answer) in answers {
+            let Some(error) = answer.parse_error else {
+                continue;
+            };
+            for problem in mapper_problems.iter_mut().filter(|p| p.source_path == path) {
+                // The compiler's lines are 1-based, its columns 0-based.
+                problem.line = error.start.line;
+                problem.column = error.start.column.saturating_add(1);
+                problem.end_line = problem.line;
+                problem.end_column = problem.column + 1;
+                problem.message = error.message.clone();
+            }
+        }
+    }
     // The mapper's error for a component it could not convert is
     // reported as TypeScript's, unless the Svelte compiler reports the
     // same error at the same place (`isDuplicateSvelteError`): its

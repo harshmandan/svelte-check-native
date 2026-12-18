@@ -86,6 +86,7 @@ pub(crate) fn svelte2tsx_rejects(
             program: &instance.program,
             generics_attr: doc.instance_script.as_ref().is_some_and(has_generics_attr),
             rejected: false,
+            error: None,
         };
         probe.visit_program(&instance.program);
         if probe.rejected {
@@ -93,6 +94,38 @@ pub(crate) fn svelte2tsx_rejects(
         }
     }
     false
+}
+
+/// svelte2tsx's error for an instance script it refuses, where it gives
+/// the error a range: an event named by something it cannot read
+/// (`ComponentEvents.ts` `throwError`), at that name. `None` when the
+/// template or the module script is what it throws on first, or when
+/// what it throws names no place (a `$$Generic` it rejects, an
+/// `export *`).
+pub(crate) fn instance_script_error(
+    doc: &Document<'_>,
+    fragment: &Fragment,
+    parsed_instance: Option<&ParsedScript<'_>>,
+    parsed_module: Option<&ParsedScript<'_>>,
+) -> Option<ConversionError> {
+    if svelte2tsx_rejects(doc, fragment, None, parsed_module) {
+        return None;
+    }
+    let script = doc.instance_script.as_ref()?;
+    let instance = parsed_instance?;
+    let mut probe = InstanceProbe {
+        program: &instance.program,
+        generics_attr: has_generics_attr(script),
+        rejected: false,
+        error: None,
+    };
+    probe.visit_program(&instance.program);
+    let base = script.content_range.start;
+    probe.error.map(|error| ConversionError {
+        start: base + error.start,
+        end: base + error.end,
+        message: error.message,
+    })
 }
 
 /// The error svelte2tsx throws for a component it refuses to convert,
@@ -448,6 +481,9 @@ struct InstanceProbe<'p, 'a> {
     program: &'p Program<'a>,
     generics_attr: bool,
     rejected: bool,
+    /// The error of the first rejection, when svelte2tsx gives it a
+    /// range (offsets into the script).
+    error: Option<ConversionError>,
 }
 
 impl<'a> Visit<'a> for InstanceProbe<'_, 'a> {
@@ -471,16 +507,14 @@ impl<'a> Visit<'a> for InstanceProbe<'_, 'a> {
                     .collect(),
                 _ => Vec::new(),
             };
-            if members.into_iter().any(|m| !self.event_name_ok(m)) {
-                self.rejected = true;
-            }
+            self.check_event_names(members);
         }
         walk::walk_ts_type_alias_declaration(self, it);
     }
 
     fn visit_ts_interface_declaration(&mut self, it: &TSInterfaceDeclaration<'a>) {
-        if it.id.name == "$$Events" && it.body.body.iter().any(|m| !self.event_name_ok(m)) {
-            self.rejected = true;
+        if it.id.name == "$$Events" {
+            self.check_event_names(it.body.body.iter().collect());
         }
         walk::walk_ts_interface_declaration(self, it);
     }
@@ -492,9 +526,8 @@ impl<'a> Visit<'a> for InstanceProbe<'_, 'a> {
             && self.event_dispatcher_import() == Some(callee.name.as_str())
             && let Some(TSType::TSTypeLiteral(lit)) =
                 call.type_arguments.as_ref().and_then(|t| t.params.first())
-            && lit.members.iter().any(|m| !self.event_name_ok(m))
         {
-            self.rejected = true;
+            self.check_event_names(lit.members.iter().collect());
         }
         walk::walk_variable_declarator(self, it);
     }
@@ -530,6 +563,41 @@ impl InstanceProbe<'_, '_> {
                     _ => None,
                 })
         })
+    }
+
+    /// Reject the script at the first member whose event svelte2tsx
+    /// cannot name, with its error on that name: for a computed name,
+    /// the brackets included.
+    fn check_event_names(&mut self, members: Vec<&TSSignature<'_>>) {
+        let Some(TSSignature::TSPropertySignature(prop)) =
+            members.into_iter().find(|m| !self.event_name_ok(m))
+        else {
+            return;
+        };
+        if !self.rejected {
+            use oxc_span::GetSpan;
+            let text = self.program.source_text;
+            let key = prop.key.span();
+            let (mut start, mut end) = (key.start as usize, key.end as usize);
+            if text[..start].trim_end().ends_with('[') {
+                if let Some(open) = text[..start].rfind('[') {
+                    start = open;
+                }
+                if let Some(close) = text[end..].find(']') {
+                    end += close + 1;
+                }
+            }
+            self.error = Some(ConversionError {
+                start: start as u32,
+                end: end as u32,
+                message: "The ComponentEvents interface can only have properties of type \
+                          Identifier, StringLiteral or ComputedPropertyName. In case of \
+                          ComputedPropertyName, it must be a const declared within the component \
+                          and initialized with a string."
+                    .into(),
+            });
+        }
+        self.rejected = true;
     }
 
     /// Can upstream name the event a `$$Events` member declares? Only

@@ -543,6 +543,10 @@ pub(crate) struct VirtualCode {
     /// svelte2tsx failed, and why: the mapper reports it as a diagnostic
     /// — `(original start, length, message)`.
     pub parse_failure: Option<(u32, u32, String)>,
+    /// svelte2tsx breaks on the component with an error that names no
+    /// place in it. svelte-check's mapper passes such an error on, and
+    /// TypeScript reports that the mapper failed on the file.
+    pub crashed: bool,
 }
 
 /// A component's virtual text: the shim references, then the emitted
@@ -565,28 +569,48 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
     let loose_fatal = section_errors
         .iter()
         .chain(&template_errors)
-        .any(svn_parser::ParseError::is_fatal);
+        .any(svn_parser::ParseError::compiler_rejects);
     let loose_fatal = loose_fatal
         || svn_lint::script_tag_rejected(&doc)
-        || svn_lint::template_structure_rejected(&fragment, source);
+        || svn_lint::template_parse_rejected(&fragment, source);
     let summary = svn_analyze::walk_template(&fragment, source);
     let mut emitted = svn_emit::emit_document_with_lang(&doc, &fragment, &summary, file, is_ts);
     if loose_fatal || emitted.rejected_by_svelte2tsx {
-        // The parse error, where our parser has one; else the file start.
-        let failure = section_errors
+        // The parse error, where our parser has one (the check asks the
+        // compiler itself for its place and wording); else the error
+        // svelte2tsx raises with a range of its own. Without either,
+        // svelte2tsx breaks on the component.
+        let parse_error = section_errors
             .iter()
             .chain(&template_errors)
-            .find(|e| e.is_fatal())
-            .map_or(
-                (0, 0, "svelte2tsx could not read this component".to_string()),
-                |e| {
-                    (
-                        e.range().start,
-                        e.range().end - e.range().start,
-                        e.to_string(),
-                    )
-                },
-            );
+            .find(|e| e.compiler_rejects())
+            .map(|e| {
+                (
+                    e.range().start,
+                    e.range().end - e.range().start,
+                    e.to_string(),
+                )
+            });
+        let conversion_error = emitted
+            .conversion_error
+            .as_ref()
+            .map(|e| (e.start, e.end.saturating_sub(e.start), e.message.clone()));
+        let failure = match parse_error.or(conversion_error) {
+            Some(failure) => failure,
+            None if loose_fatal => (0, 0, "svelte2tsx could not read this component".to_string()),
+            None => {
+                return (
+                    Some(VirtualCode {
+                        text: String::new(),
+                        mappings: Vec::new(),
+                        ignored_script: None,
+                        parse_failure: None,
+                        crashed: true,
+                    }),
+                    is_ts,
+                );
+            }
+        };
         // A component the compiler's parser rejects is read the way the
         // mapper's fallback reads it, with svelte2tsx's tag pattern.
         let (script, is_ts) = if loose_fatal {
@@ -604,6 +628,7 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
                 mappings: Vec::new(),
                 ignored_script: None,
                 parse_failure: Some(failure),
+                crashed: false,
             },
             Some(content) => {
                 let start = content.start;
@@ -617,6 +642,7 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
                     },
                     ignored_script: (len > 0).then_some((start, len)),
                     parse_failure: Some(failure),
+                    crashed: false,
                 }
             }
         };
@@ -637,17 +663,23 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
             mappings: maps,
             ignored_script: None,
             parse_failure: None,
+            crashed: false,
         }),
         is_ts,
     )
 }
 
-fn transform(file: &Path, source: &str, shims: &str) -> Value {
+fn transform(file: &Path, source: &str, shims: &str) -> Result<Value, String> {
     let (code, is_ts) = virtual_code(file, source, shims);
     let extension = if is_ts { ".ts" } else { ".js" };
     let Some(code) = code else {
-        return json!({ "text": "", "extension": extension, "mappings": [], "diagnostics": [] });
+        return Ok(
+            json!({ "text": "", "extension": extension, "mappings": [], "diagnostics": [] }),
+        );
     };
+    if code.crashed {
+        return Err("svelte2tsx cannot convert this component".to_string());
+    }
     let mut result = json!({
         "text": code.text,
         "extension": extension,
@@ -673,7 +705,7 @@ fn transform(file: &Path, source: &str, shims: &str) -> Value {
             "directives": [[start, len, 0, len, 0]],
         });
     }
-    result
+    Ok(result)
 }
 
 /// Whether byte `offset` of a component's virtual text lies inside an
@@ -697,9 +729,16 @@ pub(crate) const SVELTE_MAJOR_ENV: &str = "SVN_MAPPER_SVELTE_MAJOR";
 /// response: TypeScript waits for an answer to every request and closes
 /// the stream only after the last one, so a request left unanswered
 /// would leave both processes waiting on each other forever.
-fn transform_response(id: Value, transform: impl FnOnce() -> Value) -> Value {
+fn transform_response(id: Value, transform: impl FnOnce() -> Result<Value, String>) -> Value {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(transform)) {
-        Ok(result) => json!({"jsonrpc":"2.0","id":id,"result":result}),
+        Ok(Ok(result)) => json!({"jsonrpc":"2.0","id":id,"result":result}),
+        // A component svelte2tsx breaks on: the same answer its mapper
+        // gives, which TypeScript reports as the mapper failing.
+        Ok(Err(message)) => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": { "code": INTERNAL_ERROR, "message": message },
+        }),
         Err(panic) => {
             let message = panic
                 .downcast_ref::<String>()

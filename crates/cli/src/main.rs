@@ -524,9 +524,11 @@ fn run() -> ExitCode {
         None => return ExitCode::from(2),
     };
 
+    let mut typescript7_package = PathBuf::new();
     if ts7_mode {
-        if let Some(code) = set_up_ts7(&own_location, &tsconfig, &output) {
-            return code;
+        match set_up_ts7(&own_location, &tsconfig, &output) {
+            Ok(package) => typescript7_package = package,
+            Err(code) => return code,
         }
     } else if !engine_pinned
         && let Some(problem) = svn_typecheck::ts_version::typescript6_problem(&own_location)
@@ -715,6 +717,7 @@ fn run() -> ExitCode {
             explicit_config: cli.config.as_ref().and(analysed_config.as_deref()),
             include_suggestions: cli.include_suggestions,
             timings: cli.timings,
+            typescript_package: &typescript7_package,
         });
     }
 
@@ -859,11 +862,15 @@ fn validate_ts7_options(
 /// The TypeScript 7 mode's setup (`ts7/index.ts`): Svelte 5 only, the
 /// project's TypeScript 7.1+, and the banner on stderr. Failures are
 /// `SvelteCheckTs7Error`s. The resolved compiler checks the project.
-fn set_up_ts7(own_location: &Path, tsconfig: &Path, output_format: &str) -> Option<ExitCode> {
+fn set_up_ts7(
+    own_location: &Path,
+    tsconfig: &Path,
+    output_format: &str,
+) -> Result<PathBuf, ExitCode> {
     use svn_typecheck::ts_version;
     let failure = |message: &str| {
         output::print_failure(output_format, "SvelteCheckTs7Error", message);
-        Some(ExitCode::from(1))
+        Err(ExitCode::from(1))
     };
     let dir = tsconfig.parent().unwrap_or(tsconfig);
     if let Some(problem) = ts_version::svelte4_problem(dir) {
@@ -891,7 +898,13 @@ fn set_up_ts7(own_location: &Path, tsconfig: &Path, output_format: &str) -> Opti
             ));
         }
     }
-    None
+    // The compiler's package: a content mapper that parses scripts with
+    // TypeScript is told to use this one.
+    Ok(package
+        .package_json
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default())
 }
 
 fn run_debug_paths(workspace: &Path, tsconfig: Option<&Path>) -> ExitCode {

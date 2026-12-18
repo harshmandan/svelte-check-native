@@ -35,6 +35,8 @@ pub(crate) struct Ts7Check<'a> {
     pub include_suggestions: bool,
     /// `--timings`: print how long each phase took.
     pub timings: bool,
+    /// The directory of the TypeScript 7.1 package that checks.
+    pub typescript_package: &'a Path,
 }
 
 /// What a finished run stores for the next one with nothing changed.
@@ -137,12 +139,34 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     let svelte_major = svn_typecheck::workspace_svelte_major(check.workspace)
         .map(|major| major.to_string())
         .unwrap_or_default();
+    // What svelte-check sets for the compiler and the content mappers it
+    // starts (`compilerEnv`, `ts7/index.ts`): the TypeScript a mapper
+    // parses with (unless the caller chose one), no recovery from a
+    // template the parser rejects, and `--config`. Ours reads none of
+    // them; another mapper named in the tsconfig does.
+    let mapper_typescript = std::env::var_os("SVELTE_CONTENT_MAPPER_TYPESCRIPT")
+        .filter(|chosen| !chosen.is_empty())
+        .unwrap_or_else(|| check.typescript_package.as_os_str().to_owned());
     let mapper_env = [
         (
             content_mapper::ROOT_ENV,
             check.workspace.as_os_str().to_owned(),
         ),
         (content_mapper::SVELTE_MAJOR_ENV, svelte_major.into()),
+        ("SVELTE_CONTENT_MAPPER_TYPESCRIPT", mapper_typescript),
+        (
+            "SVELTE_TS_CONTENT_MAPPER_EMIT_ON_TEMPLATE_ERROR",
+            "false".into(),
+        ),
+        (
+            // Empty reads as unset there: an inherited value must not
+            // apply without the flag.
+            "SVELTE_TS_CONTENT_MAPPER_CONFIG",
+            check
+                .explicit_config
+                .map(|config| config.as_os_str().to_owned())
+                .unwrap_or_default(),
+        ),
     ];
     let output = match svn_typecheck::ts7::check(&svn_typecheck::ts7::Ts7Inputs {
         workspace: check.workspace,
@@ -190,7 +214,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         output::print_failure(
             check.output_format,
             TS7_ERROR,
-            &missing_content_mapper(&runs),
+            &missing_content_mapper(&runs, check.tsconfig.parent().unwrap_or(check.workspace)),
         );
         return ExitCode::from(1);
     }
@@ -344,7 +368,10 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         output::print_failure(
             check.output_format,
             TS7_ERROR,
-            &mapper_failure_message(&failures),
+            &mapper_failure_message(
+                &failures,
+                check.tsconfig.parent().unwrap_or(check.workspace),
+            ),
         );
         return ExitCode::from(1);
     }
@@ -1650,7 +1677,8 @@ fn format_failure(
     file: Option<&Path>,
     raw: &svn_typecheck::RawDiagnostic,
 ) -> String {
-    let message = raw.message.replace('\n', "\n  ");
+    // The whole message chain, each line of it under the first.
+    let message = flattened_message(raw).replace('\n', "\n  ");
     let Some(file) = file else {
         return format!("  error TS{}: {message}", raw.code);
     };
@@ -1668,12 +1696,13 @@ fn format_failure(
 /// (`throwIfContentMapperFailed`).
 fn mapper_failure_message(
     failures: &[(PathBuf, Option<PathBuf>, &svn_typecheck::RawDiagnostic)],
+    cwd: &Path,
 ) -> String {
     let mut seen = HashSet::new();
     let mut lines: Vec<String> = Vec::new();
     let mut codes: HashSet<u32> = HashSet::new();
-    for (dir, file, raw) in failures {
-        let line = format_failure(dir, file.as_deref(), raw);
+    for (_, file, raw) in failures {
+        let line = format_failure(cwd, file.as_deref(), raw);
         if seen.insert(line.clone()) {
             codes.insert(raw.code);
             lines.push(line);
@@ -1708,7 +1737,38 @@ fn mapper_failure_message(
 
 /// svelte-check's message when no project maps `.svelte` files
 /// (`missingContentMapperError`).
-fn missing_content_mapper(runs: &[svn_typecheck::ts7::ProjectRun]) -> String {
+fn missing_content_mapper(runs: &[svn_typecheck::ts7::ProjectRun], cwd: &Path) -> String {
+    // What TypeScript said of the projects (an `include` it cannot
+    // read, say) may be why no Svelte file is in a program.
+    let mut seen = HashSet::new();
+    let mut problems: Vec<String> = Vec::new();
+    for run in runs {
+        let project_dir = run.tsconfig.parent().unwrap_or(cwd);
+        for raw in &run.output.diagnostics {
+            if !matches!(raw.severity, svn_typecheck::Severity::Error) {
+                continue;
+            }
+            let file = (!raw.file.as_os_str().is_empty())
+                .then(|| lexical_normalize(&project_dir.join(&raw.file)));
+            let line = format_failure(cwd, file.as_deref(), raw);
+            if seen.insert(line.clone()) {
+                problems.push(line);
+            }
+        }
+    }
+    let total = problems.len();
+    if total > 20 {
+        problems.truncate(20);
+        problems.push(format!("  ... and {} more", total - 20));
+    }
+    let reported = if problems.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\nTypeScript reported these problems:\n{}",
+            problems.join("\n")
+        )
+    };
     let root = runs
         .first()
         .map(|r| r.tsconfig.display().to_string())
@@ -1733,6 +1793,6 @@ fn missing_content_mapper(runs: &[svn_typecheck::ts7::ProjectRun]) -> String {
          - add this to the tsconfig that includes your Svelte files (top level, next to \"compilerOptions\"):\n    \
          \"contentMappers\": [{{ \"package\": \"@sveltejs/ts-content-mapper\" }}]\n  \
          and install the content mapper: npm install --save-dev @sveltejs/ts-content-mapper\n\
-         - or, if this tsconfig isn't meant for Svelte files, point --tsconfig (or --workspace) at the tsconfig that includes your Svelte files\n"
+         - or, if this tsconfig isn't meant for Svelte files, point --tsconfig (or --workspace) at the tsconfig that includes your Svelte files\n{reported}"
     )
 }

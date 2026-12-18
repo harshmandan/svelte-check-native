@@ -12,16 +12,6 @@
       "reason": "Not followed yet."
     },
     {
-      "test": "the content mapper parses with the TypeScript 7 that checks (TS7 as @typescript/native, TS6 as typescript)",
-      "status": "gap",
-      "reason": "Not followed yet."
-    },
-    {
-      "test": "without a content mapper, TypeScript's own config errors are in the failure",
-      "status": "gap",
-      "reason": "Not followed yet."
-    },
-    {
       "test": "each referenced project with its Svelte config, a file in several projects with each of them",
       "status": "gap",
       "reason": "Not followed yet."
@@ -107,11 +97,6 @@
       "reason": "The tsconfig names `@sveltejs/ts-content-mapper` and the package is not installed, so TypeScript cannot start it for svelte-check. We stand in for that package with our own mapper and never load it, so the check runs."
     },
     {
-      "test": "content mapper process cannot be started",
-      "status": "gap",
-      "reason": "Not followed yet."
-    },
-    {
       "test": "content mapper runtime failure is fatal with diagnostic sources default",
       "status": "gap",
       "reason": "Not followed yet."
@@ -128,11 +113,6 @@
     },
     {
       "test": "content mapper runtime failure is fatal with diagnostic sources css",
-      "status": "gap",
-      "reason": "Not followed yet."
-    },
-    {
-      "test": "tsrs without TypeScript 5 or 6: automatic TypeScript 7 support",
       "status": "gap",
       "reason": "Not followed yet."
     },

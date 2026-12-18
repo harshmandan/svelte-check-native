@@ -66,6 +66,9 @@ struct Cli {
     /// read from the inline `sveltekit()` / `svelte()` plugin options when
     /// statically resolvable (SvelteKit 2.62+, svelte/kit#15944); otherwise
     /// it falls back to the `svelte.config`-style default export.
+    /// With TypeScript 7.1+ it applies to the projects in the config
+    /// file's own directory tree, which ignore nearer configs; projects
+    /// outside that tree find their config as without the flag.
     #[arg(long)]
     config: Option<PathBuf>,
 
@@ -145,12 +148,16 @@ struct Cli {
     #[arg(long = "ignore-node-modules-warnings", default_value_t = false)]
     ignore_node_modules_warnings: bool,
 
-    /// Let tsgo keep build info between runs, as upstream's flag does.
+    /// Let TypeScript keep build info between runs, in our cache
+    /// directory (`node_modules/.cache/svelte-check-native`).
     #[arg(long, default_value_t = false)]
     incremental: bool,
 
-    /// Use tsgo. No-op for us — tsgo is always on; accepted for
-    /// upstream-compat.
+    /// Check with TypeScript 7. Always on here, so the flag changes
+    /// nothing: TypeScript 7.1+ (as `typescript`, `@typescript/native`,
+    /// `@typescript/native-preview` or `tsrs`) checks through content
+    /// mappers; TypeScript 7.0 checks generated files and still needs
+    /// TypeScript 5 or 6 as `typescript`.
     #[arg(long, default_value_t = false)]
     tsgo: bool,
 
@@ -535,6 +542,21 @@ fn run() -> ExitCode {
     {
         output::print_failure(&output, "Error", &problem);
         return ExitCode::from(1);
+    }
+    // The generated-source mode's compiler is the one svelte-check's
+    // `--tsgo` picks: from the project before our own location, and
+    // only a package that is what its directory's name says. Where that
+    // finds none (an install that links nothing into `node_modules`),
+    // the wider search of `discover` still runs.
+    if !ts7_mode
+        && !engine_pinned
+        && std::env::var_os("SVN_ENGINE").is_none()
+        && let Some(binary) =
+            svn_typecheck::ts_version::tsgo_typescript(&own_location, &project_dir).and_then(
+                |native| svn_typecheck::discovery::binary_of_package(native.package_json.parent()?),
+            )
+    {
+        svn_typecheck::discovery::set_engine_override(binary);
     }
     if cli.debug_paths {
         return run_debug_paths(&workspace, Some(&tsconfig));

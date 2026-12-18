@@ -6,8 +6,15 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.0]
+
 Follows svelte-check 4.8.1, which checks through TypeScript 7.1's
 content mappers whenever the project's TypeScript 7 is 7.1 or newer.
+
+A major version because a project with TypeScript 7.1 is now checked
+in that mode: its tsconfig needs a `contentMappers` entry, and the mode
+supports Svelte 5 only. Projects on TypeScript 7.0 are checked as
+before.
 
 ### Changed
 
@@ -38,12 +45,14 @@ content mappers whenever the project's TypeScript 7 is 7.1 or newer.
   the run fails where the conversion itself breaks.
 - `import x = require(…)` in a component script moves out of the render
   function with the other imports (svelte2tsx 0.7.65).
-- **In the TypeScript 7.1 mode, a run with nothing changed prints the
-  last run's results** without starting the compiler, as the
-  generated-files mode does (0.03s on a 1,200-component app, against
-  1.9s). The project's config is loaded on Node once per run, not
-  twice, and only when something it depends on changed (a cold run went
-  from 5.0s to 3.1s). `--timings` prints the mode's phases.
+- **Every run in the TypeScript 7.1 mode loads the project's configs
+  and then runs TypeScript**, also when nothing changed since the last
+  run: a config can generate source files or depend on the
+  environment, and TypeScript resolves imports again each time. The
+  configs are loaded on Node once per run, and the same process
+  preprocesses the styles. `--timings` prints the mode's phases. The
+  generated-files mode still prints the last run's results when
+  nothing changed.
 - **The mode reads each project's Svelte config as svelte-check does.**
   `--config` applies to the projects in the config file's directory
   tree; `compilerOptions.accessors` (or `customElement`) makes exported
@@ -82,7 +91,7 @@ content mappers whenever the project's TypeScript 7 is 7.1 or newer.
 ### Tests
 
 - svelte-check's own tests of the mode (`test-ts7.js`) run against this
-  binary. Every case that can apply passes; the eleven that don't are
+  binary. Every case that can apply passes; the nine that don't are
   listed with their reason (watch mode, the TypeScript 6 engine,
   svelte-check's own mapper package and cache directory).
 - Its content mapper's host tests (`host.test.mjs`) run against our

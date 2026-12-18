@@ -1492,6 +1492,38 @@ fn emit_document_with_render_name(
             split.body.insert_str(name_end, &format!("<{arguments}>"));
         }
     }
+    // An alias that stays in the render function is written where
+    // svelte2tsx writes it for the content mapper: in front of the
+    // `$props()` declaration, so TypeScript comes to a problem in it
+    // after the problems of the statements before it, the order it
+    // reports them in. It goes on the declaration's own line, which
+    // keeps every line of the script where it was; an alias of several
+    // lines, or a declaration that does not start its line, keeps the
+    // alias at the top of the function.
+    let alias_in_body: Option<(usize, usize)> = match (&alias_body, split.as_mut()) {
+        (Some(body), Some(split))
+            if util::content_mapper_mode() && is_ts && !alias_at_module && !body.contains('\n') =>
+        {
+            const NAME: &str = "$$ComponentProps";
+            // Where the declaration starts, when it starts its line.
+            let at = split.body.find(NAME).and_then(|annotation| {
+                let line_start = split.body[..annotation].rfind('\n').map_or(0, |at| at + 1);
+                let before = &split.body[line_start..annotation];
+                let declaration = before.trim_start();
+                (["let ", "const ", "var "]
+                    .iter()
+                    .any(|keyword| declaration.starts_with(keyword))
+                    && !before.contains(';'))
+                .then(|| line_start + (before.len() - declaration.len()))
+            });
+            at.map(|at| {
+                let head = "type $$ComponentProps = ";
+                split.body.insert_str(at, &format!("{head}{body};"));
+                (at + head.len(), body.len())
+            })
+        }
+        _ => None,
+    };
     let effective_props_type_text: Option<String> = if alias_body.is_some() {
         Some(match &alias_generics {
             Some((_, arguments)) => format!("$$ComponentProps<{arguments}>"),
@@ -1638,7 +1670,7 @@ fn emit_document_with_render_name(
     // it. The `T` in `<script generics="T">` is the render fn's binder
     // and is in scope here.
     // A JavaScript component gets the alias too (see `should_alias`).
-    if !alias_at_module {
+    if !alias_at_module && alias_in_body.is_none() {
         emit_props_alias(
             &mut buf,
             doc,
@@ -1953,6 +1985,17 @@ fn emit_document_with_render_name(
                 }
             }
             let body_start = buf.raw_string_mut().len();
+            // The props alias written into the body is the user's own
+            // annotation, moved: its text keeps its place in the source.
+            if let (Some((at, len)), Some((start, end))) = (alias_in_body, props_info.type_span) {
+                buf.push_token_map(TokenMapEntry {
+                    overlay_byte_start: (body_start + at) as u32,
+                    overlay_byte_end: (body_start + at + len) as u32,
+                    source_byte_start: instance.content_range.start + start,
+                    source_byte_end: instance.content_range.start + end,
+                    sourcemap_only: false,
+                });
+            }
             buf.append_verbatim(text, doc.source, instance.content_range);
             instance_body = Some(body_start..body_start + text.len());
         }

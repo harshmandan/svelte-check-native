@@ -7,6 +7,7 @@
 //
 // Env:
 //   SVELTE_CHECK_BIN — absolute path to the svelte-check-native binary
+//   GENERATED_SOURCE_COMPILER — the repository's TypeScript 7 compiler
 //
 // Why this exists:
 // Upstream's test-sanity.js is a black-box subprocess test — it only cares
@@ -35,6 +36,30 @@ function isUpstreamSvelteCheckCli(candidate) {
 }
 
 const realExecFileSync = child_process.execFileSync;
+const fs = require('fs');
+const path = require('path');
+
+// Upstream's test exercises the generated-source mode, which svelte-check
+// keeps for TypeScript 7.0 and for its TypeScript 6 engine; from 7.1 it
+// checks through content mappers. For its `--tsgo` cases the test hooks
+// module resolution (`--require <hook>` before the CLI) so that upstream
+// sees a 7.0 that delegates to the installed compiler. Ours gets the same
+// effect from a pinned compiler, which skips the mode switch. The cases
+// that install a stand-in compiler inside their workspace are left alone:
+// that compiler is a 7.0 and has to be the one that runs.
+function cliIndex(args) {
+    let i = 0;
+    while (args[i] === '--require') i += 2;
+    return isUpstreamSvelteCheckCli(args[i]) ? i : -1;
+}
+function withGeneratedSourceCompiler(cliArgs, opts) {
+    const at = cliArgs.indexOf('--workspace');
+    const cwd = (opts && opts.cwd) || process.cwd();
+    const workspace = at === -1 ? cwd : path.resolve(cwd, cliArgs[at + 1]);
+    const ownCompiler = path.join(workspace, 'node_modules', '@typescript', 'native');
+    if (fs.existsSync(ownCompiler) || !process.env.GENERATED_SOURCE_COMPILER) return opts;
+    return { ...opts, env: { ...opts.env, TSGO_BIN: process.env.GENERATED_SOURCE_COMPILER } };
+}
 
 /** Did the caller ask for the child's stderr to be piped back to it? */
 function capturesStderr(opts) {
@@ -58,11 +83,16 @@ child_process.execFileSync = function patchedExecFileSync(file, args, opts) {
     if (
         (file === 'node' || file === 'node.exe') &&
         Array.isArray(args) &&
-        args.length > 0 &&
-        isUpstreamSvelteCheckCli(args[0])
+        cliIndex(args) !== -1
     ) {
+        const cliArgs = args.slice(cliIndex(args) + 1);
         try {
-            return realExecFileSync.call(this, OUR_BIN, args.slice(1), blankAgentEnv(opts));
+            return realExecFileSync.call(
+                this,
+                OUR_BIN,
+                cliArgs,
+                withGeneratedSourceCompiler(cliArgs, blankAgentEnv(opts))
+            );
         } catch (err) {
             // svelte-check exits 1 when diagnostics exist — `err.stdout` is
             // populated and upstream's own catch parses it. Re-throw so that

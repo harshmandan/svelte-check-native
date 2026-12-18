@@ -14,6 +14,8 @@
 // Tests are allowed to panic loudly on setup failures.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+mod support;
+
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -47,6 +49,10 @@ fn upstream_sanity_suite() {
             test_script.to_str().expect("test path must be utf-8"),
         ])
         .env("SVELTE_CHECK_BIN", bin)
+        .env(
+            "GENERATED_SOURCE_COMPILER",
+            support::generated_source_compiler(),
+        )
         .current_dir(cwd)
         .output()
     {

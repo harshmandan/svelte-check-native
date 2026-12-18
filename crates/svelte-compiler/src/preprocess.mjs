@@ -52,7 +52,7 @@ function encode(value, depth) {
 // Every module this process loads, config imports included.
 const loadedFiles = new Set();
 const { registerHooks } = await import('node:module');
-const canRecord = typeof registerHooks === 'function';
+const canRecord = input.recordInputs && typeof registerHooks === 'function';
 if (canRecord) {
     registerHooks({
         load(url, context, nextLoad) {
@@ -64,7 +64,7 @@ if (canRecord) {
 // And every file read through `fs`, which a preprocessor may do without
 // listing it in its dependencies (a file it failed on, say).
 const readFiles = new Set();
-{
+if (canRecord) {
     const fsc = nodeRequire('node:fs');
     const recorded = (read) =>
         function (file, ...rest) {
@@ -230,104 +230,55 @@ async function loadConfigs(asked) {
         }
     }
 }
-// Every `.svelte` file below a directory, `node_modules` and dot
-// directories left out.
-function svelteFilesBelow(directory, found = []) {
-    let entries = [];
-    try {
-        entries = fs.readdirSync(directory, { withFileTypes: true });
-    } catch {}
-    for (const entry of entries) {
-        if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
-        const full = path.join(directory, entry.name);
-        if (entry.isDirectory()) svelteFilesBelow(full, found);
-        else if (entry.name.endsWith('.svelte')) found.push(full);
-    }
-    return found;
-}
-// The `.svelte` files of the installed packages that ship Svelte
-// components (they depend on `svelte`, or have a `svelte` entry), in
-// every `node_modules` from a directory upwards: a program can include
-// those too.
-function svelteFilesOfPackages(directory) {
-    const found = [];
-    const seen = new Set();
-    const packageOf = (dir) => {
-        let real;
-        try {
-            real = fs.realpathSync(dir);
-        } catch {
-            return;
-        }
-        if (seen.has(real)) return;
-        seen.add(real);
-        let manifest;
-        try {
-            manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
-        } catch {
-            return;
-        }
-        const ships =
-            manifest.svelte !== undefined ||
-            manifest.peerDependencies?.svelte !== undefined ||
-            manifest.dependencies?.svelte !== undefined;
-        // Under the path the program reads them from, not the store's.
-        if (ships) svelteFilesBelow(dir, found);
-    };
-    for (let dir = directory; ; dir = path.dirname(dir)) {
-        const modules = path.join(dir, 'node_modules');
-        let entries = [];
-        try {
-            entries = fs.readdirSync(modules, { withFileTypes: true });
-        } catch {}
-        for (const entry of entries) {
-            if (entry.name.startsWith('.')) continue;
-            const full = path.join(modules, entry.name);
-            if (entry.name.startsWith('@')) {
-                let scoped = [];
-                try {
-                    scoped = fs.readdirSync(full);
-                } catch {}
-                for (const name of scoped) packageOf(path.join(full, name));
-            } else {
-                packageOf(full);
-            }
-        }
-        if (dir === path.dirname(dir)) break;
-    }
-    return found;
-}
-// `compilerOptions.customElement` may be a function of the file name
-// (Svelte 5), which svelte-check's content mapper asks for each
-// component it converts when `accessors` is not set. The function
-// cannot leave this process, so it is asked here for every component
-// below the directory and in the installed component packages, and the
-// ones it says yes for are listed. The answer depends on which files
-// exist, so it is not kept between runs.
-function customElementFiles(directory, f) {
+// Keep functions in their original config context. Only TypeScript knows
+// which files are transformed (including imported and symlinked files).
+// Each connection carries one JSON string and receives one boolean byte.
+const servers = [];
+async function customElementSocket(f) {
     const options = f.config?.config?.compilerOptions;
-    if (typeof options?.accessors === 'boolean' || typeof options?.customElement !== 'function') {
-        return null;
-    }
-    return [...svelteFilesBelow(directory), ...svelteFilesOfPackages(directory)].filter((filename) => {
-        try {
-            return !!options.customElement({ filename });
-        } catch {
-            return false;
-        }
+    if (
+        !request.more ||
+        options?.accessors !== undefined ||
+        typeof options?.customElement !== 'function'
+    ) return null;
+    const { customElement } = options;
+    const { createServer } = await import('node:net');
+    const endpoint = process.platform === 'win32'
+        ? String.raw`\\.\pipe\svn-${nodeRequire('node:crypto').randomUUID()}`
+        : path.join(request.socketDir, String(servers.length));
+    const server = createServer((socket) => {
+        socket.on('error', () => socket.destroy());
+        socket.setEncoding('utf8');
+        let text = '';
+        socket.on('data', (chunk) => {
+            text += chunk;
+            if (!text.endsWith('\n')) return;
+            let enabled = false;
+            try {
+                enabled = !!customElement({ filename: JSON.parse(text) });
+            } catch {
+                // getAccessors treats a throwing callback as unset.
+            }
+            socket.end(enabled ? '1' : '0');
+        });
     });
+    await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(endpoint, resolve);
+    });
+    servers.push(server);
+    return endpoint;
 }
+
 async function directoryFacts(asked) {
     const found = [];
     for (const directory of asked) {
         const f = await facts(directory);
-        const perFile = customElementFiles(directory, f);
         found.push({
             configured: f.configured,
             styles: stylesFor(f).length > 0,
             config: f.config,
-            customElementFiles: perFile ?? [],
-            uncacheable: perFile !== null,
+            customElementSocket: await customElementSocket(f),
             error: f.error,
             dependencies: f.dependencies,
         });
@@ -342,12 +293,14 @@ process.stdout.write(
     '\n\u0001svn-configs-loaded' +
         (request.more
             ? ':' +
-              JSON.stringify(directories.map(({ dependencies, uncacheable, ...known }) => known))
+              JSON.stringify(directories.map(({ dependencies, ...known }) => known))
             : '') +
         '\n'
 );
 if (request.more) {
     const second = (await nextRequest()) ?? { directories: [], components: [] };
+    for (const server of servers) server.close();
+    request.more = false;
     await loadConfigs(second);
     directories.push(...(await directoryFacts(second.directories)));
     request.components = [...request.components, ...second.components];
@@ -403,12 +356,11 @@ for (const { filename, source, directory } of request.components) {
 // through any of them.
 const all = filesSoFar();
 for (const d of directories) {
-    d.files = d.uncacheable ? null : all && withDependencies(all, d.dependencies);
+    d.files = all && withDependencies(all, d.dependencies);
 }
 for (const c of components) c.files = all && withDependencies(all, c.dependencies);
 for (const d of directories) {
     delete d.dependencies;
-    delete d.uncacheable;
 }
 for (const c of components) delete c.dependencies;
 

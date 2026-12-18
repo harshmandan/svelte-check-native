@@ -56,7 +56,9 @@ These are svelte-check's own rules for the mode.
 - **`isolatedDeclarations`.** A component's default export is annotated with its type wherever the source alone says what that is: typed `$props()`, exports with declared types or annotated signatures, one typed event dispatcher, slots without props. TypeScript reports the components that could not be annotated (TS9010).
 - **A component that can't be converted** is reported with the parser's error. Where the conversion itself breaks, the whole run fails and names the file.
 
-`--incremental` is accepted and keeps TypeScript's build info in the checker's cache.
+Every invocation loads project configs before starting TypeScript. A config can generate source files, depend on the environment or change a style preprocessor. When `customElement` is a function, the mapper asks the running config process about each component TypeScript actually transforms, including imports outside `include`.
+
+`--incremental` keeps TypeScript's build info in the checker's cache. TypeScript still runs on every invocation so it can resolve imports again. [See the measured cost](./benchmarks.md#typescript-71-mapper-mode).
 
 ## Known limits
 

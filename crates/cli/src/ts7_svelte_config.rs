@@ -76,15 +76,13 @@ pub(crate) fn from_facts(
 
 /// What of a project's Svelte config the content mapper's code depends
 /// on, as svelte-check's mapper reads it.
-#[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct MapperOptions {
     /// `getAccessors`: `compilerOptions.accessors` when it is set, else
     /// `customElement`, whose components have accessors.
     pub accessors: bool,
-    /// `customElement` as a function of the file name: the components
-    /// it says yes for.
-    #[serde(rename = "customElementFiles")]
-    pub custom_element_files: Vec<PathBuf>,
+    /// Endpoint for the live customElement callback, if any.
+    pub custom_element_socket: Option<String>,
     /// `compilerOptions.namespace` is `foreign`: attribute names keep
     /// their case.
     pub foreign: bool,
@@ -110,7 +108,7 @@ pub(crate) fn mapper_options(facts: &svn_svelte_compiler::ConfigFacts) -> Mapper
             (_, Some(OptionValue::Bool(custom_element))) => *custom_element,
             _ => false,
         },
-        custom_element_files: facts.custom_element_files.clone(),
+        custom_element_socket: facts.custom_element_socket.clone(),
         foreign: matches!(entry("namespace"), Some(OptionValue::Str(namespace)) if namespace == "foreign"),
     }
 }

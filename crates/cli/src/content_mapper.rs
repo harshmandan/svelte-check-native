@@ -1172,21 +1172,29 @@ pub(crate) fn in_ignore_region(text: &str, offset: usize) -> bool {
 /// there is no `svelte` install).
 pub(crate) const ROOT_ENV: &str = "SVN_MAPPER_ROOT";
 pub(crate) const SVELTE_MAJOR_ENV: &str = "SVN_MAPPER_SVELTE_MAJOR";
-/// What the virtual code depends on in each project's Svelte config, as
-/// a JSON object from the tsconfig's directory to
-/// `ts7_svelte_config::MapperOptions`. The check loads the configs
-/// (they are code, run by Node) before it starts TypeScript.
-pub(crate) const CONFIGS_ENV: &str = "SVN_MAPPER_CONFIGS";
+/// A private file shared with the parent, so the environment stays bounded
+/// regardless of the number of projects or components.
+pub(crate) const CONFIGS_ENV: &str = "SVN_MAPPER_CONFIG_FILE";
 
-/// One project's entry of [`CONFIGS_ENV`].
-#[derive(Debug, Default, serde::Deserialize)]
-struct ConfigOptions {
-    #[serde(default)]
-    accessors: bool,
-    #[serde(default, rename = "customElementFiles")]
-    custom_element_files: std::collections::HashSet<std::path::PathBuf>,
-    #[serde(default)]
-    foreign: bool,
+type ConfigOptions = crate::ts7_svelte_config::MapperOptions;
+
+fn custom_element(endpoint: &str, file: &str) -> std::io::Result<bool> {
+    use std::io::Read;
+    #[cfg(unix)]
+    let mut socket = {
+        let stream = std::os::unix::net::UnixStream::connect(endpoint)?;
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(30)))?;
+        stream
+    };
+    #[cfg(windows)]
+    let mut socket = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(endpoint)?;
+    socket.write_all(format!("{}\n", json!(file)).as_bytes())?;
+    let mut result = [0];
+    socket.read_exact(&mut result)?;
+    Ok(result[0] == b'1')
 }
 
 /// The answer to a `transform` request. A panic becomes an error
@@ -1235,18 +1243,19 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
     svn_emit::set_svelte_major(major);
     svn_emit::set_content_mapper_mode(true);
     let shims: Arc<str> = shim_references().into();
-    let configs: std::collections::HashMap<std::path::PathBuf, Arc<ConfigOptions>> = std::env::var(
-        CONFIGS_ENV,
-    )
-    .ok()
-    .and_then(|map| {
-        serde_json::from_str::<std::collections::HashMap<std::path::PathBuf, ConfigOptions>>(&map)
-            .ok()
-    })
-    .unwrap_or_default()
-    .into_iter()
-    .map(|(directory, options)| (directory, Arc::new(options)))
-    .collect();
+    let configs: std::collections::HashMap<std::path::PathBuf, ConfigOptions> =
+        match std::env::var_os(CONFIGS_ENV) {
+            Some(path) => match std::fs::read(path)
+                .and_then(|bytes| serde_json::from_slice(&bytes).map_err(std::io::Error::other))
+            {
+                Ok(options) => options,
+                Err(err) => {
+                    eprintln!("Could not read mapper configurations: {err}");
+                    return;
+                }
+            },
+            None => Default::default(),
+        };
     // Each project TypeScript opened, by its handle: whether its
     // tsconfig's directory has accessors on, and the compiler options
     // it passes on. A project's components are transformed for it
@@ -1271,20 +1280,21 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
                     &json!({"jsonrpc":"2.0","id":id,"result":{"positionEncoding":"utf-8","diagnosticSource":"svelte"}}),
                 ),
                 "openProject" => {
-                    let directory = params
-                        .get("configFileName")
-                        .and_then(Value::as_str)
-                        .and_then(|config| Path::new(config).parent());
+                    let original = std::env::var_os("SVN_MAPPER_PROJECT");
+                    let config_path = original.as_deref().map(Path::new).or_else(|| {
+                        params
+                            .get("configFileName")
+                            .and_then(Value::as_str)
+                            .map(Path::new)
+                    });
+                    let directory = config_path.and_then(Path::parent);
                     if let Some(handle) = handle_of(&params) {
                         let config = directory
-                            .and_then(|dir| configs.get(dir).cloned())
+                            .and_then(|dir| configs.get(dir).cloned().map(Arc::new))
                             .unwrap_or_default();
                         // The element typings' namespace is the
                         // tsconfig's own `svelteOptions.namespace`.
-                        let typings_namespace = params
-                            .get("configFileName")
-                            .and_then(Value::as_str)
-                            .filter(|config| !config.is_empty())
+                        let typings_namespace = config_path
                             .and_then(|config| svn_core::tsconfig::parse_file(config).ok())
                             .and_then(|config| config.svelte_options_namespace)
                             .map(Arc::from);
@@ -1314,11 +1324,12 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
                         .unwrap_or_default();
                     spawn(Box::new(move || {
                         let file = params.get("fileName").and_then(Value::as_str).unwrap_or("");
-                        // A `customElement` function decides per file.
-                        project.accessors = project.accessors
-                            || config.custom_element_files.contains(Path::new(file));
                         let content = params.get("content").and_then(Value::as_str).unwrap_or("");
                         let response = transform_response(id, || {
+                            if let Some(endpoint) = &config.custom_element_socket {
+                                project.accessors = custom_element(endpoint, file)
+                                    .map_err(|err| format!("customElement for {file}: {err}"))?;
+                            }
                             transform(Path::new(file), content, &shims, project)
                         });
                         write_message(&out, &response);

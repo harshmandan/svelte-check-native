@@ -4,57 +4,111 @@
     {
       "test": "test-error: same diagnostics as TypeScript 6, except known differences",
       "status": "decided",
-      "reason": "Without `--tsgo` svelte-check checks with TypeScript 5 or 6 itself. Every run of ours is its `--tsgo`, so the run the test compares against is the content-mapper one too, not TypeScript 6's."
-    },
-    {
-      "test": "--incremental: cold and warm errors, then a clean result after editing",
-      "status": "decided",
-      "reason": "The test looks for svelte-check's cache directory, `node_modules/.svelte-check`. Ours is `node_modules/.cache/svelte-check-native`."
+      "reason": "Without `--tsgo` svelte-check checks with TypeScript 5 or 6 itself. Every run of ours is its `--tsgo`, so the run the test compares against is the content-mapper one too, not TypeScript 6's.",
+      "details": "comparison"
     },
     {
       "test": "TypeScript 6 plus a 7.1 alias: default stays TS6, --tsgo uses native checking without loading TS6",
       "status": "decided",
-      "reason": "Without `--tsgo` svelte-check checks with TypeScript 6 itself. Every run of ours is its `--tsgo`, so the same project is checked through the content mapper with or without the flag."
-    },
-    {
-      "test": "TypeScript 6 plus a 7.0 alias: --tsgo keeps the generated-source legacy route in .svelte-check",
-      "status": "decided",
-      "reason": "The run takes the generated-source route and reports the expected error. The test then looks for svelte-check's generated files in `.svelte-check/svelte`; ours are under `node_modules/.cache/svelte-check-native`."
+      "reason": "Without `--tsgo` svelte-check checks with TypeScript 6 itself. Every run of ours is its `--tsgo`, so the same project is checked through the content mapper with or without the flag.",
+      "details": "nativeAlias"
     },
     {
       "test": "TypeScript 7.0 as `typescript` cannot run the default checker",
       "status": "decided",
-      "reason": "Without `--tsgo` svelte-check checks with TypeScript 5 or 6 itself. Every run of ours is its `--tsgo`, and with the flag svelte-check also takes the TypeScript 7.1 it finds in the project and checks."
+      "reason": "Without `--tsgo` svelte-check checks with TypeScript 5 or 6 itself. Every run of ours is its `--tsgo`, and with the flag svelte-check also takes the TypeScript 7.1 it finds in the project and checks.",
+      "details": "nativeDiagnostics"
     },
     {
       "test": "content mapper package not installed",
       "status": "decided",
-      "reason": "The tsconfig names `@sveltejs/ts-content-mapper` and the package is not installed, so TypeScript cannot start it for svelte-check. We stand in for that package with our own mapper and never load it, so the check runs."
+      "reason": "The tsconfig names `@sveltejs/ts-content-mapper` and the package is not installed, so TypeScript cannot start it for svelte-check. We stand in for that package with our own mapper and never load it, so the check runs.",
+      "details": "nativeDiagnostics"
     },
     {
       "test": "content mapper runtime failure is fatal with diagnostic sources default",
       "status": "decided",
-      "reason": "The test makes `@sveltejs/ts-content-mapper` fail inside its transform by pointing it at TypeScript 6. We stand in for that package with our own mapper, which does not parse with TypeScript, so nothing fails."
+      "reason": "The test makes `@sveltejs/ts-content-mapper` fail inside its transform by pointing it at TypeScript 6. We stand in for that package with our own mapper, which does not parse with TypeScript, so nothing fails.",
+      "details": "runtime"
     },
     {
       "test": "content mapper runtime failure is fatal with diagnostic sources js",
       "status": "decided",
-      "reason": "The test makes `@sveltejs/ts-content-mapper` fail inside its transform by pointing it at TypeScript 6. We stand in for that package with our own mapper, which does not parse with TypeScript, so nothing fails."
+      "reason": "The test makes `@sveltejs/ts-content-mapper` fail inside its transform by pointing it at TypeScript 6. We stand in for that package with our own mapper, which does not parse with TypeScript, so nothing fails.",
+      "details": "runtime"
     },
     {
       "test": "content mapper runtime failure is fatal with diagnostic sources svelte",
       "status": "decided",
-      "reason": "The test makes `@sveltejs/ts-content-mapper` fail inside its transform by pointing it at TypeScript 6. We stand in for that package with our own mapper, which does not parse with TypeScript, so nothing fails."
+      "reason": "The test makes `@sveltejs/ts-content-mapper` fail inside its transform by pointing it at TypeScript 6. We stand in for that package with our own mapper, which does not parse with TypeScript, so nothing fails.",
+      "details": "filteredRuntime"
     },
     {
       "test": "content mapper runtime failure is fatal with diagnostic sources css",
       "status": "decided",
-      "reason": "The test makes `@sveltejs/ts-content-mapper` fail inside its transform by pointing it at TypeScript 6. We stand in for that package with our own mapper, which does not parse with TypeScript, so nothing fails."
+      "reason": "The test makes `@sveltejs/ts-content-mapper` fail inside its transform by pointing it at TypeScript 6. We stand in for that package with our own mapper, which does not parse with TypeScript, so nothing fails.",
+      "details": "filteredRuntime"
     },
     {
       "test": "tsrs next to TypeScript 6: the default mode, and native TypeScript 7 support with --tsgo",
       "status": "decided",
-      "reason": "Without `--tsgo` svelte-check checks with TypeScript 6 itself. Every run of ours is its `--tsgo`, so tsrs 7.1 beside TypeScript 6 selects the content mapper with or without the flag."
+      "reason": "Without `--tsgo` svelte-check checks with TypeScript 6 itself. Every run of ours is its `--tsgo`, so tsrs 7.1 beside TypeScript 6 selects the content mapper with or without the flag.",
+      "details": "tsrs"
     }
-  ]
+  ],
+  "details": {
+    "comparison": [
+      "known difference no longer applies, remove it: src/routes/+page.ts:0:13 2322 ERROR",
+      "only TS7: Jsdoc.svelte:9:23 2322 ERROR Type 'DOMRectReadOnly' is not assignable to type 'string'.",
+      "only TS7: Index.svelte:3:21 2307 ERROR Cannot find module '../../outside' or its corresponding type declarations.",
+      "only TS7: Index.svelte:5:8 2322 ERROR Type 'string' is not assignable to type 'number'.",
+      "only TS7: Index.svelte:8:4 2367 ERROR This comparison appears to be unintentional because the types 'number' and 'string' have no overlap.",
+      "only TS7: Index.svelte:11:4 2367 ERROR This comparison appears to be unintentional because the types 'boolean' and 'string' have no overlap.",
+      "only TS7: Index.svelte:15:1 2741 ERROR Property 'b' is missing in type '{}' but required in type '{ b: boolean; }'.",
+      "only TS7: src/CustomElement.svelte:0:0 element_invalid_self_closing_tag WARNING Self-closing HTML tags for non-void elements are ambiguous — use `<custom-counter ...></custom-counter>` rather than `<custom-counter ... />`",
+      "https://svelte.dev/e/element_invalid_self_closing_tag",
+      "only TS7: src/CustomElement.svelte:0:16 2322 ERROR Type 'string' is not assignable to type 'number'.",
+      "only TS7: src/PackageImport.svelte:4:9 2322 ERROR Type 'string' is not assignable to type 'number'.",
+      "only TS7: src/package-import.ts:2:13 2322 ERROR Type 'number' is not assignable to type 'string'."
+    ],
+    "nativeAlias": [
+      "switched to native checking without --tsgo:",
+      "compiler (@typescript/native)"
+    ],
+    "nativeDiagnostics": [
+      "expected a FAILURE line, got:",
+      "START",
+      "Jsdoc.svelte:9:23 2322 ERROR Type 'DOMRectReadOnly' is not assignable to type 'string'.",
+      "Index.svelte:3:21 2307 ERROR Cannot find module '../../outside' or its corresponding type declarations.",
+      "Index.svelte:5:8 2322 ERROR Type 'string' is not assignable to type 'number'.",
+      "Index.svelte:8:4 2367 ERROR This comparison appears to be unintentional because the types 'number' and 'string' have no overlap.",
+      "Index.svelte:11:4 2367 ERROR This comparison appears to be unintentional because the types 'boolean' and 'string' have no overlap.",
+      "Index.svelte:15:1 2741 ERROR Property 'b' is missing in type '{}' but required in type '{ b: boolean; }'.",
+      "src/CustomElement.svelte:0:0 element_invalid_self_closing_tag WARNING Self-closing HTML tags for non-void elements are ambiguous — use `<custom-counter ...></custom-counter>` rather than `<custom-counter ... />`\nhttps://svelte.dev/e/element_invalid_self_closing_tag",
+      "src/CustomElement.svelte:0:16 2322 ERROR Type 'string' is not assignable to type 'number'.",
+      "src/PackageImport.svelte:4:9 2322 ERROR Type 'string' is not assignable to type 'number'.",
+      "src/package-import.ts:2:13 2322 ERROR Type 'number' is not assignable to type 'string'.",
+      "COMPLETED 9 ERRORS 1 WARNINGS 5 FILES_WITH_PROBLEMS",
+      "compiler (typescript)"
+    ],
+    "runtime": [
+      "expected a FAILURE line, got:",
+      "START",
+      "App.svelte:0:22 2322 ERROR Type 'string' is not assignable to type 'number'.",
+      "test.ts:0:13 2322 ERROR Type 'string' is not assignable to type 'number'.",
+      "COMPLETED 2 ERRORS 0 WARNINGS 2 FILES_WITH_PROBLEMS",
+      "compiler (@typescript/native)"
+    ],
+    "filteredRuntime": [
+      "expected exit code 1, got 0",
+      "expected a FAILURE line, got:",
+      "START",
+      "COMPLETED 0 ERRORS 0 WARNINGS 0 FILES_WITH_PROBLEMS",
+      "compiler (@typescript/native)"
+    ],
+    "tsrs": [
+      "switched to the TypeScript 7 support without the flag:",
+      "compiler (tsrs)"
+    ]
+  }
 }

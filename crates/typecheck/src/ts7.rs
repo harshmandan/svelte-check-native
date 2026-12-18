@@ -63,9 +63,6 @@ pub struct Ts7Inputs<'a> {
     /// the check's (`svelte-check-native --content-mapper` reads them).
     pub mapper_env: &'a [(&'a str, OsString)],
     pub include_suggestions: bool,
-    /// Set by the caller to end the check early: the compiler is killed
-    /// and the check returns [`RunError::Stopped`](crate::runner::RunError).
-    pub stop: Option<&'a std::sync::atomic::AtomicBool>,
 }
 
 /// What a check returns: each project's run, and the shim files the
@@ -204,11 +201,16 @@ fn run_projects(
             }
         };
 
-        let env: Vec<(&str, OsString)> = [(inputs.shims_env, shims_value.clone())]
+        let mut env: Vec<(&str, OsString)> = [(inputs.shims_env, shims_value.clone())]
             .into_iter()
             .chain(inputs.mapper_env.iter().cloned())
             .collect();
         let project_dir = project.parent().unwrap_or(inputs.workspace);
+        // A fallback config lives in the cache. The mapper must still
+        // look up the original project's Svelte options and callbacks.
+        if copy.is_none() {
+            env.push(("SVN_MAPPER_PROJECT", project.as_os_str().to_owned()));
+        }
         // Where an incremental project's build info goes: never into the
         // project, whatever its config inherits.
         let build_info = dir.join(format!(
@@ -228,10 +230,7 @@ fn run_projects(
         .into_iter()
         .map(OsString::from)
         .collect();
-        // As the file is now: a run that is stopped may leave it half
-        // written.
-        let build_info_before = file_stamp(&build_info);
-        args.push(build_info.clone().into_os_string());
+        args.push(build_info.into_os_string());
         let set = |pick: fn(&svn_core::tsconfig::CompilerOptions) -> Option<bool>| {
             svn_core::tsconfig::winning_field(&chain, |f| pick(&f.compiler_options))
                 .is_some_and(|(_, value)| value)
@@ -239,28 +238,15 @@ fn run_projects(
         if crate::incremental() || set(|o| o.incremental) || set(|o| o.composite) {
             args.extend(["--incremental", "true"].map(OsString::from));
         }
-        let mut output = match runner::run_with(
+        let mut output = runner::run_with(
             inputs.compiler,
             &generated,
             project_dir,
             false,
             inputs.include_suggestions,
-            &runner::More {
-                args: &args,
-                env: &env,
-                stop: inputs.stop,
-            },
-        ) {
-            Ok(output) => output,
-            Err(err) => {
-                if matches!(err, runner::RunError::Stopped)
-                    && file_stamp(&build_info) != build_info_before
-                {
-                    let _ = std::fs::remove_file(&build_info);
-                }
-                return Err(err.into());
-            }
-        };
+            &args,
+            &env,
+        )?;
         if let Some(copy) = copy {
             copy.attribute_to_project(&mut output, project_dir);
         }
@@ -271,12 +257,6 @@ fn run_projects(
         });
     }
     Ok(runs)
-}
-
-/// When a file was last written and how long it is; `None` without one.
-fn file_stamp(path: &Path) -> Option<(Option<std::time::SystemTime>, u64)> {
-    let meta = std::fs::metadata(path).ok()?;
-    Some((meta.modified().ok(), meta.len()))
 }
 
 /// svelte-check's `removeSvelteAmbientDeclarations`: blank every
@@ -397,8 +377,7 @@ fn replace_atomically(file: &Path, original: &str, updated: &str) -> std::io::Re
 }
 
 /// A copy of a project's tsconfig beside it, for one compiler run.
-/// Removed when dropped; a run that is killed leaves it, and the next
-/// run over the project writes over it.
+/// Never overwrite an existing file or follow a symlink at this path.
 struct ConfigCopy {
     project: PathBuf,
     path: PathBuf,
@@ -408,11 +387,14 @@ impl ConfigCopy {
     fn write(project: &Path, text: &str) -> Option<Self> {
         let name = project.file_name()?.to_string_lossy();
         let path = project.with_file_name(format!(".{name}.svelte-check-native.json"));
-        std::fs::write(&path, text).ok()?;
-        Some(Self {
+        use std::io::Write;
+        let mut file = std::fs::File::create_new(&path).ok()?;
+        let copy = Self {
             project: project.to_path_buf(),
             path,
-        })
+        };
+        file.write_all(text.as_bytes()).ok()?;
+        Some(copy)
     }
 
     /// Problems TypeScript reports in the copy, or that name it, are the
@@ -471,14 +453,36 @@ fn config_copy(
     let ours = json!(mapper_package.to_string_lossy()).to_string();
     let tokens = json_tokens(text);
     if own_mappers {
-        let theirs = format!("\"{SVELTE_CONTENT_MAPPER}\"");
+        let token = |i: usize| &text[tokens[i].0..tokens[i].1];
+        let string_is = |i, expected: &str| {
+            serde_json::from_str::<String>(token(i)).is_ok_and(|value| value == expected)
+        };
         let mut out = String::with_capacity(text.len() + ours.len());
         let mut last = 0;
+        let mut depth = 0usize;
+        let mut in_mappers = false;
         for (i, &(start, end)) in tokens.iter().enumerate() {
-            let is_package_value = i >= 2
-                && text[start..end] == theirs
-                && &text[tokens[i - 1].0..tokens[i - 1].1] == ":"
-                && &text[tokens[i - 2].0..tokens[i - 2].1] == "\"package\"";
+            // Only contentMappers[*].package, never a plugin's nested
+            // options or a similarly named field in another section.
+            match token(i) {
+                "[" | "{" => {
+                    if depth == 1 {
+                        in_mappers = token(i) == "["
+                            && i >= 2
+                            && token(i - 1) == ":"
+                            && string_is(i - 2, "contentMappers");
+                    }
+                    depth += 1;
+                }
+                "]" | "}" => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            let is_package_value = in_mappers
+                && depth == 3
+                && i >= 2
+                && token(i - 1) == ":"
+                && string_is(i - 2, "package")
+                && string_is(i, SVELTE_CONTENT_MAPPER);
             if is_package_value {
                 out.push_str(&text[last..start]);
                 out.push_str(&ours);
@@ -628,6 +632,44 @@ fn generated_config(
     if !options.is_empty() {
         config.insert("compilerOptions".into(), Value::Object(options));
     }
+    // Project references are never inherited. Also preserve the original
+    // root for input patterns containing TypeScript's configDir variable.
+    if let Some(root) = chain.first()
+        && !root.references.is_empty()
+    {
+        config.insert(
+            "references".into(),
+            Value::Array(
+                root.references
+                    .iter()
+                    .map(|r| json!({"path": crate::overlay::normalize(&project_dir.join(&r.path))}))
+                    .collect(),
+            ),
+        );
+    }
+    for (name, patterns) in [
+        (
+            "files",
+            svn_core::tsconfig::winning_field(chain, |f| f.files.as_ref()),
+        ),
+        (
+            "include",
+            svn_core::tsconfig::winning_field(chain, |f| f.include.as_ref()),
+        ),
+        (
+            "exclude",
+            svn_core::tsconfig::winning_field(chain, |f| f.exclude.as_ref()),
+        ),
+    ] {
+        if let Some((file, values)) = patterns
+            && values.iter().any(|p| Path::new(p).is_absolute())
+        {
+            // load_chain has already expanded configDir against the entry.
+            let base = file.path.parent().unwrap_or(project_dir);
+            let paths: Vec<_> = values.iter().map(|p| base.join(p)).collect();
+            config.insert(name.into(), json!(paths));
+        }
+    }
     // Without `files` or `include` anywhere, TypeScript takes every file
     // under the root config's folder (its wildcards skip `node_modules`
     // and the like on their own): the project's folder for svelte-check.
@@ -724,6 +766,37 @@ mod tests {
             copy,
             "/* base */ {\"contentMappers\":[{\"package\":\"/m\"}],\n  \"extends\": \"./base.json\"\n}\n"
         );
+    }
+
+    #[test]
+    fn copy_changes_only_direct_mapper_entries() {
+        let text = r#"{
+            "plugin":{"package":"@sveltejs/ts-content-mapper"},
+            "contentMappers":[{"package":"@sveltejs\/ts-content-mapper",
+                "options":{"package":"@sveltejs/ts-content-mapper"}}],
+            "other":[{"package":"@sveltejs/ts-content-mapper"}]
+        }"#;
+        let copy = config_copy(text, true, None, Path::new("/ours"));
+        assert_eq!(copy, text.replace(r"@sveltejs\/ts-content-mapper", "/ours"));
+    }
+
+    #[test]
+    fn blanking_an_ambient_module_preserves_the_package_store() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = tmp.path().join("store");
+        let installed = tmp.path().join("index.d.ts");
+        let text =
+            "declare module '*.svelte' {\n export default any;\n}\ndeclare module 'other' {}";
+        std::fs::write(&store, text).unwrap();
+        std::fs::hard_link(&store, &installed).unwrap();
+        let patch =
+            || remove_svelte_ambient_declarations(std::iter::once(installed.clone())).unwrap();
+        assert_eq!(patch().len(), 1);
+        assert!(patch().is_empty());
+        assert_eq!(std::fs::read_to_string(store).unwrap(), text);
+        let result = std::fs::read_to_string(installed).unwrap();
+        assert_eq!(result.len(), text.len());
+        assert_eq!(result.trim(), "declare module 'other' {}");
     }
 
     #[test]

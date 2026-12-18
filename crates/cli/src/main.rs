@@ -13,7 +13,6 @@
 mod content_mapper;
 mod css_validate;
 mod discovery;
-mod early_typecheck;
 mod fallback_transpile;
 mod output;
 mod run_cache;
@@ -669,7 +668,10 @@ fn run() -> ExitCode {
     );
     // The config svelte-check reads the kit file settings from: the
     // explicit one, else the workspace's own (a vite.config first).
+    // Mapper mode never generates Kit route overlays. Loading Vite here
+    // would execute a project's config twice and consult an unrelated cache.
     let kit_config = match cli.config.as_deref() {
+        _ if ts7_mode => None,
         Some(_) => analysed_config.clone(),
         None => svelte_config::find_vite_config(&workspace),
     };

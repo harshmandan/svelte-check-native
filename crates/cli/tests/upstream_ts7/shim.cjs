@@ -100,3 +100,21 @@ child_process.spawn = function (file, args, opts) {
     const to = redirect(args, opts);
     return to ? realSpawn.call(this, BIN, to.args, to.opts) : realSpawn.call(this, file, args, opts);
 };
+
+// Adapt only the upstream test process's cache probes. Keep the checks
+// for generated files, incremental state and diagnostics after edits.
+const exists = fs.existsSync;
+const readDir = fs.readdirSync;
+function generatedPath(file) {
+    if (typeof file !== 'string' || !norm(file).endsWith('/.svelte-check/svelte')) return file;
+    return path.resolve(file, '../../node_modules/.cache/svelte-check-native/svelte');
+}
+fs.existsSync = function (file) {
+    if (typeof file === 'string' && norm(file).endsWith('/node_modules/.svelte-check/manifest.json')) {
+        const dir = path.resolve(file, '../../.cache/svelte-check-native/ts7');
+        return exists(dir) && readDir(dir).some(name =>
+            name.endsWith('.tsbuildinfo') && fs.statSync(path.join(dir, name)).size > 0);
+    }
+    return exists(generatedPath(file));
+};
+fs.readdirSync = (file, ...args) => readDir(generatedPath(file), ...args);

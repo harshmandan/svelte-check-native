@@ -21,6 +21,62 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::process::Command;
 
+// Compare every issue in a known failure. Only discard machine-output
+// timestamps, temporary roots, compiler patch versions and library counts.
+fn failure_details(stdout: &str, name: &str) -> Vec<String> {
+    let prefix = format!("  FAIL: {name}");
+    stdout
+        .lines()
+        .skip_while(|line| *line != prefix)
+        .skip(1)
+        .take_while(|line| !line.starts_with("  PASS: ") && !line.starts_with("  FAIL: "))
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let line = line
+                .split_once(' ')
+                .filter(|(time, _)| time.parse::<u64>().is_ok())
+                .map_or(line, |(_, text)| text);
+            if line.starts_with("START ") {
+                return "START".into();
+            }
+            if line.starts_with("COMPLETED ")
+                && let Some((_, counts)) = line.split_once(" FILES ")
+            {
+                return format!("COMPLETED {counts}");
+            }
+            if line.starts_with("svelte-check: experimental TypeScript 7 support, with TypeScript ")
+            {
+                return format!("compiler {}", line.split_whitespace().next_back().unwrap());
+            }
+            if let Ok(d) = serde_json::from_str::<serde_json::Value>(line) {
+                let text = |key: &str| d[key].as_str().unwrap();
+                return format!(
+                    "{}:{}:{} {} {} {}",
+                    text("filename"),
+                    d["start"]["line"],
+                    d["start"]["character"],
+                    d["code"]
+                        .as_str()
+                        .map_or_else(|| d["code"].to_string(), str::to_owned),
+                    text("type"),
+                    text("message")
+                );
+            }
+            line.to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn an_additional_issue_in_an_expected_failure_is_visible() {
+    let log = "  FAIL: known\n        cache location\n        lost diagnostic\n  PASS: next";
+    assert_eq!(
+        failure_details(log, "known"),
+        ["cache location", "lost diagnostic"]
+    );
+}
+
 #[test]
 fn upstream_ts7_suite() {
     let crate_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -85,7 +141,7 @@ fn upstream_ts7_suite() {
         }
     }
     assert!(
-        results.len() > 20,
+        results.len() >= 54,
         "the test file reported too few cases to trust: {}",
         results.len()
     );
@@ -104,7 +160,16 @@ fn upstream_ts7_suite() {
                     && entry["reason"].as_str().is_some_and(|r| !r.is_empty()),
                 "{entry}: needs a status and a reason"
             );
-            entry["test"].as_str().unwrap().to_string()
+            let name = entry["test"].as_str().unwrap();
+            if results.get(name) == Some(&false) {
+                let expected = &listed["details"][entry["details"].as_str().unwrap()];
+                assert_eq!(
+                    &serde_json::json!(failure_details(&stdout, name)),
+                    expected,
+                    "{name}"
+                );
+            }
+            name.to_owned()
         })
         .collect();
     let failed: BTreeSet<String> = results

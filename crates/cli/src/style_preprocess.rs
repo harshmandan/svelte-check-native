@@ -11,7 +11,8 @@
 //! component's directory, or in TypeScript 7 mode its project's.
 //!
 //! Only the style preprocessors run; scripts and markup are modelled as
-//! before. A component's answer is kept on disk, keyed by its text and
+//! before. Mapper mode evaluates configs and preprocessors on every run.
+//! Generated-file mode keeps answers on disk, keyed by component text and
 //! by every config file the search for its config can reach, the files
 //! beside them that configure the tools, and the nearest lockfile, so a
 //! run after the first starts Node only for what changed.
@@ -155,6 +156,7 @@ impl Probes {
 /// What decides each directory's answers, the cache, and the facts
 /// known so far in this run.
 struct Lookup<'a> {
+    persistent: bool,
     cache_dir: PathBuf,
     hashes: FileHashes,
     probes: Probes,
@@ -209,8 +211,15 @@ impl Lookup<'_> {
         if let Some(known) = self.environments.borrow().get(directory) {
             return *known;
         }
-        let environment = node_needed(directory, self.explicit, &self.probes)
-            .then(|| environment_hash(directory, self.explicit, &self.hashes, &self.probes));
+        let environment = node_needed(directory, self.explicit, &self.probes).then(|| {
+            if self.persistent {
+                environment_hash(directory, self.explicit, &self.hashes, &self.probes)
+            } else {
+                // Resolve once per directory in this invocation. No persistent
+                // entry needs hashes of the config chain or lockfiles.
+                blake3::hash(directory.as_os_str().as_encoded_bytes())
+            }
+        });
         self.environments
             .borrow_mut()
             .insert(directory.to_path_buf(), environment);
@@ -236,8 +245,12 @@ impl Lookup<'_> {
                     .any(|(missing, _)| *missing == env)
             {
                 match self
-                    .hashes
-                    .read::<ConfigFacts>(&self.key(&[b"config", env.as_bytes()]))
+                    .persistent
+                    .then(|| {
+                        self.hashes
+                            .read::<ConfigFacts>(&self.key(&[b"config", env.as_bytes()]))
+                    })
+                    .flatten()
                 {
                     Some(found) => {
                         self.facts.borrow_mut().insert(env, Some(found));
@@ -257,8 +270,12 @@ impl Lookup<'_> {
                 continue;
             }
             match self
-                .hashes
-                .read::<StylePreprocess>(&self.style_key(item, &env))
+                .persistent
+                .then(|| {
+                    self.hashes
+                        .read::<StylePreprocess>(&self.style_key(item, &env))
+                })
+                .flatten()
             {
                 Some(found) => {
                     plan.outcomes.insert(item.idx, found);
@@ -309,20 +326,26 @@ impl Lookup<'_> {
             }
             return;
         };
-        let _ = std::fs::create_dir_all(&self.cache_dir);
+        if self.persistent {
+            let _ = std::fs::create_dir_all(&self.cache_dir);
+        }
         for ((env, _), found) in plan.facts_missing.iter().zip(facts) {
             let file = self.key(&[b"config", env.as_bytes()]);
-            self.hashes.write(&file, &found, found.files.as_deref());
+            if self.persistent {
+                self.hashes.write(&file, &found, found.files.as_deref());
+            }
             self.facts.borrow_mut().insert(*env, Some(found));
         }
         for ((at, env), found) in plan.outcomes_missing.iter().zip(styles) {
             let item = &items[*at];
             // A preprocessor that threw may not have said what it
             // read, so its error is asked for again next time.
-            if !matches!(
-                found.preprocess,
-                StylePreprocess::NotRun | StylePreprocess::Threw(_)
-            ) {
+            if self.persistent
+                && !matches!(
+                    found.preprocess,
+                    StylePreprocess::NotRun | StylePreprocess::Threw(_)
+                )
+            {
                 self.hashes.write(
                     &self.style_key(item, env),
                     &found.preprocess,
@@ -345,7 +368,7 @@ impl Lookup<'_> {
                         configured: false,
                         styles: false,
                         config: None,
-                        custom_element_files: Vec::new(),
+                        custom_element_socket: None,
                         error: None,
                         files: None,
                     }),
@@ -380,6 +403,9 @@ pub(crate) fn answers_and_inputs(
     later: Option<Later<'_>>,
 ) -> (Vec<Answer>, Vec<PathBuf>) {
     let lookup = Lookup {
+        // Mapper mode runs executable project configs on every invocation.
+        // Neither config callbacks nor style plugins are pure functions of files.
+        persistent: later.is_none() && !crate::run_cache::disabled(),
         cache_dir: svn_typecheck::cache::CacheLayout::for_workspace(workspace)
             .root
             .join("styles"),
@@ -438,8 +464,7 @@ pub(crate) fn answers_and_inputs(
             let reply = {
                 let (directories, inputs) = Lookup::request(&items, &first);
                 let mut more = |early: Vec<ConfigFacts>| {
-                    // Known for the rest of the run; kept on disk once
-                    // Node says which files they depend on.
+                    // Reuse the live config for the second request only.
                     for ((env, _), found) in first.facts_missing.iter().zip(early) {
                         lookup.facts.borrow_mut().insert(*env, Some(found));
                     }
@@ -523,17 +548,16 @@ pub(crate) struct TwoRequests {
 }
 
 impl TwoRequests {
-    /// The answers for `items`, and every path all the answers were
-    /// worked out from.
-    pub(crate) fn finish(mut self, items: Vec<Item>) -> (Vec<Answer>, Vec<PathBuf>) {
+    /// Return only the second request's answers, in input order.
+    pub(crate) fn finish(mut self, items: Vec<Item>) -> Vec<Answer> {
         let first = self.early.len();
         let _ = self.later.send(items);
-        let (mut answers, inputs) = self
+        let (mut answers, _) = self
             .handle
             .take()
             .and_then(|h| h.join().ok())
             .unwrap_or_default();
-        (answers.split_off(first.min(answers.len())), inputs)
+        answers.split_off(first.min(answers.len()))
     }
 }
 
@@ -548,54 +572,12 @@ impl Drop for TwoRequests {
     }
 }
 
-/// [`TwoRequests`] before the first items' answers are in: Node is
-/// still loading the configs.
-pub(crate) struct Loading {
-    early: std::sync::mpsc::Receiver<Vec<Answer>>,
-    rest: Option<(std::sync::mpsc::Sender<Vec<Item>>, Option<Worker>)>,
-}
-
-/// The thread talking to Node: every answer, and the paths they were
-/// worked out from.
-type Worker = std::thread::JoinHandle<(Vec<Answer>, Vec<PathBuf>)>;
-
-impl Loading {
-    /// Wait for the first items' answers. Every config has loaded by
-    /// then.
-    pub(crate) fn wait(mut self) -> TwoRequests {
-        // Nothing arrives when the thread could not start or stopped.
-        let early = self.early.recv().unwrap_or_default();
-        let (later, handle) = match self.rest.take() {
-            Some(rest) => rest,
-            None => (std::sync::mpsc::channel().0, None),
-        };
-        TwoRequests {
-            early,
-            later,
-            handle,
-        }
-    }
-}
-
-impl Drop for Loading {
-    /// As [`TwoRequests`]' own: a run that ends early waits for Node.
-    fn drop(&mut self) {
-        if let Some((later, handle)) = self.rest.take() {
-            let _ = later.send(Vec::new());
-            if let Some(handle) = handle {
-                let _ = handle.join();
-            }
-        }
-    }
-}
-
-/// Start on `items`. [`Loading::wait`] returns once their config facts
-/// are known.
+/// Start on `items`, and return once their config facts are known.
 pub(crate) fn start_two_requests(
     workspace: &Path,
     explicit: Option<(PathBuf, PathBuf)>,
     items: Vec<Item>,
-) -> Loading {
+) -> TwoRequests {
     let workspace = workspace.to_path_buf();
     let (early_sender, early) = std::sync::mpsc::channel::<Vec<Answer>>();
     let (later, later_items) = std::sync::mpsc::channel::<Vec<Item>>();
@@ -612,9 +594,11 @@ pub(crate) fn start_two_requests(
             answers_and_inputs(&workspace, explicit, items, None, Some(&mut ask))
         })
         .ok();
-    Loading {
-        early,
-        rest: Some((later, handle)),
+    TwoRequests {
+        // Nothing arrives when the thread could not start or stopped.
+        early: early.recv().unwrap_or_default(),
+        later,
+        handle,
     }
 }
 

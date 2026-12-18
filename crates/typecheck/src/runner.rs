@@ -56,10 +56,6 @@ pub enum RunError {
     /// tsgo did not finish within the configured timeout and was killed.
     #[error("tsgo timed out after {}s and was killed", .0.as_secs())]
     Timeout(Duration),
-    /// The caller asked for the run to end before the compiler was done,
-    /// and it was killed. There is no result.
-    #[error("the TypeScript compiler was stopped before it finished")]
-    Stopped,
     /// The compiler reported diagnostics, every one of them was filtered
     /// out as overlay noise, and nothing was left to show. Reporting that
     /// as a clean run is the worst thing this tool can do — a config
@@ -148,37 +144,22 @@ pub fn run(
         workspace,
         extended_diagnostics,
         include_suggestions,
-        &More::default(),
+        &[],
+        &[],
     )
 }
 
-/// What [`run_with`] takes on top of [`run`].
-#[derive(Default)]
-pub struct More<'a> {
-    /// More compiler arguments.
-    pub args: &'a [std::ffi::OsString],
-    /// Environment variables for the compiler (and the processes it
-    /// starts, such as a content mapper).
-    pub env: &'a [(&'a str, std::ffi::OsString)],
-    /// Set by the caller to end the run early: the compiler is killed
-    /// and the run returns [`RunError::Stopped`].
-    pub stop: Option<&'a std::sync::atomic::AtomicBool>,
-}
-
-/// [`run`] with [`More`].
+/// [`run`] with more compiler arguments and environment variables for
+/// the compiler (and the processes it starts, such as a content mapper).
 pub fn run_with(
     tsgo: &TsgoBinary,
     overlay_tsconfig: &Path,
     workspace: &Path,
     extended_diagnostics: bool,
     include_suggestions: bool,
-    more: &More<'_>,
+    extra_args: &[std::ffi::OsString],
+    env: &[(&str, std::ffi::OsString)],
 ) -> Result<RunOutput, RunError> {
-    let More {
-        args: extra_args,
-        env,
-        stop,
-    } = *more;
     let mut args: Vec<std::ffi::OsString> = vec![
         "--project".into(),
         overlay_tsconfig.into(),
@@ -241,12 +222,8 @@ pub fn run_with(
         stdout: stdout_bytes,
         stderr: stderr_bytes,
         timed_out,
-        stopped,
-    } = wait_with_timeout(child, timeout, stop).map_err(RunError::Spawn)?;
+    } = wait_with_timeout(child, timeout).map_err(RunError::Spawn)?;
 
-    if stopped {
-        return Err(RunError::Stopped);
-    }
     if timed_out {
         return Err(RunError::Timeout(timeout));
     }
@@ -370,22 +347,15 @@ struct Wait {
     stdout: Vec<u8>,
     stderr: Vec<u8>,
     timed_out: bool,
-    /// Killed because the caller set its stop flag.
-    stopped: bool,
 }
 
 /// Wait for `child`, draining stdout/stderr on background threads so a
 /// full pipe buffer can't deadlock us, and killing it if `timeout` is
-/// exceeded. `Duration::MAX` disables the deadline. A `stop` flag the
-/// caller sets kills it too, within the poll interval.
+/// exceeded. `Duration::MAX` disables the deadline.
 ///
 /// Replaces a bare `Command::output()`, which both ignored the exit
 /// status and could block forever on a hung tsgo.
-fn wait_with_timeout(
-    mut child: Child,
-    timeout: Duration,
-    stop: Option<&std::sync::atomic::AtomicBool>,
-) -> std::io::Result<Wait> {
+fn wait_with_timeout(mut child: Child, timeout: Duration) -> std::io::Result<Wait> {
     // Drain the pipes concurrently — `output()`'s job, but we need the
     // child handle for try_wait/kill, so we do it by hand. Each reader
     // additionally signals pipe-EOF over a channel: process exit closes
@@ -423,16 +393,10 @@ fn wait_with_timeout(
 
     let deadline = Instant::now().checked_add(timeout);
     let mut timed_out = false;
-    let mut stopped = false;
     let mut pipes_eof = false;
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
-        }
-        if stop.is_some_and(|stop| stop.load(std::sync::atomic::Ordering::Relaxed)) {
-            let _ = child.kill();
-            stopped = true;
-            break child.wait()?;
         }
         if let Some(deadline) = deadline
             && Instant::now() >= deadline
@@ -474,7 +438,6 @@ fn wait_with_timeout(
         stdout,
         stderr,
         timed_out,
-        stopped,
     })
 }
 
@@ -578,36 +541,5 @@ Total time:            1.237s
             got,
             "error TS5023: Unknown compiler option 'x'.\nfatal: out of memory"
         );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_set_stop_flag_kills_the_process() {
-        let child = Command::new("sleep")
-            .arg("30")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let stop = std::sync::atomic::AtomicBool::new(true);
-        let began = Instant::now();
-        let wait = wait_with_timeout(child, Duration::MAX, Some(&stop)).unwrap();
-        assert!(wait.stopped);
-        assert!(!wait.timed_out);
-        assert!(began.elapsed() < Duration::from_secs(10));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn an_unset_stop_flag_lets_the_process_finish() {
-        let child = Command::new("true")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let stop = std::sync::atomic::AtomicBool::new(false);
-        let wait = wait_with_timeout(child, Duration::MAX, Some(&stop)).unwrap();
-        assert!(!wait.stopped);
-        assert!(wait.status.success());
     }
 }

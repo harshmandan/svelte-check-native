@@ -48,8 +48,6 @@ pub use cache::{CacheLayout, write_if_changed};
 pub use discovery::{DiscoveryError, Engine, TsgoBinary, discover, discover_engine};
 pub use filters::{adjust_message_if_necessary, workspace_svelte_major};
 pub use output::{RawDiagnostic, Severity, parse as parse_output};
-/// An unchanged TypeScript 7.1 mode run answered from the last one.
-pub use replay::ts7 as ts7_replay;
 pub use runner::{RunError, run as run_tsgo};
 pub use types::{
     CheckDiagnostic, CheckError, CheckInput, CheckOutput, DiagnosticCode, DiagnosticSource,

@@ -1165,11 +1165,9 @@ pub struct ConfigFacts {
     /// to load. `None` where Node was not asked.
     #[serde(default)]
     pub config: Option<serde_json::Value>,
-    /// The components below the directory that the config's
-    /// `customElement` function says are custom elements, when the
-    /// option is a function and `accessors` is not set.
-    #[serde(default, rename = "customElementFiles")]
-    pub custom_element_files: Vec<PathBuf>,
+    /// Private endpoint served by the config process during type checking.
+    #[serde(default, rename = "customElementSocket")]
+    pub custom_element_socket: Option<String>,
     /// `Error in svelte.config.js` (or `vite.config`) with Node's error,
     /// when the config failed to load.
     pub error: Option<String>,
@@ -1231,12 +1229,26 @@ pub fn preprocess_styles(
     }
     let node = which_in_path("node").ok()?;
     let argument = serde_json::json!({
+        "recordInputs": more.is_none(),
         "explicit": explicit.map(|(config, root)| serde_json::json!({
             "configPath": config,
             "rootDirectory": root,
         })),
     });
+    // Keep Unix socket paths short even for projects in deep directories.
+    // The parent owns cleanup, including when the bridge is killed.
+    #[cfg(unix)]
+    let sockets = if more.is_some() {
+        Some(tempfile::tempdir_in("/tmp").ok()?)
+    } else {
+        None
+    };
+    #[cfg(unix)]
+    let socket_dir = sockets.as_ref().map(|dir| dir.path());
+    #[cfg(not(unix))]
+    let socket_dir: Option<&Path> = None;
     let request = serde_json::json!({
+        "socketDir": socket_dir,
         "more": more.is_some(),
         "directories": directories.iter().map(|d| d.to_string_lossy()).collect::<Vec<_>>(),
         "components": components

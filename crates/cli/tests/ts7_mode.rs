@@ -227,11 +227,9 @@ fn an_error_outside_a_component_has_no_source() {
     );
 }
 
-/// A run with nothing changed prints the last run's results without
-/// starting the compiler; an edit, or a new file the tsconfig includes,
-/// is a real run again.
+/// An incremental run still consults TypeScript on every invocation.
 #[test]
-fn an_unchanged_run_is_answered_from_the_last_one() {
+fn incremental_runs_preserve_errors_and_recheck_edits() {
     let tmp = tempfile::tempdir().unwrap();
     if workspace(tmp.path(), true).is_none() {
         return;
@@ -239,7 +237,7 @@ fn an_unchanged_run_is_answered_from_the_last_one() {
     let timed = || {
         let out = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
             .args(["--workspace", tmp.path().to_str().unwrap()])
-            .args(["--output", "machine", "--timings"])
+            .args(["--output", "machine", "--timings", "--incremental"])
             .env_remove("TSGO_BIN")
             .env_remove("SVN_DISABLE_REPLAY")
             .env("CLAUDECODE", "")
@@ -257,7 +255,7 @@ fn an_unchanged_run_is_answered_from_the_last_one() {
     assert!(!replayed, "the first run has nothing to replay");
     assert_eq!(first.len(), 1, "{first:?}");
     let (second, replayed) = timed();
-    assert!(replayed, "nothing changed");
+    assert!(!replayed);
     assert_eq!(second, first);
 
     // An edit that fixes the error.
@@ -280,7 +278,7 @@ fn an_unchanged_run_is_answered_from_the_last_one() {
     assert!(!replayed, "a file was added");
     assert_eq!(added.len(), 1, "{added:?}");
     let (again, replayed) = timed();
-    assert!(replayed);
+    assert!(!replayed);
     assert_eq!(again, added);
 }
 
@@ -464,4 +462,219 @@ fn an_error_in_a_generics_constraint_is_reported_in_the_attribute() {
         stdout.contains(r#"ERROR "src/App.svelte" 1:39 "Cannot find name 'Missing'.""#),
         "{stdout}"
     );
+}
+
+fn expect_errors(out: Output, count: usize) {
+    assert_eq!(out.status.code(), Some(i32::from(count > 0)), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains(&format!(" {count} ERRORS ")),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn config_load_can_add_program_files_outside_kit_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ws = tmp.path();
+    if workspace_with(ws, true, "<p>ok</p>").is_none() {
+        return;
+    }
+    for dir in [
+        "node_modules/@sveltejs/kit",
+        "node_modules/$app",
+        ".svelte-kit/types",
+    ] {
+        std::fs::create_dir_all(ws.join(dir)).unwrap();
+    }
+    std::fs::write(
+        ws.join("node_modules/@sveltejs/kit/package.json"),
+        r#"{"name":"@sveltejs/kit","version":"3.5.3"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        ws.join("node_modules/$app/tsconfig.json"),
+        r#"{"compilerOptions":{"rootDirs":["../..","../../.svelte-kit/types"]}}"#,
+    )
+    .unwrap();
+    tsconfig_with(ws, "", r#", "extends":"$app/tsconfig""#);
+    std::fs::write(
+        ws.join("svelte.config.mjs"),
+        r#"
+        import fs from 'node:fs';
+        await new Promise(resolve => setTimeout(resolve, 250));
+        fs.writeFileSync(new URL('./src/new.ts', import.meta.url), 'const n: number = true;');
+        export default {};
+    "#,
+    )
+    .unwrap();
+    for _ in 0..2 {
+        let out = run(ws);
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains("src/new.ts"),
+            "{out:?}"
+        );
+        expect_errors(out, 1);
+    }
+}
+
+#[test]
+fn rechecks_imports_when_resolution_changes_outside_include() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ws = tmp.path();
+    if workspace_with(ws, true, "<p>ok</p>").is_none() {
+        return;
+    }
+    std::fs::write(
+        ws.join("src/read.ts"),
+        "import { x } from '../lib'; export const s: string = x;",
+    )
+    .unwrap();
+    expect_errors(run(ws), 1);
+    std::fs::create_dir(ws.join("lib")).unwrap();
+    std::fs::write(ws.join("lib/index.ts"), "export const x = 'ok';").unwrap();
+    expect_errors(run(ws), 0);
+    std::fs::write(ws.join("lib.ts"), "export const x = 1;").unwrap();
+    expect_errors(run(ws), 1);
+    std::fs::remove_file(ws.join("lib.ts")).unwrap();
+    expect_errors(run(ws), 0);
+}
+
+#[test]
+fn executable_configs_and_styles_run_with_the_current_environment() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ws = tmp.path();
+    if workspace_with(ws, true, "<p>ok</p><style>p { color: red }</style>").is_none() {
+        return;
+    }
+    std::fs::write(
+        ws.join("svelte.config.mjs"),
+        r#"
+        if (process.env.TEST_STAGE === 'config') throw Error('config failed');
+        export default { preprocess: { style({content}) {
+            if (process.env.TEST_STAGE === 'style') throw Error('style failed');
+            return {code: content};
+        } } };
+    "#,
+    )
+    .unwrap();
+    for (stage, disable) in [
+        ("", ""),
+        ("config", ""),
+        ("", ""),
+        ("style", ""),
+        ("config", "1"),
+        ("", "1"),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_svelte-check-native"))
+            .arg("--workspace")
+            .arg(ws)
+            .args(["--output", "machine"])
+            .env_remove("TSGO_BIN")
+            .env("TEST_STAGE", stage)
+            .env("SVN_DISABLE_REPLAY", disable)
+            .output()
+            .unwrap();
+        if !stage.is_empty() {
+            assert!(
+                String::from_utf8_lossy(&out.stdout).contains(&format!("{stage} failed")),
+                "{out:?}"
+            );
+        }
+        expect_errors(out, usize::from(!stage.is_empty()));
+    }
+}
+
+#[test]
+fn custom_elements_use_transformed_paths_with_both_tsconfig_locations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ws = tmp.path();
+    if workspace_with(ws, true, "<p>ok</p>").is_none() {
+        return;
+    }
+    std::fs::create_dir(ws.join(".generated")).unwrap();
+    std::fs::write(
+        ws.join(".generated/Child.svelte"),
+        WITH_PROP.replace(" someAttr=\"x\"", ""),
+    )
+    .unwrap();
+    std::fs::write(ws.join("Unused.svelte"), WITH_PROP).unwrap();
+    std::fs::write(ws.join("src/read.ts"), "import Child from '../.generated/Child.svelte'; export const read = (c: InstanceType<typeof Child>): string => c.foo;").unwrap();
+    std::fs::write(
+        ws.join("svelte.config.mjs"),
+        r#"
+        import fs from 'node:fs';
+        export default {compilerOptions:{customElement: ({filename}) => {
+            fs.appendFileSync(new URL('./calls', import.meta.url), filename + '\n');
+            return filename.endsWith('Child.svelte');
+        }}};
+    "#,
+    )
+    .unwrap();
+    tsconfig_with(ws, "", "");
+    let config = ws.join("tsconfig.json");
+    std::fs::write(
+        &config,
+        std::fs::read_to_string(&config)
+            .unwrap()
+            .replace("src/**/*", "${configDir}/src/**/*"),
+    )
+    .unwrap();
+    let normal = run(ws);
+    let issues = |out: &Output| {
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|line| {
+                line.split_once(" ERROR ")
+                    .map(|(_, issue)| issue.to_owned())
+            })
+            .collect::<Vec<_>>()
+    };
+    let expected = issues(&normal);
+    expect_errors(normal, 1);
+    // Force the same fallback as a read-only project without relying on permissions.
+    let occupied = ws.join(".tsconfig.json.svelte-check-native.json");
+    std::fs::write(&occupied, "untouched").unwrap();
+    let fallback = run(ws);
+    assert_eq!(issues(&fallback), expected);
+    assert!(
+        String::from_utf8_lossy(&fallback.stdout)
+            .contains("Type 'number' is not assignable to type 'string'"),
+        "{fallback:?}"
+    );
+    expect_errors(fallback, 1);
+    assert_eq!(std::fs::read_to_string(occupied).unwrap(), "untouched");
+    let calls = std::fs::read_to_string(ws.join("calls")).unwrap();
+    assert!(!calls.contains("Unused.svelte"), "{calls}");
+    assert_eq!(calls.matches("Child.svelte").count(), 2);
+}
+
+#[test]
+fn custom_element_paths_do_not_fill_the_compiler_environment() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ws = tmp.path();
+    if workspace_with(ws, true, "<p>ok</p>").is_none() {
+        return;
+    }
+    // The old pre-scan would serialize over 128 KiB into one environment
+    // variable (E2BIG on Linux). None of these files enter the program.
+    let dir = ws.join("unrelated").join("nested/".repeat(80));
+    std::fs::create_dir_all(&dir).unwrap();
+    for i in 0..240 {
+        std::fs::write(dir.join(format!("Unused{i}.svelte")), "").unwrap();
+    }
+    std::fs::write(
+        ws.join("svelte.config.mjs"),
+        r#"
+        import fs from 'node:fs';
+        export default {compilerOptions:{customElement: ({filename}) => {
+            fs.appendFileSync(new URL('./calls', import.meta.url), filename + '\n');
+            return true;
+        }}};
+        "#,
+    )
+    .unwrap();
+    expect_errors(run(ws), 0);
+    let calls = std::fs::read_to_string(ws.join("calls")).unwrap();
+    assert!(calls.contains("App.svelte"), "{calls}");
+    assert!(!calls.contains("Unused"), "{calls}");
 }

@@ -28,7 +28,7 @@ Recorded on a SvelteKit + TypeScript monorepo app with **1,206 `.svelte` files**
 | svelte-check | 25.7 s | 27.7 s | 27.0 s | 7 / 53 / 25 |
 | svelte-check --tsgo | 12.0 s | 11.7 s | 11.7 s | 7 / 53 / 25 |
 
-M1 Pro, 8 cores, TypeScript `7.1.1-rc`, tsrs `7.1.0-rc.1`, svelte-check `4.7.8`. A run with nothing changed prints the previous run's stored results. Versions, method and the exact command are in [docs/benchmarks.md](./docs/benchmarks.md).
+M1 Pro, 8 cores, TypeScript `7.1.1-rc`, tsrs `7.1.0-rc.1`, svelte-check `4.7.8`. This benchmark used generated files and replayed unchanged results. [TypeScript 7.1 mapper mode](./docs/benchmarks.md#typescript-71-mapper-mode) runs the compiler every time. Versions, method and the exact command are in [docs/benchmarks.md](./docs/benchmarks.md).
 
 ## Quick start
 
@@ -111,7 +111,7 @@ Exit codes match svelte-check: `0` for a clean run, `1` for errors (or warnings 
 | --- | --- |
 | `TSGO_BIN` | Override compiler discovery with an absolute path to a native `tsc`/`tsgo` binary or JavaScript wrapper. Takes precedence over `SVN_ENGINE`. |
 | `SVN_ENGINE=tsrs` | Opt into the [tsrs engine](#faster-type-checking-with-tsrs). |
-| `SVN_DISABLE_REPLAY` | Always run the full check. By default a run with nothing changed since the last one prints that run's stored results. |
+| `SVN_DISABLE_REPLAY` | Disable result replay and cached style preprocessing in generated-file mode. Mapper mode already runs the compiler and reloads project configs every time. |
 | `SVN_DISABLE_ENHANCE` | Disable the additional checks described under `--disable-enhance`. |
 | `SVN_EXTERNAL_COMPONENTS` | Type components of other workspace packages, as `--external-components` does. |
 | `NO_COLOR` / `FORCE_COLOR` | Disable or force colored output. |

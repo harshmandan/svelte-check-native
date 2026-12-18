@@ -110,6 +110,8 @@ fn upstream_mapper_host_suite() {
     .unwrap();
 
     // The test resolves TypeScript 7 and Svelte through `svelte2tsx`.
+    // ESM imports in host.test.mjs do not consult NODE_PATH.
+    std::os::unix::fs::symlink(&pinned, package.join("node_modules")).unwrap();
     let node_path = std::env::join_paths([pinned, repo.join("node_modules")]).unwrap();
     let output = match Command::new("node")
         .arg("--test-reporter=spec")
@@ -143,7 +145,7 @@ fn upstream_mapper_host_suite() {
         results.insert(name.to_string(), passed);
     }
     assert!(
-        results.len() >= 10,
+        results.len() >= 15,
         "the test file reported too few cases to trust: {}",
         results.len()
     );
@@ -164,7 +166,24 @@ fn upstream_mapper_host_suite() {
                 entry["reason"].as_str().is_some_and(|r| !r.is_empty()),
                 "{entry}: needs a reason"
             );
-            entry["test"].as_str().unwrap().to_string()
+            let name = entry["test"].as_str().unwrap();
+            if results.get(name) == Some(&false) {
+                let details = stdout
+                    .split("\n✖ ")
+                    .find(|block| block.starts_with(name))
+                    .unwrap_or_default();
+                assert!(
+                    details.contains("AssertionError [ERR_ASSERTION]"),
+                    "{name}: {details}"
+                );
+                for marker in entry["assertion"].as_array().unwrap() {
+                    assert!(
+                        details.contains(marker.as_str().unwrap()),
+                        "{name}: missing {marker} in {details}"
+                    );
+                }
+            }
+            name.to_owned()
         })
         .collect();
     let failed: BTreeSet<String> = results

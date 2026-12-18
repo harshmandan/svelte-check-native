@@ -7,8 +7,8 @@
 # manual review pass confirms no behavior gap or test gap.
 
 [language-tools]
-sha = "562635b348e107d82fa264e04b0d1a2b2b36ffb4"
-note = "svelte-check@4.7.8 + unreleased master: untyped $props() typed Record<string, any> / Record<string, never> (#3192), no const on the generic export alias (#3196), QUERY handlers (#3239), bind: key mapped to the directive start (#3213), package.json imports as overlay paths (#3143), tsrs bin by package name (#3214), vite config without the Svelte plugin continues the config search (#3242); --experimental-ts7 (content mappers, #3193 and follow-ups) is the TS 7.1 direction, ported separately"
+sha = "6a0caf88ea8608671212577d98440460b9b13030"
+note = "svelte-check@4.8.1 (the Version Packages commit), svelte2tsx 0.7.67: --tsgo with TypeScript 7.1+ selects the content-mapper mode and --experimental-ts7 is gone; the mode, its config handling, declaration and isolatedDeclarations output, and the ambient '*.svelte' declaration handling (#3297) are ported; test-ts7.js and the content mapper's host.test.mjs run against our binary"
 
 [svelte-compiler]
 # The Svelte compiler repo tracked locally under

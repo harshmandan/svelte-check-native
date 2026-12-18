@@ -317,19 +317,29 @@ fn a_custom_element_function_decides_accessors_per_file() {
     std::fs::write(ws.join("src/El.svelte"), WITH_PROP).unwrap();
     std::fs::write(
         ws.join("src/read.ts"),
-        "import type El from './El.svelte';\nimport type App from './App.svelte';\nexport const a = (c: El): string => c.foo;\nexport const b = (c: App): string => c.foo;\n",
+        "import type El from './El.svelte';\nimport type App from './App.svelte';\nimport type LibEl from 'widgets/LibEl.svelte';\nexport const a = (c: El): string => c.foo;\nexport const b = (c: App): string => c.foo;\nexport const c = (c: LibEl): string => c.foo;\n",
     )
     .unwrap();
+    // A component of an installed package is asked about too.
+    std::fs::create_dir_all(ws.join("node_modules/widgets")).unwrap();
+    std::fs::write(
+        ws.join("node_modules/widgets/package.json"),
+        r#"{ "name": "widgets", "version": "1.0.0", "type": "module", "peerDependencies": { "svelte": "^5.0.0" }, "exports": { "./*": "./*" } }"#,
+    )
+    .unwrap();
+    std::fs::write(ws.join("node_modules/widgets/LibEl.svelte"), WITH_PROP).unwrap();
     let out = run(ws);
     let stdout = String::from_utf8_lossy(&out.stdout);
-    // `c.foo` is a number on the custom element alone.
-    assert!(
-        stdout.contains(
-            r#"ERROR "src/read.ts" 3:37 "Type 'number' is not assignable to type 'string'.""#
-        ),
-        "{out:?}"
-    );
-    assert!(!stdout.contains(r#""src/read.ts" 4:"#), "{out:?}");
+    // `c.foo` is a number on the custom elements alone.
+    for place in ["4:37", "6:40"] {
+        assert!(
+            stdout.contains(&format!(
+                r#"ERROR "src/read.ts" {place} "Type 'number' is not assignable to type 'string'.""#
+            )),
+            "{out:?}"
+        );
+    }
+    assert!(!stdout.contains(r#""src/read.ts" 5:"#), "{out:?}");
 }
 
 /// The Svelte config's `namespace: 'foreign'` reaches svelte-check's

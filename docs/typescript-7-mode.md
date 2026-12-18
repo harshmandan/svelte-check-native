@@ -61,4 +61,5 @@ These are svelte-check's own rules for the mode.
 ## Known limits
 
 - **`outDir` outside the package.** When `outDir` resolves outside the package that holds the Svelte files (set in a shared base tsconfig of a monorepo, for example), TypeScript 7.1 reports TS18125 for every Svelte file: the mapper's `.ts` output does not match the module format of the declaration output. Keep `outDir` inside the package, in the tsconfig that includes the Svelte files. `"noEmit": true` alone does not avoid it. svelte-check reports the same.
+- **Writing declaration files.** svelte-check's content mapper can also be asked to produce the code for `.d.ts` output (`"options": { "mode": "dts" }` on its `contentMappers` entry, for `tsc` runs that emit). The checker never emits, and its mapper has no such mode.
 - The tsgo enhancements (`--external-components`, typed route data, missing-import checks) belong to the generated-files mode and don't run here.

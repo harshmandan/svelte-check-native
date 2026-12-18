@@ -245,18 +245,71 @@ function svelteFilesBelow(directory, found = []) {
     }
     return found;
 }
+// The `.svelte` files of the installed packages that ship Svelte
+// components (they depend on `svelte`, or have a `svelte` entry), in
+// every `node_modules` from a directory upwards: a program can include
+// those too.
+function svelteFilesOfPackages(directory) {
+    const found = [];
+    const seen = new Set();
+    const packageOf = (dir) => {
+        let real;
+        try {
+            real = fs.realpathSync(dir);
+        } catch {
+            return;
+        }
+        if (seen.has(real)) return;
+        seen.add(real);
+        let manifest;
+        try {
+            manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+        } catch {
+            return;
+        }
+        const ships =
+            manifest.svelte !== undefined ||
+            manifest.peerDependencies?.svelte !== undefined ||
+            manifest.dependencies?.svelte !== undefined;
+        // Under the path the program reads them from, not the store's.
+        if (ships) svelteFilesBelow(dir, found);
+    };
+    for (let dir = directory; ; dir = path.dirname(dir)) {
+        const modules = path.join(dir, 'node_modules');
+        let entries = [];
+        try {
+            entries = fs.readdirSync(modules, { withFileTypes: true });
+        } catch {}
+        for (const entry of entries) {
+            if (entry.name.startsWith('.')) continue;
+            const full = path.join(modules, entry.name);
+            if (entry.name.startsWith('@')) {
+                let scoped = [];
+                try {
+                    scoped = fs.readdirSync(full);
+                } catch {}
+                for (const name of scoped) packageOf(path.join(full, name));
+            } else {
+                packageOf(full);
+            }
+        }
+        if (dir === path.dirname(dir)) break;
+    }
+    return found;
+}
 // `compilerOptions.customElement` may be a function of the file name
 // (Svelte 5), which svelte-check's content mapper asks for each
 // component it converts when `accessors` is not set. The function
 // cannot leave this process, so it is asked here for every component
-// below the directory, and the ones it says yes for are listed. The
-// answer depends on which files exist, so it is not kept between runs.
+// below the directory and in the installed component packages, and the
+// ones it says yes for are listed. The answer depends on which files
+// exist, so it is not kept between runs.
 function customElementFiles(directory, f) {
     const options = f.config?.config?.compilerOptions;
     if (typeof options?.accessors === 'boolean' || typeof options?.customElement !== 'function') {
         return null;
     }
-    return svelteFilesBelow(directory).filter((filename) => {
+    return [...svelteFilesBelow(directory), ...svelteFilesOfPackages(directory)].filter((filename) => {
         try {
             return !!options.customElement({ filename });
         } catch {

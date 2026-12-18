@@ -45,6 +45,7 @@ use svn_analyze::AmbientRefs;
 /// The const is exported and paired with a same-named `@typedef`, so
 /// `import C from './C.svelte'` gives `C` both a value and a type
 /// meaning (the instance type), as upstream's declaration merge does.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn emit_default_export_declarations_js(
     buf: &mut EmitBuffer,
     fragment: &Fragment,
@@ -53,8 +54,76 @@ pub(crate) fn emit_default_export_declarations_js(
     runes_mode: bool,
     has_events: bool,
     ambients: AmbientRefs,
+    annotation: Option<&StaticAnnotation>,
+    optional_props: &[SmolStr],
 ) {
     let render = format!("Awaited<ReturnType<typeof {render_name}>>");
+    // For a project with `isolatedDeclarations` (content mapper only)
+    // the export is typed either by an annotation written from the
+    // source, or, where there is none to write, from the render
+    // function's result as a value: read off `typeof` the render
+    // function, TypeScript would have to write that function into the
+    // declarations and report it instead of this const.
+    if crate::util::isolated_declarations() {
+        let fn_component = runes_mode && !fragment_contains_slot(fragment) && !has_events;
+        let instance = if fn_component {
+            "ReturnType"
+        } else {
+            "InstanceType"
+        };
+        match annotation {
+            Some(StaticAnnotation::Simple { annotation, .. }) => {
+                let _ = writeln!(buf, "/** @type {{{annotation}}} */");
+                let _ = writeln!(
+                    buf,
+                    "export const __svn_component_default = /** @type {{any}} */ (null);"
+                );
+            }
+            _ if fn_component => {
+                let _ = writeln!(
+                    buf,
+                    "export const __svn_component_default = __svn_fn_component(__svn_rendered({render_name}()));"
+                );
+            }
+            _ => {
+                // svelte2tsx's own chain: a legacy component's props
+                // through `__sveltets_2_partial`, which makes the ones
+                // with a default optional.
+                let mut rendered = format!("__svn_rendered({render_name}())");
+                if !runes_mode {
+                    let partial = if ambients.props || ambients.rest_props {
+                        "__svn_partial_with_any"
+                    } else {
+                        "__svn_partial"
+                    };
+                    rendered = if optional_props.is_empty() {
+                        format!("{partial}({rendered})")
+                    } else {
+                        let names: Vec<String> = optional_props
+                            .iter()
+                            .map(|name| format!("'{name}'"))
+                            .collect();
+                        format!("{partial}([{}], {rendered})", names.join(","))
+                    };
+                }
+                let component = if fragment_contains_slot(fragment) {
+                    "__svn_isomorphic_component_slots"
+                } else {
+                    "__svn_isomorphic_component"
+                };
+                let _ = writeln!(
+                    buf,
+                    "export const __svn_component_default = {component}({rendered});"
+                );
+            }
+        }
+        let _ = writeln!(
+            buf,
+            "/** @typedef {{{instance}<typeof __svn_component_default>}} __svn_component_default */"
+        );
+        buf.push_str("export default __svn_component_default;\n");
+        return;
+    }
     // SVELTE-4-COMPAT: a template with a `<slot>` keeps the class component shape.
     if runes_mode && !fragment_contains_slot(fragment) && !has_events {
         let _ = writeln!(
@@ -106,6 +175,75 @@ pub(crate) fn emit_default_export_declarations_js(
     buf.push_str("export default __svn_component_default;\n");
 }
 
+/// The component's type as the source alone states it, which
+/// svelte2tsx annotates the default export with for a project that sets
+/// `isolatedDeclarations` (`addComponentExport.ts`, content mapper
+/// only).
+pub(crate) enum StaticAnnotation {
+    /// The annotation of a component without generics:
+    /// `import("svelte").Component<…>` or the isomorphic component,
+    /// and the events it was written with (none for the former).
+    Simple {
+        annotation: String,
+        events: Option<String>,
+    },
+    /// The surfaces of a generic component, written into its
+    /// `$$IsomorphicComponent` interface in place of projections of the
+    /// render function.
+    Generic {
+        props: String,
+        events: String,
+        slots: String,
+        exports: String,
+        bindings: String,
+    },
+}
+
+/// What svelte2tsx annotates the default export with, or `None` where
+/// a surface is not statically known and the export stays inferred.
+pub(crate) fn static_annotation(
+    inputs: &crate::svelte2tsx_nodes::static_component_type::StaticInputs<'_>,
+    generic: bool,
+) -> Option<StaticAnnotation> {
+    if generic {
+        let strict = inputs.events.strict || inputs.runes_mode;
+        let surfaces = inputs.surfaces(strict, inputs.generic_names)?;
+        return Some(StaticAnnotation::Generic {
+            props: surfaces.props,
+            events: surfaces.events?,
+            slots: surfaces.slots?,
+            exports: surfaces.exports,
+            bindings: surfaces.bindings,
+        });
+    }
+    let surfaces = inputs.surfaces(inputs.events.strict, &[])?;
+    if inputs.runes_mode && !inputs.uses_slots && !inputs.events.has_events {
+        return Some(StaticAnnotation::Simple {
+            annotation: format!(
+                "import(\"svelte\").Component<{}, {}, {}>",
+                surfaces.props, surfaces.exports, surfaces.bindings
+            ),
+            events: None,
+        });
+    }
+    let (events, slots) = (surfaces.events?, surfaces.slots?);
+    let props = if inputs.uses_slots {
+        format!(
+            "__sveltets_2_PropsWithChildren<{}, {slots}>",
+            surfaces.props
+        )
+    } else {
+        surfaces.props
+    };
+    Some(StaticAnnotation::Simple {
+        annotation: format!(
+            "__sveltets_2_IsomorphicComponent<{props}, {events}, {slots}, {}, {}>",
+            surfaces.exports, surfaces.bindings
+        ),
+        events: Some(events),
+    })
+}
+
 /// TS-overlay default-export shape. A non-generic component's const is
 /// the result of the shim's `__svn_isomorphic_component(…)` (upstream's
 /// `__sveltets_2_isomorphic_component`); a generic one gets an
@@ -136,7 +274,22 @@ pub(crate) fn emit_default_export_declarations_ts(
     runes_mode: bool,
     has_no_props: bool,
     ambients: AmbientRefs,
+    annotation: Option<&StaticAnnotation>,
 ) {
+    // The annotation of a component without generics, when its type is
+    // statically known.
+    let simple_annotation = match annotation {
+        Some(StaticAnnotation::Simple { annotation, .. }) => Some(annotation.as_str()),
+        _ => None,
+    };
+    // The events an annotation was written with. An annotated export
+    // must not read anything off the render function, whose return type
+    // is inferred, so the events marker is written from these too.
+    let static_events = match annotation {
+        Some(StaticAnnotation::Simple { events, .. }) => events.as_deref(),
+        Some(StaticAnnotation::Generic { events, .. }) => Some(events.as_str()),
+        None => None,
+    };
     // Upstream's `addComponentExport.ts:343` selects between three
     // default-export shapes. For the **non-generic, runes, no-slots,
     // no-events** profile, upstream emits `__sveltets_2_fn_component`
@@ -154,10 +307,24 @@ pub(crate) fn emit_default_export_declarations_ts(
         // stay on fn-shape — this means consumer-side `<Comp on:foo>`
         // resolves through `__svn_ensure_component`'s lax untyped
         // overload, matching upstream.
-        emit_fn_component_default_export(buf, render_name);
+        emit_fn_component_default_export(buf, render_name, simple_annotation);
         return;
     }
-    let use_class_wrapper = generics.is_some() && prop_type_source.is_some();
+    // A generic component whose surfaces are statically known reads
+    // none of them off the render function, so it needs no class to
+    // read them through.
+    let static_generic = match annotation {
+        Some(StaticAnnotation::Generic {
+            props,
+            events,
+            slots,
+            exports,
+            bindings,
+        }) => Some((props, events, slots, exports, bindings)),
+        _ => None,
+    };
+    let use_class_wrapper =
+        generics.is_some() && prop_type_source.is_some() && static_generic.is_none();
     // Class-wrapper declaration at module scope. Its `props()` method's
     // return type is resolved THROUGH the render function, which is
     // where body-local `typeof X` refs are in scope. `Awaited<…>`
@@ -190,9 +357,12 @@ pub(crate) fn emit_default_export_declarations_ts(
         || has_dispatcher_call
         || has_synth_events_alias
     {
-        format!(
-            " & {{ readonly __svn_events: Awaited<ReturnType<typeof {render_name}>>['events'] }}"
-        )
+        match static_events {
+            Some(events) => format!(" & {{ readonly __svn_events: {events} }}"),
+            None => format!(
+                " & {{ readonly __svn_events: Awaited<ReturnType<typeof {render_name}>>['events'] }}"
+            ),
+        }
     } else {
         String::new()
     };
@@ -245,9 +415,25 @@ pub(crate) fn emit_default_export_declarations_ts(
             )
         };
 
+    let (props_src, events_src, slots_src, bindings_src, exports_src) = match static_generic {
+        Some((props, events, slots, exports, bindings)) => (
+            props.clone(),
+            events.clone(),
+            slots.clone(),
+            bindings.clone(),
+            exports.clone(),
+        ),
+        None => (props_src, events_src, slots_src, bindings_src, exports_src),
+    };
+
     // Upstream widens the render projection itself
-    // (`addComponentExport.ts`), never a user-named Props type.
-    let widen = widen_for(&props_src);
+    // (`addComponentExport.ts`), never a user-named Props type. A
+    // statically known props type has the widening in it already.
+    let widen = if static_generic.is_some() {
+        String::new()
+    } else {
+        widen_for(&props_src)
+    };
     let props_typed = format!("{props_src}{widen}");
 
     // `z_$$bindings` can't reference the interface's own free `<G>`
@@ -299,10 +485,45 @@ pub(crate) fn emit_default_export_declarations_ts(
         } else {
             format!("; typedEvents: {events_src}")
         };
-        let _ = writeln!(
-            buf,
-            "const __svn_component_default = __svn_isomorphic_component(null as any as {{ props: {props_arg}; events: {events_src}; slots: {slots_src}; exports: {exports_src}; bindings: {bindings_src}{typed_events_member} }});"
-        );
+        // Annotated, the const no longer takes the events marker from
+        // the call's result, so the annotation carries it.
+        let annotation = match simple_annotation {
+            Some(annotation) if typed_events_intersection.is_empty() => {
+                format!(": {annotation}")
+            }
+            Some(annotation) => format!(": {annotation}{typed_events_intersection}"),
+            None => String::new(),
+        };
+        if simple_annotation.is_none() && crate::util::isolated_declarations() {
+            // Unannotated under `isolatedDeclarations`, the surfaces
+            // come from the render function's result itself, as in
+            // svelte2tsx's `…component(…($$render()))`: TypeScript then
+            // reports the missing annotation on this const. Read off
+            // `typeof $$render`, it would have to write the render
+            // function into the declarations and report that instead.
+            let mut rendered = format!("__svn_rendered({render_name}())");
+            if has_default_slot {
+                rendered = if uses_any_props {
+                    format!("__svn_with_slot_children_any({rendered})")
+                } else {
+                    format!("__svn_with_slot_children({rendered})")
+                };
+            } else if uses_any_props {
+                rendered = format!("__svn_with_any_props({rendered})");
+            }
+            if !typed_events_intersection.is_empty() {
+                rendered = format!("__svn_with_typed_events({rendered})");
+            }
+            let _ = writeln!(
+                buf,
+                "const __svn_component_default = __svn_isomorphic_component({rendered});"
+            );
+        } else {
+            let _ = writeln!(
+                buf,
+                "const __svn_component_default{annotation} = __svn_isomorphic_component(null as any as {{ props: {props_arg}; events: {events_src}; slots: {slots_src}; exports: {exports_src}; bindings: {bindings_src}{typed_events_member} }});"
+            );
+        }
         let _ = writeln!(
             buf,
             "type __svn_component_default = InstanceType<typeof __svn_component_default>;"
@@ -333,7 +554,15 @@ pub(crate) fn emit_default_export_declarations_ts(
     // `__svn_events` marker keeps the typed-events overload in
     // `__svn_ensure_component` dispatching correctly for children
     // declaring `interface $$Events`.
-    if crate::util::content_mapper_mode() {
+    if static_generic.is_some() {
+        // svelte2tsx's `const Name: $$IsomorphicComponent =
+        // __sveltets_2_any($$render);` for an interface that is written
+        // out in full.
+        let _ = writeln!(
+            buf,
+            "const __svn_component_default: $$IsomorphicComponent{typed_events_intersection} = __sveltets_2_any({render_name});"
+        );
+    } else if crate::util::content_mapper_mode() {
         // svelte2tsx's `const Name = …;`: no annotation between the
         // name and the `=` (see `svelte2tsx_layout`).
         let _ = writeln!(
@@ -419,7 +648,11 @@ fn should_emit_fn_component_shape(
 /// dispatcher takes a type reference, which stays on fn-shape. Bubbled-DOM
 /// events disqualify fn-shape entirely and go to the iso shape, which
 /// emits its own marker.
-fn emit_fn_component_default_export(buf: &mut EmitBuffer, render_name: &SmolStr) {
+fn emit_fn_component_default_export(
+    buf: &mut EmitBuffer,
+    render_name: &SmolStr,
+    annotation: Option<&str>,
+) {
     // Upstream's `__sveltets_2_fn_component($$render())`. The call builds
     // the const's type, so a `declaration` project can name it from any
     // module, and a prop typed by a component-local interface fails on
@@ -429,10 +662,20 @@ fn emit_fn_component_default_export(buf: &mut EmitBuffer, render_name: &SmolStr)
     // `__svn_$$bindings('a', 'b')` union of `$bindable()` prop names,
     // which consumers' `inst.$$bindings = 'NAME'` checks read.
     let render = format!("Awaited<ReturnType<typeof {render_name}>>");
-    let _ = writeln!(
-        buf,
-        "const __svn_component_default = __svn_fn_component(null as any as {{ props: {render}['props']; exports: {render}['exports']; bindings: {render}['bindings'] }});"
-    );
+    if annotation.is_none() && crate::util::isolated_declarations() {
+        // See the isomorphic shape: the render function's result, not
+        // its type.
+        let _ = writeln!(
+            buf,
+            "const __svn_component_default = __svn_fn_component(__svn_rendered({render_name}()));"
+        );
+    } else {
+        let annotation = annotation.map_or(String::new(), |annotation| format!(": {annotation}"));
+        let _ = writeln!(
+            buf,
+            "const __svn_component_default{annotation} = __svn_fn_component(null as any as {{ props: {render}['props']; exports: {render}['exports']; bindings: {render}['bindings'] }});"
+        );
+    }
     let _ = writeln!(
         buf,
         "type __svn_component_default = ReturnType<typeof __svn_component_default>;"

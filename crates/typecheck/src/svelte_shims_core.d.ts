@@ -330,6 +330,132 @@ declare function __svn_isomorphic_component<
     typedEvents?: TypedEvents;
 }): __SvnIsomorphicComponent<Props, Events, Slots, Exports, Bindings> &
     ([TypedEvents] extends [never] ? {} : { readonly __svn_events: TypedEvents });
+/**
+ * The render function's result as a value, for a default export that
+ * cannot be annotated in a project with `isolatedDeclarations`: the
+ * export is then typed from this value, as upstream types its own from
+ * `$$render()`, and never from `typeof` the render function. Awaited,
+ * because a script that awaits at its top makes the function async.
+ * The wrappers apply what the other export shapes write as types.
+ */
+declare function __svn_rendered<R>(rendered: R): Awaited<R>;
+
+declare function __svn_with_any_props<R extends { props: any }>(
+    rendered: R,
+): Omit<R, 'props'> & { props: R['props'] & __SvnAllProps };
+declare function __svn_with_slot_children<R extends { props: any }>(
+    rendered: R,
+): Omit<R, 'props'> & { props: __SvnSvelte4SlotedProps<R['props'], R['props']> };
+declare function __svn_with_slot_children_any<R extends { props: any }>(
+    rendered: R,
+): Omit<R, 'props'> & {
+    props: __SvnSvelte4SlotedProps<R['props'], R['props'] & __SvnAllProps>;
+};
+/**
+ * A legacy JavaScript component's props and slots as consumers see
+ * them, for the same unannotated export: upstream's
+ * `__sveltets_2_partial` and `__sveltets_2_partial_with_any`, verbatim.
+ * The props named in `optionalProps` have a default.
+ */
+type __SvnWithOptionalProps<Props, Keys extends keyof Props> = Omit<Props, Keys> &
+    Partial<Pick<Props, Keys>>;
+declare function __svn_partial<Props = {}, Events = {}, Slots = {}, Exports = {}, Bindings = string>(
+    render: { props: Props; events: Events; slots: Slots; exports?: Exports; bindings?: Bindings },
+): {
+    props: __SvnExpand<__SvnPropsAnyFallback<Props>>;
+    events: Events;
+    slots: __SvnExpand<__SvnSlotsAnyFallback<Slots>>;
+    exports?: Exports;
+    bindings?: Bindings;
+};
+declare function __svn_partial<
+    Props = {},
+    Events = {},
+    Slots = {},
+    Exports = {},
+    Bindings = string,
+    OptionalProps extends keyof Props = any,
+>(
+    optionalProps: OptionalProps[],
+    render: { props: Props; events: Events; slots: Slots; exports?: Exports; bindings?: Bindings },
+): {
+    props: __SvnExpand<__SvnWithOptionalProps<__SvnPropsAnyFallback<Props>, OptionalProps>>;
+    events: Events;
+    slots: __SvnExpand<__SvnSlotsAnyFallback<Slots>>;
+    exports?: Exports;
+    bindings?: Bindings;
+};
+declare function __svn_partial_with_any<
+    Props = {},
+    Events = {},
+    Slots = {},
+    Exports = {},
+    Bindings = string,
+>(
+    render: { props: Props; events: Events; slots: Slots; exports?: Exports; bindings?: Bindings },
+): {
+    props: __SvnExpand<__SvnPropsAnyFallback<Props> & __SvnAllProps>;
+    events: Events;
+    slots: __SvnExpand<__SvnSlotsAnyFallback<Slots>>;
+    exports?: Exports;
+    bindings?: Bindings;
+};
+declare function __svn_partial_with_any<
+    Props = {},
+    Events = {},
+    Slots = {},
+    Exports = {},
+    Bindings = string,
+    OptionalProps extends keyof Props = any,
+>(
+    optionalProps: OptionalProps[],
+    render: { props: Props; events: Events; slots: Slots; exports?: Exports; bindings?: Bindings },
+): {
+    props: __SvnExpand<
+        __SvnWithOptionalProps<__SvnPropsAnyFallback<Props>, OptionalProps> & __SvnAllProps
+    >;
+    events: Events;
+    slots: __SvnExpand<__SvnSlotsAnyFallback<Slots>>;
+    exports?: Exports;
+    bindings?: Bindings;
+};
+declare const __sveltets_2_partial: typeof __svn_partial;
+declare const __sveltets_2_partial_with_any: typeof __svn_partial_with_any;
+/** Upstream's `__sveltets_2_isomorphic_component_slots`. */
+declare function __svn_isomorphic_component_slots<
+    Props extends Record<string, any>,
+    Events extends Record<string, any>,
+    Slots extends Record<string, any>,
+    Exports,
+    Bindings,
+>(klass: {
+    props: Props;
+    events: Events;
+    slots: Slots;
+    exports?: Exports;
+    bindings?: Bindings;
+}): __SvnIsomorphicComponent<
+    __sveltets_2_PropsWithChildren<Props, Slots>,
+    Events,
+    Slots,
+    Exports,
+    Bindings
+>;
+declare const __sveltets_2_isomorphic_component_slots: typeof __svn_isomorphic_component_slots;
+declare function __svn_with_typed_events<R extends { events: any }>(
+    rendered: R,
+): R & { typedEvents: R['events'] };
+/**
+ * The props of a component with slots as its consumers pass them:
+ * upstream's `__sveltets_2_PropsWithChildren`, verbatim. The content
+ * mapper writes it into the annotation of a default export.
+ */
+type __sveltets_2_PropsWithChildren<Props, Slots> = Props &
+    (Slots extends { default: any }
+        ? Props extends Record<string, never>
+            ? any
+            : { children?: any }
+        : {});
 type __sveltets_2_IsomorphicComponent<
     Props extends Record<string, any> = any,
     Events extends Record<string, any> = any,

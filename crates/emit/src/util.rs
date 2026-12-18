@@ -76,6 +76,26 @@ pub fn set_content_mapper_mode(on: bool) {
     let _ = CONTENT_MAPPER_MODE.set(on);
 }
 
+thread_local! {
+    /// The project of the component being emitted on this thread sets
+    /// `isolatedDeclarations`.
+    static ISOLATED_DECLARATIONS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Emit inside `emit` for a project with `isolatedDeclarations`, where
+/// svelte2tsx annotates the component's default export for the content
+/// mapper whenever it can write the component's type from the source.
+pub fn with_isolated_declarations<R>(on: bool, emit: impl FnOnce() -> R) -> R {
+    let before = ISOLATED_DECLARATIONS.with(|cell| cell.replace(on));
+    let result = emit();
+    ISOLATED_DECLARATIONS.with(|cell| cell.set(before));
+    result
+}
+
+pub(crate) fn isolated_declarations() -> bool {
+    content_mapper_mode() && ISOLATED_DECLARATIONS.with(std::cell::Cell::get)
+}
+
 /// svelte2tsx's `spanMapGenerator` being set: the content mapper.
 pub(crate) fn content_mapper_mode() -> bool {
     CONTENT_MAPPER_MODE.get().copied().unwrap_or(false)

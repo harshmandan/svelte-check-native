@@ -276,6 +276,8 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     let mut diagnostics: Vec<svn_typecheck::CheckDiagnostic> = Vec::new();
     // Problems in virtual code without a place in the original file.
     let mut virtual_code: HashMap<PathBuf, Vec<&svn_typecheck::RawDiagnostic>> = HashMap::new();
+    // Where in `diagnostics` each file's first such problem came up.
+    let mut virtual_code_at: HashMap<PathBuf, usize> = HashMap::new();
     // Each failure with the project directory and the file it names.
     let mut failures: Vec<(PathBuf, Option<PathBuf>, &svn_typecheck::RawDiagnostic)> = Vec::new();
     // Problems in the tsconfigs and program-wide ones: svelte-check
@@ -346,6 +348,9 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                     continue;
                 }
                 if raw.chain.iter().any(|line| line.contains(IN_VIRTUAL_CODE)) {
+                    virtual_code_at
+                        .entry(file.clone())
+                        .or_insert(diagnostics.len());
                     virtual_code.entry(file).or_default().push(raw);
                     continue;
                 }
@@ -365,8 +370,20 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             }
         }
     }
-    for (file, raws) in virtual_code {
-        diagnostics.extend(unmapped_diagnostics(&file, &raws, &shim_prefix));
+    // Reported where the compiler reported the first of them: it lists
+    // a file's problems in virtual code ahead of its declaration
+    // problems, and svelte-check keeps the compiler's order. Placed
+    // from the last such place back, so the earlier places stay valid.
+    let mut places: Vec<(usize, PathBuf)> = virtual_code_at
+        .into_iter()
+        .map(|(file, at)| (at, file))
+        .collect();
+    places.sort_unstable_by(|a, b| b.cmp(a));
+    for (at, file) in places {
+        if let Some(raws) = virtual_code.get(&file) {
+            let found = unmapped_diagnostics(&file, raws, &shim_prefix);
+            diagnostics.splice(at..at, found);
+        }
     }
     if check.sources.js {
         let check_js = svn_core::tsconfig::load(check.tsconfig)
@@ -1072,7 +1089,7 @@ impl SvelteFileRules {
             .any(|(open, _)| matches!(lang_attribute(open), Some("coffee" | "coffeescript")));
         let pug_template = svn_typecheck::pug_template_content(&text)
             .map(|(from, to)| (from as usize, to as usize));
-        let parse_failed = content_mapper::virtual_code(path, &text, "", false)
+        let parse_failed = content_mapper::virtual_code(path, &text, "", Default::default())
             .0
             .is_some_and(|code| code.parse_failure.is_some());
         Some(Self {
@@ -1367,9 +1384,12 @@ fn unmapped_diagnostics(
     let source = std::fs::read_to_string(file).ok();
     let code = source
         .as_deref()
-        // Accessors only add to the component's type, after every store
-        // read: the text up to there is the same without them.
-        .and_then(|source| content_mapper::virtual_code(file, source, shim_prefix, false).0);
+        // The project's settings only change the component's export,
+        // after every store read: the text up to there is the same
+        // without them.
+        .and_then(|source| {
+            content_mapper::virtual_code(file, source, shim_prefix, Default::default()).0
+        });
     let mut out = Vec::new();
     for raw in raws {
         // A deprecation in generated code is not the user's.

@@ -153,7 +153,6 @@ impl HoistDecision {
             .iter()
             .all(|dep| is_allowed_reference(&self.disallowed_values, dep))
     }
-
 }
 
 fn is_allowed_reference(disallowed_values: &HashSet<SmolStr>, r: &str) -> bool {

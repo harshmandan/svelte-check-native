@@ -46,4 +46,5 @@ pub(crate) mod exported_type_info;
 pub(crate) mod generics;
 pub mod hoistable_interfaces;
 pub(crate) mod implicit_store_values;
+pub(crate) mod static_component_type;
 pub(crate) mod type_deps;

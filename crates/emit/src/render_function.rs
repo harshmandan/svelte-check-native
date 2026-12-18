@@ -290,12 +290,17 @@ pub(crate) fn emit_render_body_return(
             } else {
                 never
             }
-        } else if crate::util::content_mapper_mode()
+        } else if (crate::util::content_mapper_mode()
             && export_type_infos.iter().any(|info| {
                 info.exported_as
                     .as_deref()
                     .is_some_and(|name| !is_identifier_name(name))
-            })
+            }))
+            // For a project with `isolatedDeclarations` the props keep
+            // svelte2tsx's own form: TypeScript reports that it cannot
+            // infer the type of an object written from names, which it
+            // would not say of a cast.
+            || (crate::util::isolated_declarations() && !export_type_infos.is_empty())
         {
             // svelte2tsx writes the props as `{name: local}` with each
             // export's name as it stands: `export { x as "my-x" }` gives
@@ -370,7 +375,14 @@ pub(crate) fn emit_render_body_return(
     // surface. `__svn_ensure_component`'s marker branch then uses E
     // directly (no extra wrap), keeping every consumer path
     // consistent at one wrap level.
-    let events_field: String = if has_strict_events_decl || synth_events_alias_body.is_some() {
+    let events_field: String = if let (false, true, Some(body)) = (
+        has_strict_events_decl,
+        crate::util::isolated_declarations(),
+        synth_events_alias_body,
+    ) {
+        // No alias is declared there (see where it is written).
+        format!("({body})")
+    } else if has_strict_events_decl || synth_events_alias_body.is_some() {
         "$$Events".to_string()
     } else {
         // Lax shape: when no `$$Events` interface is declared, every

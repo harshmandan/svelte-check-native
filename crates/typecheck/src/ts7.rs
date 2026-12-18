@@ -549,6 +549,8 @@ fn write_mapper_package(dir: &Path, mapper_exe: &Path) -> Result<(), CheckError>
         "typescript": {
             "contentMapper": {
                 "exec": [mapper_exe.to_string_lossy(), "--content-mapper"],
+                // The options TypeScript passes on with each project.
+                "compilerOptions": ["isolatedDeclarations"],
                 "extensions": [".svelte"],
             }
         }

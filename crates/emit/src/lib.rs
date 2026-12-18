@@ -106,7 +106,7 @@ use svn_analyze::should_synthesise_js_props;
 use util::{blank_dollar_generic_decls, extract_generics_attr, render_function_name};
 pub use util::{
     compute_line_starts, set_content_mapper_mode, set_render_hash_root, set_svelte_major,
-    svelte5_plus,
+    svelte5_plus, with_isolated_declarations,
 };
 
 use std::fmt::Write;
@@ -258,6 +258,43 @@ fn component_scripts<'p, 'a>(
         ),
         read(svn_parser::ScriptKind::Module, doc.module_script.as_ref()),
     )
+}
+
+/// Whether the statements export a named function or class in one of
+/// the two ways our export list does not record: as the default export,
+/// or from inside a namespace.
+fn has_untyped_odd_export(statements: &[oxc_ast::ast::Statement<'_>]) -> bool {
+    use oxc_ast::ast::{
+        Declaration, ExportDefaultDeclarationKind, Statement, TSNamespaceDeclaration,
+        TSNamespaceDeclarationBody,
+    };
+    fn in_namespace(namespace: &TSNamespaceDeclaration<'_>) -> bool {
+        match &namespace.body {
+            TSNamespaceDeclarationBody::TSNamespaceDeclaration(inner) => in_namespace(inner),
+            TSNamespaceDeclarationBody::TSModuleBlock(block) => {
+                block.body.iter().any(|inner| {
+                    matches!(inner, Statement::ExportDeclaration(e)
+                    if matches!(
+                        e.declaration,
+                        Declaration::FunctionDeclaration(_) | Declaration::ClassDeclaration(_)
+                    ))
+                }) || has_untyped_odd_export(&block.body)
+            }
+        }
+    }
+    statements.iter().any(|statement| match statement {
+        Statement::ExportDefaultDeclaration(default) => match &default.declaration {
+            ExportDefaultDeclarationKind::FunctionDeclaration(f) => f.id.is_some(),
+            ExportDefaultDeclarationKind::ClassDeclaration(c) => c.id.is_some(),
+            _ => false,
+        },
+        Statement::TSNamespaceDeclaration(namespace) => in_namespace(namespace),
+        Statement::ExportDeclaration(e) => match &e.declaration {
+            Declaration::TSNamespaceDeclaration(namespace) => in_namespace(namespace),
+            _ => false,
+        },
+        _ => false,
+    })
 }
 
 /// Write `type $$ComponentProps = <body>;`, the alias svelte2tsx gives
@@ -1719,7 +1756,14 @@ fn emit_document_with_render_name(
     // The `type $$Events = …` alias is TS-only syntax, which a JS
     // overlay (`.svelte.svn.js`) cannot carry; the JS render return
     // states the same body as a JSDoc type instead.
-    if is_ts && let Some(body) = events_alias_body.as_deref() {
+    // For a project with `isolatedDeclarations` the render return
+    // states the body itself: an alias local to the render function is
+    // a name TypeScript cannot write into a declaration, where
+    // svelte2tsx's own return has no such name.
+    if is_ts
+        && !util::isolated_declarations()
+        && let Some(body) = events_alias_body.as_deref()
+    {
         let _ = writeln!(buf, "    type $$Events = {body};");
     }
     let ScriptAndTemplateAnalysis {
@@ -1998,6 +2042,150 @@ fn emit_document_with_render_name(
     } else {
         has_concrete_dispatcher_events || has_bubbled_events
     };
+    // Under `isolatedDeclarations` the content mapper's default export
+    // is annotated with the component's type where the source alone
+    // says what it is.
+    let static_annotation: Option<default_export::StaticAnnotation> =
+        (util::isolated_declarations() && util::svelte5_plus())
+            .then(|| {
+                use svelte2tsx_nodes::static_component_type::{
+                    Bubbled, EventsFacts, PropsFacts, StaticInputs,
+                };
+                let content = doc.instance_script.as_ref().map_or("", |s| s.content);
+                let generic_names =
+                    util::generic_hoist_inputs(generics_with_origin.as_ref(), content).0;
+                let props = if !runes_mode {
+                    PropsFacts::Legacy {
+                        uses_props_interface: matches!(
+                            props_info.source,
+                            svn_analyze::PropsSource::LegacyInterface
+                        ),
+                    }
+                } else if alias_body.is_some() {
+                    PropsFacts::Alias {
+                        at_module: alias_at_module,
+                        generic_arguments: alias_generics
+                            .as_ref()
+                            .map(|(_, arguments)| arguments.as_str()),
+                    }
+                } else if let (svn_analyze::PropsSource::RuneAnnotation, Some(text)) =
+                    (&props_info.source, props_info.type_text.as_deref())
+                {
+                    PropsFacts::Reference(text)
+                } else if props_info.props_rune || props_info.props_type_comment.is_some() {
+                    PropsFacts::Comment
+                } else {
+                    PropsFacts::NoProps
+                };
+                // Bubbled events in source order, DOM ones with the event map
+                // svelte2tsx reads them from (body and window are swapped
+                // there).
+                let mut bubbled: Vec<(u32, Bubbled<'_>)> = summary
+                    .bubbled_dom_events
+                    .iter()
+                    .map(|event| {
+                        (
+                            event.position,
+                            Bubbled {
+                                name: event.name.as_str(),
+                                dom_map: Some(match event.scope {
+                                    svn_analyze::BubbledDomEventScope::Element => {
+                                        "HTMLElementEventMap"
+                                    }
+                                    svn_analyze::BubbledDomEventScope::SvelteBody => {
+                                        "WindowEventMap"
+                                    }
+                                    svn_analyze::BubbledDomEventScope::SvelteWindow => {
+                                        "HTMLBodyElementEventMap"
+                                    }
+                                }),
+                            },
+                        )
+                    })
+                    .chain(summary.bubbled_component_events.iter().map(|event| {
+                        (
+                            event.position,
+                            Bubbled {
+                                name: event.event_name.as_str(),
+                                dom_map: None,
+                            },
+                        )
+                    }))
+                    .collect();
+                bubbled.sort_by_key(|(position, _)| *position);
+                let strict_events = has_strict_events_decl || has_strict_events_attr(doc, fragment);
+                // svelte2tsx reads the template before the script, so the names
+                // dispatched from the template come first.
+                let dispatched_in_upstream_order: Vec<String> = {
+                    let from_template: Vec<String> = parsed_instance
+                        .map(|p| {
+                            svn_analyze::find_template_dispatched_event_names(
+                                fragment,
+                                doc.source,
+                                &svn_analyze::find_untyped_dispatcher_local_names(&p.program),
+                            )
+                        })
+                        .unwrap_or_default();
+                    let mut ordered: Vec<String> = from_template
+                        .into_iter()
+                        .filter(|name| dispatched_event_names.contains(name))
+                        .collect();
+                    for name in &dispatched_event_names {
+                        if !ordered.contains(name) {
+                            ordered.push(name.clone());
+                        }
+                    }
+                    ordered
+                };
+                // SVELTE-4-COMPAT: `<slot>` detection.
+                let uses_slots = svelte4::compat::fragment_contains_slot(fragment);
+                let inputs = StaticInputs {
+                    program: parsed_instance.map(|p| &p.program),
+                    content,
+                    exports: export_type_infos,
+                    hoist: split.as_ref().map(|s| &s.hoist),
+                    generic_names: &generic_names,
+                    runes_mode,
+                    is_ts,
+                    props,
+                    can_have_any_prop: ambients.props || ambients.rest_props,
+                    uses_accessors: props_emit::uses_accessors(fragment, doc.source),
+                    events: EventsFacts {
+                        events_interface: has_strict_events_decl,
+                        typed_dispatchers: &dispatcher_typings,
+                        bubbled: bubbled.into_iter().map(|(_, event)| event).collect(),
+                        dispatched: &dispatched_in_upstream_order,
+                        strict: strict_events,
+                        has_events,
+                    },
+                    slots: summary
+                        .slot_defs
+                        .iter()
+                        .map(|slot| (slot.slot_name.as_str(), !slot.attrs.is_empty()))
+                        .collect(),
+                    uses_slots_interface: has_strict_slots_decl,
+                    uses_slots,
+                    kit_route_file: sveltekit::route_kind(source_path).is_some(),
+                    bindings: if runes_mode {
+                        props_info
+                            .props_call()
+                            .iter()
+                            .filter(|prop| prop.is_bindable)
+                            .map(|prop| prop.prop_key.as_str())
+                            .collect()
+                    } else {
+                        Vec::new()
+                    },
+                };
+                // A name exported in a way that carries no type (`export
+                // default function f`, an exported function or class inside a
+                // namespace) is an export svelte2tsx cannot type either.
+                if parsed_instance.is_some_and(|p| has_untyped_odd_export(&p.program.body)) {
+                    return None;
+                }
+                default_export::static_annotation(&inputs, generics.is_some())
+            })
+            .flatten();
     if is_ts {
         // The fn-shape
         // gate cares about CONCRETE events from the dispatcher path
@@ -2043,6 +2231,7 @@ fn emit_document_with_render_name(
                 export_type_infos.is_empty()
             },
             ambients,
+            static_annotation.as_ref(),
         );
     } else {
         emit_default_export_declarations_js(
@@ -2053,6 +2242,18 @@ fn emit_document_with_render_name(
             runes_mode,
             has_events,
             ambients,
+            static_annotation.as_ref(),
+            // svelte2tsx `createOptionalPropsArray`: every export but
+            // a `let` without an initializer.
+            &export_type_infos
+                .iter()
+                .filter(|info| !info.is_let || info.has_init)
+                .map(|info| {
+                    info.exported_as
+                        .clone()
+                        .unwrap_or_else(|| info.name.clone())
+                })
+                .collect::<Vec<_>>(),
         );
     }
 

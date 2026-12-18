@@ -496,6 +496,14 @@ fn write_slot_attr_expr(
         out.push('"');
         return;
     }
+    // svelte2tsx writes the expression bare. In parentheses TypeScript
+    // words a value it cannot infer the type of differently for a
+    // project with `isolatedDeclarations` (a "private name", not an
+    // expression it can't infer).
+    if crate::util::content_mapper_mode() {
+        write_slot_attr_expr_inner(out, source, expr, is_ts);
+        return;
+    }
     out.push('(');
     write_slot_attr_expr_inner(out, source, expr, is_ts);
     out.push(')');

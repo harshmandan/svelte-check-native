@@ -231,10 +231,20 @@ function shape(result) {
                     declaration.initializer &&
                     ts.isAsExpression(declaration.initializer) &&
                     /^\$\$IsomorphicComponent\b/.test(declaration.initializer.type.getText(source));
+                // Comments (svelte2tsx copies a prop's doc comment and
+                // fences the bindings off) and our events marker are
+                // not part of the type compared.
+                const written = (node) =>
+                    normalise(
+                        node
+                            .getText(source)
+                            .replace(/\/\*[\s\S]*?\*\//g, '')
+                            .replace(/\s*&\s*\{\s*readonly __svn_events:[\s\S]*\}\s*$/, '')
+                    );
                 const annotation = cast
                     ? '$$IsomorphicComponent'
                     : declaration.type
-                      ? normalise(declaration.type.getText(source))
+                      ? written(declaration.type)
                       : '<no>';
                 lines.push(`export annotated ${annotation}`);
             }

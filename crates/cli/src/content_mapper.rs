@@ -206,22 +206,32 @@ fn mappings(source: &str, emitted: &svn_emit::EmitOutput) -> Vec<[u32; 5]> {
 /// the component's top-level scripts has `lang="ts"` or
 /// `lang="typescript"` (`getScriptExtension`, the attributes read by
 /// `parseAttributes`).
-fn scripts_are_typescript(doc: &svn_parser::Document<'_>, source: &str) -> bool {
+fn scripts_are_typescript(
+    doc: &svn_parser::Document<'_>,
+    source: &str,
+    isolated_declarations: bool,
+) -> bool {
     let top_level: Vec<u32> = [doc.instance_script.as_ref(), doc.module_script.as_ref()]
         .into_iter()
         .flatten()
         .map(|script| script.open_tag_range.start)
         .collect();
-    crate::fallback_transpile::verbatim_script_tags(source)
+    let tags: Vec<_> = crate::fallback_transpile::verbatim_script_tags(source)
         .into_iter()
         .filter(|(attrs, _)| top_level.contains(&((attrs.start - "<script".len()) as u32)))
-        .any(|(attrs, _)| {
-            svelte2tsx_attributes(&source[attrs])
-                .iter()
-                .rev()
-                .find(|(name, _)| name == "lang")
-                .is_some_and(|(_, value)| matches!(value.as_deref(), Some("ts" | "typescript")))
-        })
+        .collect();
+    // A component without a script is TypeScript for a project with
+    // `isolatedDeclarations`, where svelte2tsx annotates its export.
+    if tags.is_empty() {
+        return isolated_declarations;
+    }
+    tags.into_iter().any(|(attrs, _)| {
+        svelte2tsx_attributes(&source[attrs])
+            .iter()
+            .rev()
+            .find(|(name, _)| name == "lang")
+            .is_some_and(|(_, value)| matches!(value.as_deref(), Some("ts" | "typescript")))
+    })
 }
 
 /// The script the mapper's fallback hands TypeScript, and whether it is
@@ -831,17 +841,26 @@ pub(crate) struct VirtualCode {
 /// the instance (else module) script alone, verbatim, under an ignore
 /// directive: only the Svelte compiler's error is reported.
 ///
-/// `accessors` is what the project's Svelte config says of accessors.
+/// What a component's virtual code depends on besides its text: its
+/// project's settings.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ProjectSettings {
+    /// What the project's Svelte config says of accessors.
+    pub accessors: bool,
+    /// The project's `isolatedDeclarations` compiler option.
+    pub isolated_declarations: bool,
+}
+
 pub(crate) fn virtual_code(
     file: &Path,
     source: &str,
     shims: &str,
-    accessors: bool,
+    project: ProjectSettings,
 ) -> (Option<VirtualCode>, bool) {
     let (doc, section_errors) = svn_parser::parse_sections(source);
     let (fragment, template_errors) =
         svn_parser::parse_all_template_runs(source, &doc.template.text_runs);
-    let is_ts = scripts_are_typescript(&doc, source);
+    let is_ts = scripts_are_typescript(&doc, source, project.isolated_declarations);
     // svelte-check tells the mapper not to recover from a template the
     // compiler's parser rejects (`emitOnTemplateError` off): every such
     // error is the fallback's, where an editor would still get code.
@@ -853,8 +872,10 @@ pub(crate) fn virtual_code(
         || svn_lint::script_tag_rejected(&doc)
         || svn_lint::template_parse_rejected(&fragment, source);
     let summary = svn_analyze::walk_template(&fragment, source);
-    let mut emitted = svn_emit::with_config_accessors(accessors, || {
-        svn_emit::emit_document_with_lang(&doc, &fragment, &summary, file, is_ts)
+    let mut emitted = svn_emit::with_config_accessors(project.accessors, || {
+        svn_emit::with_isolated_declarations(project.isolated_declarations, || {
+            svn_emit::emit_document_with_lang(&doc, &fragment, &summary, file, is_ts)
+        })
     });
     if loose_fatal || emitted.rejected_by_svelte2tsx {
         // The parse error, where our parser has one (the check asks the
@@ -956,8 +977,13 @@ pub(crate) fn virtual_code(
     )
 }
 
-fn transform(file: &Path, source: &str, shims: &str, accessors: bool) -> Result<Value, String> {
-    let (code, is_ts) = virtual_code(file, source, shims, accessors);
+fn transform(
+    file: &Path,
+    source: &str,
+    shims: &str,
+    project: ProjectSettings,
+) -> Result<Value, String> {
+    let (code, is_ts) = virtual_code(file, source, shims, project);
     let extension = if is_ts { ".ts" } else { ".js" };
     let Some(code) = code else {
         return Ok(
@@ -1194,9 +1220,10 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
             .and_then(|list| serde_json::from_str(&list).ok())
             .unwrap_or_default();
     // Each project TypeScript opened, by its handle: whether its
-    // tsconfig's directory has accessors on. A project's components are
-    // transformed for it alone, so a file in two projects can differ.
-    let mut project_accessors: std::collections::HashMap<String, bool> =
+    // tsconfig's directory has accessors on, and the compiler options
+    // it passes on. A project's components are transformed for it
+    // alone, so a file in two projects can differ.
+    let mut projects: std::collections::HashMap<String, ProjectSettings> =
         std::collections::HashMap::new();
     let handle_of = |params: &Value| params.get("projectHandle").map(Value::to_string);
     let out = Arc::new(Mutex::new(std::io::stdout()));
@@ -1220,22 +1247,32 @@ pub(crate) fn serve(pool: Option<rayon::ThreadPool>) {
                         .get("configFileName")
                         .and_then(Value::as_str)
                         .and_then(|config| Path::new(config).parent());
-                    if let (Some(handle), Some(directory)) = (handle_of(&params), directory) {
-                        project_accessors.insert(handle, accessor_directories.contains(directory));
+                    if let Some(handle) = handle_of(&params) {
+                        projects.insert(
+                            handle,
+                            ProjectSettings {
+                                accessors: directory
+                                    .is_some_and(|dir| accessor_directories.contains(dir)),
+                                isolated_declarations: params
+                                    .pointer("/compilerOptions/isolatedDeclarations")
+                                    .and_then(Value::as_bool)
+                                    .unwrap_or(false),
+                            },
+                        );
                     }
                     write_message(&out, &json!({"jsonrpc":"2.0","id":id,"result":{}}));
                 }
                 "transform" => {
                     let out = Arc::clone(&out);
                     let shims = Arc::clone(&shims);
-                    let accessors = handle_of(&params)
-                        .and_then(|handle| project_accessors.get(&handle).copied())
-                        .unwrap_or(false);
+                    let project = handle_of(&params)
+                        .and_then(|handle| projects.get(&handle).copied())
+                        .unwrap_or_default();
                     spawn(Box::new(move || {
                         let file = params.get("fileName").and_then(Value::as_str).unwrap_or("");
                         let content = params.get("content").and_then(Value::as_str).unwrap_or("");
                         let response = transform_response(id, || {
-                            transform(Path::new(file), content, &shims, accessors)
+                            transform(Path::new(file), content, &shims, project)
                         });
                         write_message(&out, &response);
                     }));

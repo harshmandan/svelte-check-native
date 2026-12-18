@@ -1,0 +1,11 @@
+{
+    "errors": [
+        {
+            "file": "input.svelte",
+            "line": 3,
+            "column": 7,
+            "code": 2322
+        }
+    ],
+    "_note": "`import mod = require('./mod')` moves out of the render function with the other imports, as svelte2tsx moves it since 0.7.65 (sveltejs/language-tools#3273). Left inside the function it is TS1232 (an import declaration can only be used at the top level) and its module is not found, so the real error on its fourth line would be hidden behind two false ones."
+}

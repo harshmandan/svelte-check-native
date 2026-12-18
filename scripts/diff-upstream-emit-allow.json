@@ -6,13 +6,22 @@
       "sample": "svelte2tsx/rewrite-imports",
       "kind": "element",
       "label": "\"button\"",
-      "ours": ["import(\"../../bar\")", "import(\"../../mhm\")"],
-      "upstream": ["import(\"../../../../bar\")", "import(\"../../../../mhm\")"],
+      "ours": [
+        "import(\"../../bar\")",
+        "import(\"../../mhm\")"
+      ],
+      "upstream": [
+        "import(\"../../../../bar\")",
+        "import(\"../../../../mhm\")"
+      ],
       "reason": "Same rewrite, different stage: like svelte2tsx's rewriteExternalImports, we rewrite a `../` specifier that leaves the workspace so it resolves from the overlay's directory, and leave every other relative specifier to the overlay tsconfig's `rootDirs`. We do it when the overlay is written (`rewrite_external_imports` in crates/typecheck/src/path_utils.rs), after the point where `--emit-ts` prints, so the snapshot shows the specifier as written."
     },
     {
       "status": "intended",
-      "sample": ["bugs/444-svelte-4-install-has-no-implicit-children", "bugs/570-each-nullable-rejected-under-svelte-4"],
+      "sample": [
+        "bugs/444-svelte-4-install-has-no-implicit-children",
+        "bugs/570-each-nullable-rejected-under-svelte-4"
+      ],
       "kind": "result",
       "label": "bindings",
       "ours": "T<string>",
@@ -21,7 +30,10 @@
     },
     {
       "status": "intended",
-      "sample": ["bugs/444-svelte-4-install-has-no-implicit-children", "bugs/570-each-nullable-rejected-under-svelte-4"],
+      "sample": [
+        "bugs/444-svelte-4-install-has-no-implicit-children",
+        "bugs/570-each-nullable-rejected-under-svelte-4"
+      ],
       "kind": "result",
       "label": "exports",
       "ours": "T<{}>",
@@ -96,8 +108,14 @@
       "sample": "bugs/200-slot-plain-attr-values",
       "kind": "result",
       "label": "slots",
-      "ours": ["\"first line\\nsecond line\"", "undefinedasanyas(string)"],
-      "upstream": ["\"first line\nsecond line\"", "\"__svelte_ts_string\""],
+      "ours": [
+        "\"first line\\nsecond line\"",
+        "undefinedasanyas(string)"
+      ],
+      "upstream": [
+        "\"first line\nsecond line\"",
+        "\"__svelte_ts_string\""
+      ],
       "reason": "A slot attribute whose text spans a line: svelte2tsx copies the line break raw into a double-quoted string, an unterminated string literal in its overlay; we escape it (`\\n`). (The text-with-mustache attributes differ only in spelling: svelte2tsx's placeholder `\"__svelte_ts_string\"` widens to `string`, the type we cast to.) Matching it would hide every diagnostic in the program, not just this file's: TypeScript stops at the syntax error, which maps to no source text, and svelte-check --tsgo reports nothing at all (checked with svelte-check 4.7.6, whose overlay has the same raw line break, beside a component with a plain type error). Kept on purpose: copying it would turn every check of such a project into a silent pass."
     },
     {
@@ -139,22 +157,6 @@
       "ours": "`string${mixed}string`",
       "upstream": "` ${mixed} `",
       "reason": "Static text in a style directive's template value: svelte2tsx replaces it with a space, we keep it. A template literal is a string either way."
-    },
-    {
-      "status": "intended",
-      "sample": "bugs/615-bind-through-type-assertions",
-      "kind": "bind",
-      "ours": "x",
-      "upstream": "xasunknown",
-      "reason": "svelte2tsx removes only the outermost type wrapper from a bind: target, so `x as unknown as string` becomes `x as unknown = …`: a syntax error that makes TypeScript skip semantic checking for the whole program (sveltejs/language-tools#3270). We remove every wrapper and assign to the variable."
-    },
-    {
-      "status": "intended",
-      "sample": "bugs/615-bind-through-type-assertions",
-      "kind": "bind",
-      "ours": "y",
-      "upstream": "ysatisfiesnumber",
-      "reason": "svelte2tsx removes only the outermost type wrapper from a bind: target, so `x as unknown as string` becomes `x as unknown = …`: a syntax error that makes TypeScript skip semantic checking for the whole program (sveltejs/language-tools#3270). We remove every wrapper and assign to the variable."
     }
   ]
 }

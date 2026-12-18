@@ -396,16 +396,25 @@ pub fn split_imports_parsed(
             | Statement::TSExternalModuleDeclaration(_)
             | Statement::TSTypeAliasDeclaration(_)
             | Statement::TSInterfaceDeclaration(_) => {}
+            // `import x = require(…)` moves out of the render function
+            // with the other imports (`moveAllInstanceImports`).
+            Statement::TSImportEqualsDeclaration(decl) => {
+                let start = leading_comments_start(
+                    &parsed.program.comments,
+                    trivia_start,
+                    decl.span.start as usize,
+                );
+                hoist_spans.push((start, decl.span.end as usize));
+            }
             // Top-level-only contract: the shapes above are everything
             // this splitter hoists or strips. The module-only TS forms
-            // below (`import x = require(…)`, `export =`, `declare
-            // global`) and `enum` are deliberately LEFT IN THE BODY —
-            // long-standing behavior locked here explicitly; hoisting
-            // them is a separate decision should a real project ever
-            // surface one inside a component script.
+            // below (`export =`, `declare global`) and `enum` are
+            // deliberately LEFT IN THE BODY — long-standing behavior
+            // locked here explicitly; hoisting them is a separate
+            // decision should a real project ever surface one inside a
+            // component script.
             Statement::TSEnumDeclaration(_)
             | Statement::TSGlobalDeclaration(_)
-            | Statement::TSImportEqualsDeclaration(_)
             | Statement::TSExportAssignment(_)
             | Statement::TSNamespaceExportDeclaration(_) => {}
             svn_analyze::non_declaration_statement!() => {}

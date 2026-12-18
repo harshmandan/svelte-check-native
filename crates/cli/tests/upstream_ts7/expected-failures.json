@@ -1,15 +1,10 @@
 {
-  "_doc": "Cases of upstream's test-ts7.js our binary does not pass. `decided`: a difference we keep, with its reason. `gap`: behaviour still to follow. A case listed here that passes fails the suite as stale. Every case whose name starts with `--watch` is left out of the comparison: watch mode is out of scope.",
+  "_doc": "Cases of upstream's test-ts7.js our binary does not pass, each a difference we keep, with its reason (`decided`). A new one that is behaviour still to follow is listed as `gap`. A case listed here that passes fails the suite as stale. Every case whose name starts with `--watch` is left out of the comparison: watch mode is out of scope.",
   "entries": [
     {
       "test": "test-error: same diagnostics as TypeScript 6, except known differences",
       "status": "decided",
       "reason": "Without `--tsgo` svelte-check checks with TypeScript 5 or 6 itself. Every run of ours is its `--tsgo`, so the run the test compares against is the content-mapper one too, not TypeScript 6's."
-    },
-    {
-      "test": "each referenced project with its Svelte config, a file in several projects with each of them",
-      "status": "gap",
-      "reason": "Not followed yet."
     },
     {
       "test": "--incremental: cold and warm errors, then a clean result after editing",

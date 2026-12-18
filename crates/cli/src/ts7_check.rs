@@ -511,8 +511,8 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         );
         let config_resolver = projects
             .as_ref()
-            .map_or(check.config_resolver, |(resolver, _, _)| resolver);
-        let config_errors = projects.as_ref().map(|(_, errors, _)| errors);
+            .map_or(check.config_resolver, |(resolver, _, _, _)| resolver);
+        let config_errors = projects.as_ref().map(|(_, errors, _, _)| errors);
         let config_error = |file: &Path| config_errors.and_then(|errors| errors.get(file));
         // The compiler warns about a deprecated or removed compile option
         // once per process: on the first component compiled with it.
@@ -595,7 +595,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         }
         // The project's style preprocessors, run as svelte-check runs
         // them: what the compiler reads of a component's styles.
-        if let Some((_, _, directories)) = &projects {
+        if let Some((_, _, directories, _)) = &projects {
             let mut sources: HashMap<usize, (PathBuf, std::sync::Arc<str>)> = HashMap::new();
             // A component the compiler would reject is preprocessed
             // first all the same: a preprocessor's error replaces the
@@ -703,6 +703,82 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             let plan = &config_resolver.for_path(&d.source_path).warning_filter_plan;
             !plan.should_drop(code, Some(&d.source_path))
         });
+        // A component in projects with different Svelte configs is
+        // compiled with each of them, and what the compiler says is
+        // reported once (`collectSvelteFileDiagnostics`).
+        let others = projects
+            .as_ref()
+            .map_or(&[][..], |(_, _, _, others)| others.as_slice());
+        for other in others {
+            let resolver = check
+                .config_resolver
+                .with_file_configs(HashMap::from([(other.file.clone(), other.config.clone())]));
+            let Some(mut linted) =
+                svelte_diagnostics(&other.file, &resolver, compat, 0, Vec::new())
+            else {
+                continue;
+            };
+            let styled = styled_sources.get(&other.file).zip(
+                styled_at
+                    .get(&(other.file.clone(), other.directory.clone()))
+                    .and_then(|at| node_answers.get(*at)),
+            );
+            if let Some((source, answer)) = styled {
+                let relinted = crate::style_preprocess::relint(
+                    vec![crate::style_preprocess::Answer {
+                        idx: 0,
+                        facts: answer.facts.clone(),
+                        preprocess: answer.preprocess.clone(),
+                    }],
+                    |_| (other.file.clone(), source.clone()),
+                    |path| resolver.for_path(path).preprocess_configured,
+                    false,
+                    |_, path, source, from| {
+                        svelte_diagnostics_of(
+                            path,
+                            source,
+                            from.pre.as_ref(),
+                            from.styles_as_written,
+                            &resolver,
+                            compat,
+                            0,
+                            Vec::new(),
+                        )
+                    },
+                );
+                if let Some((_, result, _)) = relinted.into_iter().next() {
+                    linted = result;
+                }
+            }
+            let mut per_file = vec![linted];
+            compiler_errors_for_unread_components(check, &resolver, &mut per_file);
+            let mut found = Vec::new();
+            merge_native_diagnostics(
+                per_file,
+                check.compiler_overrides,
+                &mut found,
+                &mut HashSet::new(),
+                &mut HashSet::new(),
+            );
+            let plan = &other.config.warning_filter_plan;
+            for d in found {
+                let filtered = matches!(&d.code, svn_typecheck::DiagnosticCode::Slug(code)
+                    if matches!(d.source, svn_typecheck::DiagnosticSource::Svelte)
+                        && svn_lint::is_warning_code(code)
+                        && plan.should_drop(code, Some(&d.source_path)));
+                let identical = diagnostics[first_svelte..].iter().any(|have| {
+                    have.source_path == d.source_path
+                        && (have.line, have.column, have.end_line, have.end_column)
+                            == (d.line, d.column, d.end_line, d.end_column)
+                        && format!("{:?}|{:?}", have.severity, have.code)
+                            == format!("{:?}|{:?}", d.severity, d.code)
+                        && have.message == d.message
+                });
+                if !filtered && !identical {
+                    diagnostics.push(d);
+                }
+            }
+        }
     }
 
     phase("svelte diagnostics (rest)");
@@ -1530,13 +1606,24 @@ fn explicit_config_scope<'a>(check: &Ts7Check<'a>) -> Option<(&'a Path, &'a Path
 }
 
 /// The resolver with each component's config, the components whose
-/// config failed to load, and where each component's config was looked
-/// up from.
+/// config failed to load, where each component's config was looked up
+/// from, and the further configs of components that are in projects
+/// with different ones.
 type ProjectConfigs = (
     svelte_config::ConfigResolver,
     HashMap<PathBuf, ConfigErrors>,
     HashMap<PathBuf, PathBuf>,
+    Vec<OtherConfig>,
 );
+
+/// A config a component is also compiled with: one of its projects has
+/// it, after the project whose config it compiles with first.
+struct OtherConfig {
+    file: PathBuf,
+    config: std::sync::Arc<svelte_config::ResolvedConfig>,
+    /// The project's directory, where the config was looked up from.
+    directory: PathBuf,
+}
 
 /// The Svelte config each component compiles with, the one of the
 /// first project whose program has it, and the errors of the configs of
@@ -1589,7 +1676,18 @@ fn project_svelte_configs(
     // Where each component's config was looked up from: the project
     // whose config it compiles with.
     let mut directories = HashMap::new();
+    let mut others = Vec::new();
     for (file, list) in of_file {
+        others.extend(
+            list.iter()
+                .filter(|(c, _)| c.load_error.is_none())
+                .skip(1)
+                .map(|(c, dir)| OtherConfig {
+                    file: file.clone(),
+                    config: c.resolved.clone(),
+                    directory: dir.clone(),
+                }),
+        );
         let compiles_with = list
             .iter()
             .find(|(c, _)| c.load_error.is_none())
@@ -1622,6 +1720,7 @@ fn project_svelte_configs(
         check.config_resolver.with_file_configs(fixed),
         errors,
         directories,
+        others,
     ))
 }
 

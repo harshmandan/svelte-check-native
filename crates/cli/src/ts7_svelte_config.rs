@@ -25,70 +25,28 @@ pub(crate) struct ProjectConfig {
     pub load_error: Option<String>,
 }
 
-/// The configs of the projects whose tsconfigs are in `directories`,
-/// in the same order. `explicit` is `--config` with the directory it
-/// applies below. `None` when Node can't run the loader, so the caller
+/// The configs of projects from what Node found for each one's
+/// directory (see `style_preprocess`, which asks Node once for the
+/// configs and the style preprocessing together), in the same order.
+/// `None` when Node could not be asked for one of them, so the caller
 /// keeps its static reading.
-pub(crate) fn load(
-    directories: &[PathBuf],
-    explicit: Option<(&Path, &Path)>,
+pub(crate) fn from_facts(
+    facts: &[Option<svn_svelte_compiler::ConfigFacts>],
 ) -> Option<Vec<ProjectConfig>> {
-    let input = serde_json::json!({
-        "directories": directories,
-        "explicit": explicit.map(|(config, root)| serde_json::json!({
-            "configPath": config,
-            "rootDirectory": root,
-        })),
-    });
-    let cwd = directories.first()?;
-    let mut child = std::process::Command::new("node")
-        .arg("--input-type=module")
-        .arg("-e")
-        .arg(format!(
-            "{}{LOADER_TAIL}",
-            svn_svelte_compiler::LOAD_CONFIG_JS
-        ))
-        .arg(input.to_string())
-        .current_dir(cwd)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .ok()?;
-    // Drain stdout on its own thread so a config that prints a lot can't
-    // block on a full pipe while we wait.
-    let mut pipe = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        let _ = std::io::Read::read_to_string(&mut pipe, &mut text);
-        text
-    });
-    // A config that never settles (a server started at import time)
-    // must not hang the check.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if std::time::Instant::now() < deadline => {
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    }
-    let stdout = reader.join().ok()?;
-    // A config may print too; the result is the line with the marker.
-    let line = stdout
-        .lines()
-        .rev()
-        .find_map(|l| l.strip_prefix(RESULT_MARKER))?;
-    let results: Vec<serde_json::Value> = serde_json::from_str(line).ok()?;
-    if results.len() != directories.len() {
-        return None;
-    }
+    let results: Vec<serde_json::Value> = facts
+        .iter()
+        .map(|facts| {
+            let facts = facts.as_ref()?;
+            // No config to load: the fallback.
+            Some(
+                facts
+                    .config
+                    .clone()
+                    .filter(|config| !config.is_null())
+                    .unwrap_or_else(|| serde_json::json!({ "fallback": true })),
+            )
+        })
+        .collect::<Option<_>>()?;
     // Projects with the same config file share it, as svelte-check
     // loads each config file once.
     let mut by_file: HashMap<PathBuf, ProjectConfig> = HashMap::new();
@@ -214,30 +172,3 @@ fn option_value(value: &serde_json::Value) -> svn_lint::OptionValue {
         },
     }
 }
-
-/// Starts the line with the loader's result.
-const RESULT_MARKER: &str = "\u{1}svn-svelte-config:";
-
-/// `@sveltejs/load-config` 0.2 (`loadConfig(dir, { traverse: false })`)
-/// under the language server's `ConfigLoader.loadConfigForDirectory`,
-/// for each directory of `input.directories`.
-/// What follows the shared loader ([`svn_svelte_compiler::LOAD_CONFIG_JS`]).
-const LOADER_TAIL: &str = r#"
-function encode(value, depth) {
-    if (value === undefined) return { $: 'undefined' };
-    if (value === null || typeof value === 'boolean' || typeof value === 'string') return value;
-    if (typeof value === 'number') return Number.isFinite(value) ? value : { $: 'unknown' };
-    if (typeof value === 'function') return { $: 'function' };
-    if (Array.isArray(value)) return { $: 'array' };
-    if (typeof value === 'object' && depth < 8) {
-        return { $: 'object', entries: Object.entries(value).map(([k, v]) => [k, encode(v, depth + 1)]) };
-    }
-    return { $: 'unknown' };
-}
-
-const results = [];
-for (const directory of input.directories) {
-    results.push(await loadConfigForDirectory(directory));
-}
-process.stdout.write('\n\u0001svn-svelte-config:' + JSON.stringify(results) + '\n', () => process.exit(0));
-"#;

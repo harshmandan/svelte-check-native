@@ -272,8 +272,83 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             .collect();
         let compat = svn_lint::detect_for_workspace(check.workspace);
         phase("svelte version");
-        let projects = project_svelte_configs(check, &runs, &svelte_files);
-        phase("svelte configs");
+        // Node is asked once, for both things it has to load the
+        // project's config for: each project's Svelte config, and what
+        // the config's style preprocessors make of each component with a
+        // `<style>`. A component is asked about from every project that
+        // has it; which project's config it compiles with is known only
+        // once the configs are in.
+        let mut config_directories: Vec<PathBuf> = Vec::new();
+        for run in &runs {
+            let dir = config_directory(check, run);
+            if !config_directories.contains(&dir) {
+                config_directories.push(dir);
+            }
+        }
+        let root_directory = check.tsconfig.parent().unwrap_or(check.workspace);
+        let mut asked: Vec<crate::style_preprocess::Item> = config_directories
+            .iter()
+            .enumerate()
+            .map(|(idx, dir)| crate::style_preprocess::Item {
+                idx,
+                // No component: only the directory's config is wanted.
+                path: dir.join("config.svelte"),
+                source: "".into(),
+                config_directory: dir.clone(),
+            })
+            .collect();
+        // Each styled component's text, and where it was asked about
+        // from: `(path, directory)` to the index of its answer.
+        let mut styled_sources: HashMap<PathBuf, std::sync::Arc<str>> = HashMap::new();
+        let mut styled_at: HashMap<(PathBuf, PathBuf), usize> = HashMap::new();
+        let programs: Vec<HashSet<&PathBuf>> = runs
+            .iter()
+            .map(|run| run.output.program_files.iter().collect())
+            .collect();
+        for file in &svelte_files {
+            let Ok(source) = std::fs::read_to_string(file) else {
+                continue;
+            };
+            if !source.contains("<style") {
+                continue;
+            }
+            let source: std::sync::Arc<str> = source.into();
+            for (run, program) in runs.iter().zip(&programs) {
+                let dir = config_directory(check, run);
+                if !program.contains(file)
+                    || styled_at.contains_key(&((*file).clone(), dir.clone()))
+                {
+                    continue;
+                }
+                styled_at.insert(((*file).clone(), dir.clone()), asked.len());
+                asked.push(crate::style_preprocess::Item {
+                    idx: asked.len(),
+                    path: (*file).clone(),
+                    source: source.clone(),
+                    config_directory: dir,
+                });
+            }
+            styled_sources.insert((*file).clone(), source);
+        }
+        let mut node_answers = crate::style_preprocess::answers(
+            check.workspace,
+            check.explicit_config.map(|config| (config, root_directory)),
+            asked,
+        );
+        node_answers.sort_by_key(|answer| answer.idx);
+        let config_facts: Vec<Option<svn_svelte_compiler::ConfigFacts>> = node_answers
+            .iter()
+            .take(config_directories.len())
+            .map(|answer| answer.facts.clone())
+            .collect();
+        phase("svelte configs and styles (Node)");
+        let projects = project_svelte_configs(
+            check,
+            &runs,
+            &svelte_files,
+            &config_directories,
+            &config_facts,
+        );
         let config_resolver = projects
             .as_ref()
             .map_or(check.config_resolver, |(resolver, _, _)| resolver);
@@ -362,35 +437,26 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         // them: what the compiler reads of a component's styles.
         if let Some((_, _, directories)) = &projects {
             let mut sources: HashMap<usize, (PathBuf, std::sync::Arc<str>)> = HashMap::new();
-            let items: Vec<crate::style_preprocess::Item> = per_file
+            // A component the compiler would reject is preprocessed
+            // first all the same: a preprocessor's error replaces the
+            // compile's.
+            let answers: Vec<crate::style_preprocess::Answer> = per_file
                 .iter()
                 .enumerate()
-                // A component the compiler would reject is preprocessed
-                // first all the same: a preprocessor's error replaces the
-                // compile's.
                 .filter_map(|(idx, pf)| {
-                    let config_directory = directories.get(&pf.path)?.clone();
-                    let source: std::sync::Arc<str> =
-                        std::fs::read_to_string(&pf.path).ok()?.into();
-                    if !source.contains("<style") {
-                        return None;
-                    }
-                    sources.insert(idx, (pf.path.clone(), source.clone()));
-                    Some(crate::style_preprocess::Item {
+                    let directory = directories.get(&pf.path)?.clone();
+                    let source = styled_sources.get(&pf.path)?.clone();
+                    let at = *styled_at.get(&(pf.path.clone(), directory))?;
+                    let answer = node_answers.get(at)?;
+                    sources.insert(idx, (pf.path.clone(), source));
+                    Some(crate::style_preprocess::Answer {
                         idx,
-                        path: pf.path.clone(),
-                        source,
-                        config_directory,
+                        facts: answer.facts.clone(),
+                        preprocess: answer.preprocess.clone(),
                     })
                 })
                 .collect();
             phase("lint order");
-            let root_directory = check.tsconfig.parent().unwrap_or(check.workspace);
-            let answers = crate::style_preprocess::answers(
-                check.workspace,
-                check.explicit_config.map(|config| (config, root_directory)),
-                items,
-            );
             let option_warnings_of = |path: &Path| {
                 svelte_files
                     .iter()
@@ -1206,6 +1272,20 @@ struct ConfigErrors {
     compiles_with: Option<std::sync::Arc<svelte_config::ResolvedConfig>>,
 }
 
+/// Where a project's Svelte config is looked up from: its tsconfig's
+/// directory, or with `--config` the root tsconfig's.
+fn config_directory(check: &Ts7Check<'_>, run: &svn_typecheck::ts7::ProjectRun) -> PathBuf {
+    let root_directory = check.tsconfig.parent().unwrap_or(check.workspace);
+    if check.explicit_config.is_some() {
+        root_directory.to_path_buf()
+    } else {
+        run.tsconfig
+            .parent()
+            .unwrap_or(root_directory)
+            .to_path_buf()
+    }
+}
+
 /// The resolver with each component's config, the components whose
 /// config failed to load, and where each component's config was looked
 /// up from.
@@ -1223,34 +1303,14 @@ fn project_svelte_configs(
     check: &Ts7Check<'_>,
     runs: &[svn_typecheck::ts7::ProjectRun],
     svelte_files: &[&PathBuf],
+    directories: &[PathBuf],
+    facts: &[Option<svn_svelte_compiler::ConfigFacts>],
 ) -> Option<ProjectConfigs> {
     if svelte_files.is_empty() {
         return None;
     }
-    let root_directory = check.tsconfig.parent().unwrap_or(check.workspace);
-    // With `--config`, every project's config is looked up from the
-    // root tsconfig's directory.
-    let directory = |run: &svn_typecheck::ts7::ProjectRun| {
-        if check.explicit_config.is_some() {
-            root_directory.to_path_buf()
-        } else {
-            run.tsconfig
-                .parent()
-                .unwrap_or(root_directory)
-                .to_path_buf()
-        }
-    };
-    let mut directories: Vec<PathBuf> = Vec::new();
-    for run in runs {
-        let dir = directory(run);
-        if !directories.contains(&dir) {
-            directories.push(dir);
-        }
-    }
-    let configs = ts7_svelte_config::load(
-        &directories,
-        check.explicit_config.map(|config| (config, root_directory)),
-    )?;
+    let directory = |run: &svn_typecheck::ts7::ProjectRun| config_directory(check, run);
+    let configs = ts7_svelte_config::from_facts(facts)?;
     let config_of = |run: &svn_typecheck::ts7::ProjectRun| {
         let dir = directory(run);
         directories

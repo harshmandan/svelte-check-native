@@ -1138,6 +1138,11 @@ pub struct ConfigFacts {
     /// A style preprocessor runs for the directory's components. Without
     /// one, every component comes out as written.
     pub styles: bool,
+    /// What the loader found for the directory: the config's file, its
+    /// compiler options and whether it preprocesses, or why it failed
+    /// to load. `None` where Node was not asked.
+    #[serde(default)]
+    pub config: Option<serde_json::Value>,
     /// `Error in svelte.config.js` (or `vite.config`) with Node's error,
     /// when the config failed to load.
     pub error: Option<String>,

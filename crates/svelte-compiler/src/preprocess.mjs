@@ -15,7 +15,9 @@
 //   its code, and a Vite plugin may write files the program imports; the type check waits for this line, as svelte-check loads
 //   the config before it type-checks.
 // - then one line with the answer:
-// - directories: for each, { configured, styles, error, files }: whether
+// - directories: for each, { configured, styles, config, error, files }
+//   (`config` is what the loader found: its file, compiler options and
+//   whether it preprocesses, or its error): whether
 //   the config sets a `preprocess` of its own (the fallback does not
 //   count, as getDiagnostics.ts reads `config.preprocess &&
 //   !isFallbackConfig`), whether any style preprocessor runs for its
@@ -32,10 +34,18 @@
 // the dependencies the preprocessors reported: what a cached answer has
 // to be checked against. null when they can't be known.
 
-// `load_config.js` summarises compiler options with this; nothing here
-// reads the summary.
-function encode() {
-    return null;
+// `load_config.js` summarises compiler options with this: JSON for plain
+// values, and `{ $: kind }` for what JSON has no form for.
+function encode(value, depth) {
+    if (value === undefined) return { $: 'undefined' };
+    if (value === null || typeof value === 'boolean' || typeof value === 'string') return value;
+    if (typeof value === 'number') return Number.isFinite(value) ? value : { $: 'unknown' };
+    if (typeof value === 'function') return { $: 'function' };
+    if (Array.isArray(value)) return { $: 'array' };
+    if (typeof value === 'object' && depth < 8) {
+        return { $: 'object', entries: Object.entries(value).map(([k, v]) => [k, encode(v, depth + 1)]) };
+    }
+    return { $: 'unknown' };
 }
 
 // Every module this process loads, config imports included.
@@ -167,6 +177,9 @@ async function facts(directory) {
             preprocess: loaded?.config?.preprocess,
         };
     }
+    // What the loader found, for a caller that reads the config's
+    // compiler options (the config object itself stays here).
+    result.config = loaded ?? null;
     result.dependencies = [
         ...(loaded?.file ? [loaded.file] : []),
         ...(loaded?.configFileDependencies ?? []),
@@ -215,6 +228,7 @@ for (const directory of request.directories) {
     directories.push({
         configured: f.configured,
         styles: stylesFor(f).length > 0,
+        config: f.config,
         error: f.error,
         dependencies: f.dependencies,
     });

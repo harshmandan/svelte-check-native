@@ -33,7 +33,7 @@ use crate::fallback_transpile::Preprocessed;
 use svn_svelte_compiler::{ConfigFacts, StylePreprocess};
 
 /// Bumped when what is cached changes shape or meaning.
-const CACHE_VERSION: &str = "styles-7";
+const CACHE_VERSION: &str = "styles-8";
 
 /// One component: its config's facts are wanted, and, when `styles` is
 /// set, what the style preprocessors make of it.
@@ -309,6 +309,7 @@ pub(crate) fn answers_and_inputs(
                 None => Some(ConfigFacts {
                     configured: false,
                     styles: false,
+                    config: None,
                     error: None,
                     files: None,
                 }),

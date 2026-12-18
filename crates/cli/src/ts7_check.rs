@@ -1671,7 +1671,6 @@ fn missing_content_mapper(runs: &[svn_typecheck::ts7::ProjectRun]) -> String {
          - add this to the tsconfig that includes your Svelte files (top level, next to \"compilerOptions\"):\n    \
          \"contentMappers\": [{{ \"package\": \"@sveltejs/ts-content-mapper\" }}]\n  \
          and install the content mapper: npm install --save-dev @sveltejs/ts-content-mapper\n\
-         - or, if this tsconfig isn't meant for Svelte files, point --tsconfig (or --workspace) at the tsconfig that includes your Svelte files\n\
-         (svelte-check checks with TypeScript 7 because of --experimental-ts7, or because `typescript` is TypeScript 7.1 or newer. Its default mode needs TypeScript 5 or 6 as `typescript`.)"
+         - or, if this tsconfig isn't meant for Svelte files, point --tsconfig (or --workspace) at the tsconfig that includes your Svelte files\n"
     )
 }

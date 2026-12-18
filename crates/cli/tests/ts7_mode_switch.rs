@@ -1,8 +1,8 @@
 //! The switch into svelte-check's TypeScript 7 mode and its setup
 //! errors, with upstream's messages and exit codes (`test-ts7.js`):
-//! default-mode flags conflict with `--experimental-ts7` (stderr, exit
-//! 1), Svelte 4 and TypeScript 7.0 are failures (stdout, exit 1), and a
-//! run that gets going prints the banner on stderr.
+//! the API mode and `--no-tsconfig` conflict with it (stderr, exit 1),
+//! Svelte 4 is a failure (stdout, exit 1), and a run that gets going
+//! prints the banner on stderr.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -31,6 +31,9 @@ fn run(ws: &Path, args: &[&str]) -> Output {
         .args(args)
         .env_remove("TSGO_BIN")
         .env_remove("SVN_ENGINE")
+        // svelte-check also looks packages up from where it is installed:
+        // here, the workspace, so only what a test installs counts.
+        .env("SVN_PACKAGE_DIR", ws)
         .env("CLAUDECODE", "")
         .output()
         .expect("binary should run")
@@ -40,31 +43,31 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
+const ALIAS_7_1: &str = r#"{"name":"typescript","version":"7.1.2"}"#;
+
 #[test]
-fn default_mode_flags_conflict_with_the_flag() {
+fn the_api_mode_and_no_tsconfig_conflict_with_the_mode() {
     let tmp = tempfile::tempdir().unwrap();
     project(tmp.path());
-    let out = run(
-        tmp.path(),
-        &["--experimental-ts7", "--tsgo", "--incremental"],
-    );
+    install(tmp.path(), "@typescript/native", ALIAS_7_1);
+    let out = run(tmp.path(), &["--tsgo-experimental-api", "--no-tsconfig"]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert_eq!(
         text(&out.stderr).trim_end(),
-        "Error: Invalid svelte-check CLI args: --experimental-ts7 cannot be used with --incremental, --tsgo"
+        "Error: Invalid svelte-check CLI args: With TypeScript 7.1.2 (@typescript/native), svelte-check uses its TypeScript 7 content-mapper backend, which cannot be used with --tsgo-experimental-api, --no-tsconfig"
     );
     assert!(out.stdout.is_empty(), "{out:?}");
 }
 
 #[test]
-fn no_tsconfig_conflicts_with_the_flag() {
+fn tsgo_and_incremental_are_accepted_in_the_mode() {
     let tmp = tempfile::tempdir().unwrap();
     project(tmp.path());
-    let out = run(tmp.path(), &["--experimental-ts7", "--no-tsconfig"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert_eq!(
-        text(&out.stderr).trim_end(),
-        "Error: Invalid svelte-check CLI args: --experimental-ts7 cannot be used with --no-tsconfig"
+    install(tmp.path(), "@typescript/native", ALIAS_7_1);
+    let out = run(tmp.path(), &["--tsgo", "--incremental"]);
+    assert!(
+        !text(&out.stderr).contains("Invalid svelte-check CLI args"),
+        "{out:?}"
     );
 }
 
@@ -72,25 +75,28 @@ fn no_tsconfig_conflicts_with_the_flag() {
 fn svelte_4_is_a_failure() {
     let tmp = tempfile::tempdir().unwrap();
     project(tmp.path());
+    install(tmp.path(), "@typescript/native", ALIAS_7_1);
     install(
         tmp.path(),
         "svelte",
         r#"{"name":"svelte","version":"4.2.19"}"#,
     );
-    let out = run(tmp.path(), &["--experimental-ts7", "--output", "machine"]);
+    let out = run(tmp.path(), &["--output", "machine"]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let stdout = text(&out.stdout);
     let line = stdout.trim_end();
     assert!(
         line.ends_with(
-            r#" FAILURE "svelte-check --experimental-ts7 supports Svelte 5 only, found Svelte 4.2.19""#
+            r#" FAILURE "svelte-check's TypeScript 7.1 content-mapper backend supports Svelte 5 only, found Svelte 4.2.19""#
         ),
         "{stdout}"
     );
 }
 
 #[test]
-fn typescript_7_0_is_a_failure() {
+fn typescript_7_0_as_the_alias_keeps_the_generated_source_mode() {
+    // That mode needs TypeScript 5 or 6 as `typescript`, which this
+    // project doesn't have: its failure, not the TypeScript 7 mode's.
     let tmp = tempfile::tempdir().unwrap();
     project(tmp.path());
     install(
@@ -98,18 +104,18 @@ fn typescript_7_0_is_a_failure() {
         "@typescript/native",
         r#"{"name":"typescript","version":"7.0.2"}"#,
     );
-    let out = run(tmp.path(), &["--experimental-ts7", "--output", "human"]);
+    let out = run(tmp.path(), &["--output", "human"]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let stdout = text(&out.stdout);
     assert!(
-        stdout.starts_with(
-            "SvelteCheckTs7Error: svelte-check --experimental-ts7 requires TypeScript 7.1 or higher, found 7.0.2 ("
+        stdout.contains(
+            "svelte-check requires TypeScript, but it could not find the `typescript` package"
         ),
         "{stdout}"
     );
     assert!(
-        stdout.contains("TypeScript 7.0 has no content mappers"),
-        "{stdout}"
+        !text(&out.stderr).contains("TypeScript 7 support"),
+        "{out:?}"
     );
 }
 
@@ -122,7 +128,7 @@ fn the_banner_names_the_typescript_it_runs() {
         "tsrs",
         r#"{"name":"tsrs","version":"7.1.0-beta.tsrs7","bin":{"tsrs":"./bin/tsrs"}}"#,
     );
-    let out = run(tmp.path(), &["--experimental-ts7", "--output", "machine"]);
+    let out = run(tmp.path(), &["--output", "machine"]);
     assert!(
         text(&out.stderr).starts_with(
             "svelte-check: experimental TypeScript 7 support, with TypeScript 7.1.0-beta.tsrs7 (tsrs)\n"

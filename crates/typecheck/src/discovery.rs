@@ -62,10 +62,10 @@ pub enum DiscoveryError {
     /// svelte-check's `formatTsGoNotFoundError('--tsgo')`.
     #[error(
         "svelte-check --tsgo requires TypeScript 7 installed as `@typescript/native` (or \
-         `@typescript/native-preview`, or `tsrs`) next to TypeScript 6 as `typescript`. You can \
-         set up both versions with an npm alias:\n\
+         `@typescript/native-preview`, or `tsrs`) for the native checker. You can install it \
+         alongside TypeScript 6 with an npm alias:\n\
          npm install --save-dev typescript@~6 @typescript/native@npm:typescript@7\n\
-         For TypeScript 7.1, svelte-check --experimental-ts7 is recommended instead (see the README).\n"
+         TypeScript 7.1+ uses content mappers; TypeScript 7.0 still requires TypeScript 5 or 6 as `typescript`.\n"
     )]
     NotFound { searched_from: PathBuf },
 

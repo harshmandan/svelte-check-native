@@ -196,7 +196,7 @@ fn preprocessed_styles_are_checked_as_the_compiler_reads_them() {
     fs::remove_dir_all(&cache).unwrap();
     let mut ts7 = check(
         dir.path(),
-        &["--experimental-ts7", "--tsconfig", "tsconfig.ts7.json"],
+        &["--tsconfig", "tsconfig.ts7.json"],
     );
     ts7.retain(|d| d.1.starts_with("svelte") || d.1 == "css");
     ts7.sort();

@@ -204,7 +204,7 @@ function runBinary(dir, root) {
                 ...(UPSTREAM_CLI ? [UPSTREAM_CLI] : []),
                 '--workspace', ws,
                 '--tsconfig', tsconfig,
-                MODE === 'ts7' ? '--experimental-ts7' : '--tsgo',
+                '--tsgo',
                 '--output', 'machine-verbose',
                 ...(SUGGESTIONS ? ['--include-suggestions'] : [])
             ],

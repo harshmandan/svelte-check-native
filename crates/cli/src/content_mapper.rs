@@ -549,9 +549,9 @@ pub(crate) struct VirtualCode {
 /// TypeScript. Also how the check finds what a diagnostic in unmapped
 /// code points at. Returns whether the component is TypeScript too.
 ///
-/// Where svelte2tsx would fail even parsing loosely (a duplicate
-/// `<script>` / `<style>`, an unknown script context, a compiler error
-/// such as `<svelte:element>` without `this`), the mapper falls back to
+/// Where the compiler's parser rejects the component (svelte-check has
+/// the mapper parse strictly, without the recovery an editor gets), or
+/// svelte2tsx itself fails on it, the mapper falls back to
 /// the instance (else module) script alone, verbatim, under an ignore
 /// directive: only the Svelte compiler's error is reported.
 pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<VirtualCode>, bool) {
@@ -559,18 +559,13 @@ pub(crate) fn virtual_code(file: &Path, source: &str, shims: &str) -> (Option<Vi
     let (fragment, template_errors) =
         svn_parser::parse_all_template_runs(source, &doc.template.text_runs);
     let is_ts = scripts_are_typescript(&doc, source);
-    let loose_fatal = section_errors.iter().chain(&template_errors).any(|e| {
-        matches!(
-            e,
-            svn_parser::ParseError::DuplicateScript { .. }
-                | svn_parser::ParseError::DuplicateStyle { .. }
-                | svn_parser::ParseError::UnknownScriptContext { .. }
-                | svn_parser::ParseError::Compiler { .. }
-                | svn_parser::ParseError::UnexpectedBlockClose { .. }
-                // No closing `}` for the loose reading to stop at.
-                | svn_parser::ParseError::UnterminatedMustache { .. }
-        )
-    });
+    // svelte-check tells the mapper not to recover from a template the
+    // compiler's parser rejects (`emitOnTemplateError` off): every such
+    // error is the fallback's, where an editor would still get code.
+    let loose_fatal = section_errors
+        .iter()
+        .chain(&template_errors)
+        .any(svn_parser::ParseError::is_fatal);
     let loose_fatal = loose_fatal
         || svn_lint::script_tag_rejected(&doc)
         || svn_lint::template_structure_rejected(&fragment, source);

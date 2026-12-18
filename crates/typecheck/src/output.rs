@@ -114,6 +114,58 @@ pub fn has_content_mapper_diagnostic(stdout: &str) -> bool {
     })
 }
 
+/// A diagnostic a content mapper reported for a file it maps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MapperDiagnostic {
+    /// As printed: relative to the compiler's working directory.
+    pub file: PathBuf,
+    /// 1-based.
+    pub line: u32,
+    /// 1-based.
+    pub column: u32,
+    pub message: String,
+}
+
+/// The diagnostics a TypeScript 7 content mapper reported
+/// (`<file>:<line>:<col> - error svelte-1: …`). A message continues on
+/// the next lines that are a URL: the Svelte compiler's errors end with
+/// a link to their documentation, printed unindented.
+pub fn content_mapper_diagnostics(stdout: &str) -> Vec<MapperDiagnostic> {
+    let text = strip_ansi(stdout);
+    let mut out: Vec<MapperDiagnostic> = Vec::new();
+    let mut open = false;
+    for line in text.lines() {
+        let header = line.split_once(" - error ").and_then(|(location, rest)| {
+            let (file, line, column) = split_location(location)?;
+            let (code, message) = rest.split_once(": ")?;
+            let (source, number) = code.rsplit_once('-')?;
+            let from_mapper = !source.is_empty()
+                && source.chars().all(|c| c.is_ascii_alphanumeric())
+                && number.trim_start_matches('-').parse::<i64>().is_ok();
+            from_mapper.then(|| MapperDiagnostic {
+                file: PathBuf::from(file),
+                line,
+                column,
+                message: message.to_string(),
+            })
+        });
+        match header {
+            Some(found) => {
+                out.push(found);
+                open = true;
+            }
+            None if open && (line.starts_with("https://") || line.starts_with("http://")) => {
+                if let Some(last) = out.last_mut() {
+                    last.message.push('\n');
+                    last.message.push_str(line);
+                }
+            }
+            None => open = false,
+        }
+    }
+    out
+}
+
 /// Parse a single header line. Returns `None` if the line doesn't match.
 ///
 /// Two shapes are accepted:

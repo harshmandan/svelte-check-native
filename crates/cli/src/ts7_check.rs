@@ -102,11 +102,36 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     // Problems in the tsconfigs and program-wide ones: svelte-check
     // reports them apart from the files' problems.
     let mut project_problems: Vec<svn_typecheck::CheckDiagnostic> = Vec::new();
+    // What the content mapper reported for a component it could not
+    // convert.
+    let mut mapper_problems: Vec<svn_typecheck::CheckDiagnostic> = Vec::new();
     // The tsconfigs checked: a problem in one is a project's, also when
     // the file is part of a program (imported as a JSON module).
     let config_paths: HashSet<PathBuf> = runs.iter().map(|r| r.tsconfig.clone()).collect();
     for run in &runs {
         let project_dir = run.tsconfig.parent().unwrap_or(check.workspace);
+        for found in &run.output.mapper_diagnostics {
+            let file = lexical_normalize(&project_dir.join(&found.file));
+            if !check.sources.js || !in_program.contains(&file) || !should_check_file(&file) {
+                continue;
+            }
+            // The parser gives one position: a range of one character.
+            let mut diagnostic = to_check_diagnostic(
+                file,
+                &svn_typecheck::RawDiagnostic {
+                    file: PathBuf::new(),
+                    line: found.line,
+                    column: found.column,
+                    severity: svn_typecheck::Severity::Error,
+                    code: 0,
+                    message: found.message.clone(),
+                    span_length: Some(1),
+                    chain: Vec::new(),
+                },
+            );
+            diagnostic.code = svn_typecheck::DiagnosticCode::ConversionFailed;
+            mapper_problems.push(diagnostic);
+        }
         for raw in &run.output.diagnostics {
             // A problem without a file belongs to the project that
             // reported it, not to the tsconfig the run was given
@@ -444,6 +469,25 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             let plan = &config_resolver.for_path(&d.source_path).warning_filter_plan;
             !plan.should_drop(code, Some(&d.source_path))
         });
+    }
+
+    // The mapper's error for a component it could not convert is
+    // reported as TypeScript's, unless the Svelte compiler reports the
+    // same error at the same place (`isDuplicateSvelteError`): its
+    // message alone, or followed by more lines.
+    for problem in mapper_problems {
+        let message = problem.message.trim_end();
+        let duplicate = diagnostics.iter().any(|d| {
+            matches!(d.source, svn_typecheck::DiagnosticSource::Svelte)
+                && matches!(d.severity, svn_typecheck::Severity::Error)
+                && d.source_path == problem.source_path
+                && (d.line, d.column) == (problem.line, problem.column)
+                && (d.message.trim_end() == message
+                    || d.message.starts_with(&format!("{message}\n")))
+        });
+        if !duplicate {
+            diagnostics.push(problem);
+        }
     }
 
     // The CSS plugin's diagnostics, after the compiler's of each file

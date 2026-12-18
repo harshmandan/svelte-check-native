@@ -102,78 +102,51 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     // Problems in the tsconfigs and program-wide ones: svelte-check
     // reports them apart from the files' problems.
     let mut project_problems: Vec<svn_typecheck::CheckDiagnostic> = Vec::new();
+    // The tsconfigs checked: a problem in one is a project's, also when
+    // the file is part of a program (imported as a JSON module).
+    let config_paths: HashSet<PathBuf> = runs.iter().map(|r| r.tsconfig.clone()).collect();
     for run in &runs {
         let project_dir = run.tsconfig.parent().unwrap_or(check.workspace);
-        // svelte-check asks the TypeScript 7 API for a project's
-        // declaration problems only when its tsconfig sets `noEmit` with
-        // `declaration` or `composite`; `tsc --noEmit` asks whenever
-        // either of those is set.
-        let declaration_problems =
-            svn_core::tsconfig::load(&run.tsconfig)
-                .ok()
-                .is_some_and(|config| {
-                    let options = config.compiler_options;
-                    options.no_emit == Some(true)
-                        && (options.declaration == Some(true) || options.composite == Some(true))
-                });
-        // svelte-check asks for the program's own problems and the global
-        // ones (a global type the code needs that no library declares,
-        // say) before the files' types, and stops there when it has any:
-        // nothing else is reported from that project. The compiler's
-        // command line prints such a problem, which has no file, beside
-        // the type errors it went on to find.
-        let stops_before_types = run
-            .output
-            .diagnostics
-            .iter()
-            .any(|d| d.file.as_os_str().is_empty() && (2000..3000).contains(&d.code));
         for raw in &run.output.diagnostics {
-            if stops_before_types
-                && !raw.file.as_os_str().is_empty()
-                && !is_mapper_failure(raw.code)
-            {
-                continue;
-            }
-            // It also checks through the API's projects, which read a
-            // referenced project from its source, never from its built
-            // output, so "output file has not been built" can't come up.
-            if raw.code == 6305 || (!declaration_problems && is_declaration_emit_code(raw.code)) {
-                continue;
-            }
-            // svelte-check puts a problem without a file on the tsconfig
-            // it was given, whichever project reported it.
-            let file = if raw.file.as_os_str().is_empty() {
-                check.tsconfig.to_path_buf()
+            // A problem without a file belongs to the project that
+            // reported it, not to the tsconfig the run was given
+            // (`checkCli`).
+            let named = !raw.file.as_os_str().is_empty();
+            let file = if named {
+                // The compiler ran in the project's directory.
+                lexical_normalize(&project_dir.join(&raw.file))
             } else {
-                lexical_normalize(&check.workspace.join(&raw.file))
+                run.tsconfig.clone()
             };
+            // Infrastructure problems surface whatever is asked for.
             if is_mapper_failure(raw.code) {
-                let named = (!raw.file.as_os_str().is_empty()).then(|| file.clone());
-                failures.push((project_dir.to_path_buf(), named, raw));
+                failures.push((project_dir.to_path_buf(), named.then(|| file.clone()), raw));
                 continue;
             }
-            if !check.sources.js || !should_check_file(&file) {
+            if !should_check_file(&file) {
                 continue;
             }
-            if raw.chain.iter().any(|line| line.contains(IN_VIRTUAL_CODE)) {
-                // svelte-check places a file's problems in generated code
-                // by looking at its syntactic, semantic and suggestion
-                // problems there; once it has handled all of those, the
-                // rest — declaration problems — go with them. Generated
-                // code nearly always has a suggestion it handles.
-                if is_declaration_emit_code(raw.code) {
+            if named && in_program.contains(&file) {
+                if !check.sources.js && !config_paths.contains(&file) {
                     continue;
                 }
-                virtual_code.entry(file).or_default().push(raw);
-                continue;
-            }
-            let diagnostic = to_check_diagnostic(file, raw);
-            if raw.file.as_os_str().is_empty()
-                || runs.iter().any(|r| r.tsconfig == diagnostic.source_path)
-            {
-                project_problems.push(diagnostic);
-            } else {
+                if raw.chain.iter().any(|line| line.contains(IN_VIRTUAL_CODE)) {
+                    virtual_code.entry(file).or_default().push(raw);
+                    continue;
+                }
+                let mut diagnostic = to_check_diagnostic(file, raw);
+                add_project_reference_hint(&mut diagnostic);
+                if matches!(raw.code, VIRTUAL_CODE_PROBLEMS) && is_svelte(&diagnostic.source_path) {
+                    at_unknown_virtual_position(&mut diagnostic);
+                }
                 diagnostics.push(diagnostic);
+            } else {
+                let mut diagnostic = to_check_diagnostic(file, raw);
+                add_project_reference_hint(&mut diagnostic);
+                if !named {
+                    diagnostic.position_unknown = true;
+                }
+                project_problems.push(diagnostic);
             }
         }
     }
@@ -240,8 +213,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             format!("{:?}|{:?}|{:?}|{}", d.severity, d.code, d.source, d.message),
         ))
     });
-    // Once each across the projects; a tsconfig without inputs is among
-    // both the tsconfig's problems and the program's, and printed twice.
+    // Once each per file, across the projects (`dedupeLspDiagnostics`).
     let mut seen_project = HashSet::new();
     for problem in project_problems {
         if seen_project.insert((
@@ -254,9 +226,6 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             ),
             format!("{:?}|{}", problem.code, problem.message),
         )) {
-            if matches!(problem.code, svn_typecheck::DiagnosticCode::Numeric(18003)) {
-                diagnostics.push(problem.clone());
-            }
             diagnostics.push(problem);
         }
     }
@@ -514,19 +483,41 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     )
 }
 
-/// The codes only TypeScript's declaration emitter reports: a name the
-/// declaration file can't reference, a type it can't write, and the
-/// `isolatedDeclarations` requirements.
-fn is_declaration_emit_code(code: u32) -> bool {
-    matches!(
-        code,
-        2527 | 2742
-            | 2883
-            | 4002..=4108
-            | 4118
-            | 6232
-            | 9005..=9039
-    ) && !matches!(code, 4104 | 4105)
+/// TypeScript's "errors in the virtual code of a content-mapped file".
+const VIRTUAL_CODE_PROBLEMS: u32 = 18080;
+
+/// svelte-check's hint on the two errors a referenced project that
+/// isn't built causes (`addCliProjectReferenceHint`): the compiler runs
+/// without `--build`, so it reads such a project from its declaration
+/// files.
+fn add_project_reference_hint(diagnostic: &mut svn_typecheck::CheckDiagnostic) {
+    let hint = match diagnostic.code {
+        svn_typecheck::DiagnosticCode::Numeric(6305) => {
+            "Hint: svelte-check matches `tsc` and requires referenced projects' declaration files (`.d.ts`) to be built first (e.g. via your workspace build). If you do not want a build step, point package exports directly to source files and remove the `references` entry from tsconfig.json."
+        }
+        svn_typecheck::DiagnosticCode::Numeric(6310) => {
+            "Hint: TypeScript requires referenced projects to allow emit (e.g. `composite: true` and `emitDeclarationOnly: true` instead of `noEmit: true`), and their `.d.ts` files must be built before running svelte-check."
+        }
+        _ => return,
+    };
+    if !diagnostic.message.contains(hint) {
+        diagnostic.message.push('\n');
+        diagnostic.message.push_str(hint);
+    }
+}
+
+/// A problem in a component's generated code that has no place in the
+/// component (`withUnknownVirtualPosition`): reported at its start,
+/// saying so.
+fn at_unknown_virtual_position(diagnostic: &mut svn_typecheck::CheckDiagnostic) {
+    diagnostic.line = 1;
+    diagnostic.column = 1;
+    diagnostic.end_line = 1;
+    diagnostic.end_column = 1;
+    diagnostic.position_unknown = true;
+    diagnostic
+        .message
+        .push_str("\n(in code generated for this Svelte file, without a corresponding location)");
 }
 
 /// `path` with `.` and `..` folded without touching the filesystem, so
@@ -1085,10 +1076,11 @@ fn flattened_message(raw: &svn_typecheck::RawDiagnostic) -> String {
 }
 
 /// Problems in a component's virtual code that map nowhere in it
-/// (svelte-check's `virtualCodeDiagnostics.ts`): one inside an ignore
-/// region of the virtual code is dropped; any other is reported at 1:1
-/// without a code frame, saying it is in generated code. The virtual
-/// text is rebuilt with the mapper's own emit to see where each lies.
+/// (svelte-check's `postProcessCliSvelteDiagnostics`): a deprecation is
+/// dropped, a store misuse is moved to the store's uses, and any other
+/// is reported at 1:1 without a code frame, saying it is in generated
+/// code. The virtual text is rebuilt with the mapper's own emit to see
+/// which hidden store read a problem is on.
 fn unmapped_diagnostics(
     file: &Path,
     raws: &[&svn_typecheck::RawDiagnostic],
@@ -1100,6 +1092,10 @@ fn unmapped_diagnostics(
         .and_then(|source| content_mapper::virtual_code(file, source, shim_prefix).0);
     let mut out = Vec::new();
     for raw in raws {
+        // A deprecation in generated code is not the user's.
+        if matches!(raw.code, 6385 | 6387) {
+            continue;
+        }
         let offset = code
             .as_ref()
             .and_then(|code| utf16_offset(&code.text, raw.line, raw.column));
@@ -1115,14 +1111,8 @@ fn unmapped_diagnostics(
             }
         }
         let mut diagnostic = to_check_diagnostic(file.to_path_buf(), raw);
-        diagnostic.line = 1;
-        diagnostic.column = 1;
-        diagnostic.end_line = 1;
-        diagnostic.end_column = 1;
-        diagnostic.position_unknown = true;
-        diagnostic.message.push_str(
-            "\n(in code generated for this Svelte file, without a corresponding location)",
-        );
+        add_project_reference_hint(&mut diagnostic);
+        at_unknown_virtual_position(&mut diagnostic);
         out.push(diagnostic);
     }
     out

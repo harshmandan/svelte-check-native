@@ -1,4 +1,11 @@
 {
  "crash": null,
- "diagnostics": []
+ "diagnostics": [
+  {
+   "file": "input.svelte",
+   "line": 0,
+   "character": 0,
+   "code": 2454
+  }
+ ]
 }

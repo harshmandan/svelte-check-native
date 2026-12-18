@@ -115,6 +115,7 @@ fn take_compiler_options(root: &mut Map<String, Value>) -> CompilerOptions {
         types: take_opt_string_array(&mut obj, "types"),
 
         composite: take_bool(&mut obj, "composite"),
+        incremental: take_bool(&mut obj, "incremental"),
         declaration: take_bool(&mut obj, "declaration"),
         declaration_map: take_bool(&mut obj, "declarationMap"),
         declaration_dir: take_string(&mut obj, "declarationDir"),

@@ -167,7 +167,7 @@ async function check(name) {
     config.compilerOptions = { ...(config.compilerOptions || {}), noEmit: true };
     config.contentMappers = [{ package: '@sveltejs/ts-content-mapper', extensions: ['.svelte'] }];
     fs.writeFileSync(tsconfig, JSON.stringify(config, null, 4));
-    const args = ['--workspace', dir, '--tsconfig', tsconfig, '--output', 'machine-verbose'];
+    const args = ['--workspace', dir, '--tsconfig', tsconfig, '--tsgo', '--output', 'machine-verbose'];
     const ran = RECORDING ? await run('node', [UPSTREAM_CLI, ...args]) : await run(BIN, args);
     const result = parse(ran.stdout, dir);
     // Neither a result nor a refusal: the run itself broke.

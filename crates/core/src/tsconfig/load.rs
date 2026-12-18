@@ -830,6 +830,7 @@ fn merge_compiler_options(co: &mut CompilerOptions, cc: CompilerOptions) {
         type_roots,
         types,
         composite,
+        incremental,
         declaration,
         declaration_map,
         declaration_dir,

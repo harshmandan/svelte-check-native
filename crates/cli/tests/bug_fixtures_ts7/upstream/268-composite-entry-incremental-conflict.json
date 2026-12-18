@@ -1,4 +1,6 @@
 {
   "files": 82,
-  "diagnostics": []
+  "diagnostics": [
+    "ERROR src/input.svelte:1:26 [6305]"
+  ]
 }

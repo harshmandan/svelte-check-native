@@ -1,4 +1,6 @@
 {
-  "files": 81,
-  "diagnostics": []
+  "files": 64,
+  "diagnostics": [
+    "ERROR input.svelte:4:33 [-1]"
+  ]
 }

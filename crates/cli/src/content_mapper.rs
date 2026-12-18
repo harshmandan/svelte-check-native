@@ -682,7 +682,9 @@ fn transform(file: &Path, source: &str, shims: &str) -> Value {
 }
 
 /// Whether byte `offset` of a component's virtual text lies inside an
-/// ignore region.
+/// ignore region. TypeScript drops what it finds there itself when the
+/// span map says so, as svelte2tsx's says for every region; ours leaves
+/// that to the check.
 pub(crate) fn in_ignore_region(text: &str, offset: usize) -> bool {
     ignore_regions(text)
         .iter()

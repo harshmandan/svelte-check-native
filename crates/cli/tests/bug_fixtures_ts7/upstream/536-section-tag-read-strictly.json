@@ -1,4 +1,7 @@
 {
   "files": 65,
-  "diagnostics": []
+  "diagnostics": [
+    "ERROR SelfClosing.svelte:0:18 [-1]",
+    "ERROR input.svelte:0:13 [-1]"
+  ]
 }

@@ -1,4 +1,6 @@
 {
   "files": 83,
-  "diagnostics": []
+  "diagnostics": [
+    "ERROR Table.svelte:0:0 [4060]"
+  ]
 }

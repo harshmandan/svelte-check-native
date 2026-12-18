@@ -2,6 +2,7 @@
   "files": 83,
   "diagnostics": [
     "ERROR src/Declare.svelte:0:18 [1184]",
-    "ERROR src/Declare.svelte:0:55 [2769]"
+    "ERROR src/Declare.svelte:0:55 [2769]",
+    "ERROR src/TypeImport.svelte:0:0 [2693]"
   ]
 }

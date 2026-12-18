@@ -167,7 +167,7 @@ struct Cli {
     /// With `--emit-ts`: print what the content mapper hands TypeScript
     /// 7.1+ for each component, in place of the generated file the
     /// TypeScript 7.0 mode checks.
-    #[arg(long = "content-mapper", default_value_t = false, hide = true)]
+    #[arg(long = "mapper-code", default_value_t = false, hide = true)]
     content_mapper: bool,
 
     /// Force ANSI colors.

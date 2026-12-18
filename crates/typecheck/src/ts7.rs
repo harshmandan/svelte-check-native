@@ -13,11 +13,13 @@
 //! `extends` the project's instead, re-emitting what resolves against the
 //! root config's folder.
 //!
-//! The compiler runs as `tsc -p <generated> --runExternalCode --noEmit
-//! --listFiles` (svelte-check uses the TypeScript 7 API, which never
-//! emits). A project that doesn't set `noEmit` also gets a
-//! `--listFilesOnly` pass for the problems emitting would have, which the
-//! API reports and `--noEmit` hides.
+//! The compiler runs once per project, from the project's directory, as
+//! svelte-check runs it (`ts7/projects.ts`): `tsc --project <config>
+//! --runExternalCode --noEmit --pretty true --noErrorTruncation --locale
+//! en --listFiles --explainFiles false --tsBuildInfoFile <in our cache>`,
+//! with `--incremental true` for `--incremental` or a project that sets
+//! `incremental` or `composite`. No `--build`: a referenced project is
+//! read from its declaration files, and one that isn't built is TS6305.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -144,43 +146,45 @@ pub fn check(inputs: &Ts7Inputs<'_>) -> Result<Ts7Output, CheckError> {
             .into_iter()
             .chain(inputs.mapper_env.iter().cloned())
             .collect();
-        let run = |mode: &str| {
-            runner::run_with(
-                inputs.compiler,
-                &generated,
-                inputs.workspace,
-                false,
-                inputs.include_suggestions,
-                &[OsString::from("--runExternalCode"), OsString::from(mode)],
-                &env,
-            )
+        let project_dir = project.parent().unwrap_or(inputs.workspace);
+        // Where an incremental project's build info goes: never into the
+        // project, whatever its config inherits.
+        let build_info = dir.join(format!(
+            "{}.tsbuildinfo",
+            blake3::hash(project.to_string_lossy().as_bytes()).to_hex()
+        ));
+        let mut args: Vec<OsString> = [
+            "--runExternalCode",
+            "--noEmit",
+            "--locale",
+            "en",
+            // `explainFiles` replaces the file list's paths with prose.
+            "--explainFiles",
+            "false",
+            "--tsBuildInfoFile",
+        ]
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+        args.push(build_info.into_os_string());
+        let set = |pick: fn(&svn_core::tsconfig::CompilerOptions) -> Option<bool>| {
+            svn_core::tsconfig::winning_field(&chain, |f| pick(&f.compiler_options))
+                .is_some_and(|(_, value)| value)
         };
-        let mut output = run("--noEmit")?;
-        // svelte-check asks the TypeScript 7 API for a project's problems
-        // in tsc's order and stops at the first stage that has any:
-        // config, syntax, then the program's own (its options and global
-        // problems), then the files' types. Those program problems
-        // include what emitting would break, such as an input file it
-        // would overwrite (TS5055), when the tsconfig doesn't set
-        // `noEmit`. `--noEmit` hides those, and emitting would write to
-        // the project, so a project that emits gets them from a pass that
-        // only builds the program; when it has any, they are the
-        // project's problems, unless the files already fail to parse.
-        let emits = !svn_core::tsconfig::winning_field(&chain, |f| f.compiler_options.no_emit)
-            .is_some_and(|(_, no_emit)| no_emit);
-        if emits
-            && !output
-                .diagnostics
-                .iter()
-                .any(|d| (1000..2000).contains(&d.code))
-        {
-            let program = run("--listFilesOnly")?;
-            if !program.diagnostics.is_empty() {
-                output = program;
-            }
+        if crate::incremental() || set(|o| o.incremental) || set(|o| o.composite) {
+            args.extend(["--incremental", "true"].map(OsString::from));
         }
+        let mut output = runner::run_with(
+            inputs.compiler,
+            &generated,
+            project_dir,
+            false,
+            inputs.include_suggestions,
+            &args,
+            &env,
+        )?;
         if let Some(copy) = copy {
-            copy.attribute_to_project(&mut output, inputs.workspace);
+            copy.attribute_to_project(&mut output, project_dir);
         }
         runs.push(ProjectRun {
             tsconfig: project,

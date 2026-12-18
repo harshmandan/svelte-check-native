@@ -6,11 +6,16 @@
     "ERROR src/DebugMember.svelte:1:8 [debug_tag_invalid_arguments]",
     "ERROR src/DirectiveText.svelte:1:15 [directive_invalid_value]",
     "ERROR src/ElementNoThis.svelte:1:0 [svelte_element_missing_this]",
+    "ERROR src/EmptyExpression.svelte:1:4 [-1]",
     "ERROR src/MetaDuplicate.svelte:1:17 [svelte_meta_duplicate]",
     "ERROR src/MetaInBlock.svelte:1:7 [svelte_meta_invalid_placement]",
     "ERROR src/OptionsNamespace.svelte:1:16 [svelte_options_invalid_attribute_value]",
     "ERROR src/OptionsUnknown.svelte:1:16 [svelte_options_unknown_attribute]",
     "ERROR src/RenderNotCall.svelte:1:9 [render_tag_invalid_expression]",
-    "ERROR src/TagInAttribute.svelte:1:12 [tag_invalid_placement]"
+    "ERROR src/ReservedShorthand.svelte:1:6 [-1]",
+    "ERROR src/SnippetParams.svelte:1:14 [-1]",
+    "ERROR src/TagInAttribute.svelte:1:12 [tag_invalid_placement]",
+    "ERROR src/UnknownBlock.svelte:1:2 [-1]",
+    "ERROR src/UnknownTag.svelte:1:2 [-1]"
   ]
 }

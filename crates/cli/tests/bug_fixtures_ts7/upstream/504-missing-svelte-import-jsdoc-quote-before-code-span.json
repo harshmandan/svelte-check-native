@@ -1,6 +1,7 @@
 {
   "files": 82,
   "diagnostics": [
-    "ERROR src/Comp.svelte:10:1 [2454]"
+    "ERROR src/Comp.svelte:5:21 [2307]",
+    "ERROR src/doc.js:4:17 [2307]"
   ]
 }

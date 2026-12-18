@@ -137,6 +137,7 @@ pub struct CompilerOptions {
     pub types: Option<Vec<String>>,
 
     pub composite: Option<bool>,
+    pub incremental: Option<bool>,
     pub declaration: Option<bool>,
     pub declaration_map: Option<bool>,
     pub declaration_dir: Option<String>,

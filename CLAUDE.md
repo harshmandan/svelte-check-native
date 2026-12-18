@@ -16,27 +16,33 @@ file is the shorter "rules of engagement" layer on top of all of them.
   Rust, powered by tsgo. Drop-in replacement for upstream `svelte-check`
   on the CLI surface (same flags, same output formats, same exit codes,
   same `<N> FILES` denominator).
-- **Svelte 4 and Svelte 5 are both supported.** Svelte-4 surface
-  features (`export let`, `$:`, `on:event`, `<slot>` / named slots,
-  `createEventDispatcher`, `bind:` on components, renamed exports)
-  all shipped in the v0.2 parity push. Parity gate: a 1000-file
-  mid-migration SvelteKit workspace type-checks clean, tying upstream
-  `svelte-check --tsgo` at 0 real errors.
+- **Svelte 4 and Svelte 5 are both supported in the generated-source
+  mode** (TypeScript 7.0). Svelte-4 surface features (`export let`,
+  `$:`, `on:event`, `<slot>` / named slots, `createEventDispatcher`,
+  `bind:` on components, renamed exports) all shipped in the v0.2
+  parity push. Parity gate there: a 1000-file mid-migration SvelteKit
+  workspace type-checks clean, tying upstream `svelte-check --tsgo` at
+  0 real errors. The TypeScript 7.1 mode is Svelte 5 only, as
+  upstream's is.
 - **No bundled TypeScript.** We discover the user's install in
-  `node_modules`, with svelte-check's own version switch
-  (`crates/typecheck/src/ts_version.rs`): TypeScript 7.1+ as
-  `typescript` (or `--experimental-ts7`) selects the TypeScript 7 mode
-  (content mappers, experimental as upstream's is — see
-  `docs/typescript-7-mode.md` and `notes/TS7_MODE_PLAN.md`);
-  otherwise the default `--tsgo` mode needs TypeScript 5/6 as
-  `typescript` and runs TypeScript 7 from `@typescript/native`, then
-  `@typescript/native-preview`, then `tsrs` — never `typescript`
-  itself. TypeScript 7.0 as `typescript` fails, as upstream does.
-  Platform-native binaries win over JS wrappers within each package.
-  `TSGO_BIN` env var is the override (and skips the switch);
-  `SVN_ENGINE=tsrs` asks for tsrs alone. This repo mirrors upstream's
-  dev setup: `typescript@6` plus TypeScript 7.1 (the 7.1.1 RC) as
-  `@typescript/native`; upstream still pins a 7.1 nightly.
+  `node_modules`, with svelte-check 4.8.1's version switch for `--tsgo`
+  (`crates/typecheck/src/ts_version.rs`), which every run of ours is.
+  TypeScript 7.1+ selects the TypeScript 7.1 mode (content mappers,
+  experimental as upstream's is — see `docs/typescript-7-mode.md` and
+  `notes/PORT_481.md`): as `typescript`, or, next to TypeScript 5/6, as
+  the first of `@typescript/native`, `@typescript/native-preview` and
+  `tsrs` that is installed. When that first one is TypeScript 7.0 the
+  generated-source mode runs instead, with it as the engine — never
+  `typescript` itself. TypeScript 7.0 as `typescript` fails, as
+  upstream does. There is no flag for the mode (`--experimental-ts7`
+  is gone upstream and here). Platform-native binaries win over JS
+  wrappers within each package. `TSGO_BIN` env var is the override: it
+  skips the switch and runs the generated-source mode with that
+  compiler, which is how the suites written for that mode run here
+  (`crates/cli/tests/support/mod.rs`). `SVN_ENGINE=tsrs` asks for tsrs
+  alone. This repo installs `typescript@6` plus TypeScript 7.1.2 as
+  `@typescript/native`, so a plain run in it is the TypeScript 7.1
+  mode.
 - **Upstream submodule:** `language-tools/` is a pinned submodule of
   `sveltejs/language-tools` — used as the source of truth for upstream's
   CLI behavior, the 75 `.v5` test fixtures from `svelte2tsx` that form
@@ -566,8 +572,9 @@ plus the `typescript-go` ones in TS7 mode) through our binary and
 asserts `(file, line, character, code)` multiset equality on each
 fixture's `input.svelte` against **what upstream svelte-check reports
 for it** in the same mode, recorded per fixture under
-`crates/cli/tests/ls_diagnostics/upstream/` (`--tsgo`) and
-`crates/cli/tests/ls_diagnostics_ts7/upstream/` (`--experimental-ts7`).
+`crates/cli/tests/ls_diagnostics/upstream/` (generated-source mode) and
+`crates/cli/tests/ls_diagnostics_ts7/upstream/` (TypeScript 7.1 mode,
+recorded from svelte-check 4.8.1).
 The fixtures' own `expectedv2.json` / `expected_svelte_5.json` are the
 language server's: it runs TypeScript in-process and moves, drops and
 adds diagnostics svelte-check doesn't, so they are not the target (until

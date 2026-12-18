@@ -4,6 +4,41 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Follows svelte-check 4.8.1, which checks through TypeScript 7.1's
+content mappers whenever the project's TypeScript 7 is 7.1 or newer.
+
+### Changed
+
+- **TypeScript 7.1 selects the content-mapper mode.** svelte-check 4.8.1
+  runs its content-mapper backend for `--tsgo` when the TypeScript 7 it
+  finds is 7.1+, and keeps generated files for TypeScript 7.0. Every run
+  of this checker is that `--tsgo`, so a project with TypeScript 7.1 as
+  `@typescript/native` (which `npm:typescript@7` now installs) is
+  checked through the mapper. That mode needs a `contentMappers` entry
+  in the tsconfig, supports Svelte 5 only, and does not type SvelteKit
+  route files on its own. To keep the generated-files mode, and Svelte
+  4, install TypeScript 7.0: `@typescript/native@npm:typescript@~7.0`.
+  See `docs/typescript-7-mode.md`.
+- **`--experimental-ts7` is gone**, as in svelte-check. `--incremental`
+  and `--tsgo` no longer conflict with the mode.
+- **The mode runs TypeScript as svelte-check 4.8.1 does**: once per
+  project from its own directory, always without emitting. A referenced
+  project that isn't built is TS6305, with svelte-check's hint; a
+  problem without a file belongs to the tsconfig of the project that
+  reported it; declaration problems are reported whenever TypeScript
+  prints them.
+- **Svelte's `declare module '*.svelte'` is blanked** in
+  `node_modules/svelte/types/index.d.ts` before a check in the mode, as
+  svelte-check does, so a missing component import is TypeScript's own
+  TS2307 and `@ts-expect-error` above it works.
+- **A component that can't be converted** is reported with the Svelte
+  parser's error (code -1) for every template the parser rejects, and
+  the run fails where the conversion itself breaks.
+- `import x = require(…)` in a component script moves out of the render
+  function with the other imports (svelte2tsx 0.7.65).
+
 ## [1.18.3]
 
 One fix: false type errors on some cold runs, in projects whose Vite

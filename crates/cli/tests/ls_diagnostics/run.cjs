@@ -4,8 +4,8 @@
 //
 // `MODE=tsgo` (the default mode): `--tsgo`, the TypeScript 7 compiler
 // run on generated files next to TypeScript 6 as `typescript`.
-// `MODE=ts7`: `--experimental-ts7`, TypeScript 7.1 with the content
-// mapper. Upstream's `content-mapper.test.ts` runs the TS6 diagnostics
+// `MODE=ts7`: TypeScript 7.1 with the content mapper, which `--tsgo`
+// selects when the TypeScript 7 beside TypeScript 6 is 7.1. Upstream's `content-mapper.test.ts` runs the TS6 diagnostics
 // fixtures plus its own `typescript-go/.../fixtures` this way.
 //
 // The fixtures' own expectation files are the language server's: it runs

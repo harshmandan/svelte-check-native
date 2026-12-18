@@ -1,5 +1,5 @@
 // Runs the bug fixtures (`fixtures/bugs`) through svelte-check's
-// TypeScript 7 mode (`--experimental-ts7`) and compares what our binary
+// TypeScript 7.1 mode (`--tsgo` with TypeScript 7.1) and compares what our binary
 // reports for each with what upstream svelte-check reported for it,
 // recorded in `upstream/<fixture>.json`.
 //
@@ -35,16 +35,16 @@
 // fail the run: recording needs a built language-tools checkout, which a
 // new fixture should not have to wait for.
 //
-// Recording (after a submodule bump, or a new fixture): set
-// `UPSTREAM_CLI` to upstream's `packages/svelte-check/bin/svelte-check`
-// and `UPSTREAM_MAPPER` to its built `packages/typescript-content-mapper`
-// (a package directory whose dependencies resolve where it sits), both
-// from a language-tools checkout at the submodule's commit after
-// `pnpm install && pnpm -r build`, and `UPSTREAM_OUT` to `EXPECT_DIR`.
-// The published `@sveltejs/ts-content-mapper@0.1.1` ships no built
-// files, so the npm package cannot stand in for the build. Upstream is
-// then run in place of our binary and its results are written, not
-// compared.
+// Recording (after a submodule bump, or a new fixture): pin
+// `svelte-check` and `@sveltejs/ts-content-mapper` in
+// `scripts/upstream-ts7/package.json` to the releases the submodule is
+// at and `npm install` there, then set `UPSTREAM_CLI` to
+// `scripts/upstream-ts7/node_modules/svelte-check/bin/svelte-check`,
+// `UPSTREAM_MAPPER` to `…/node_modules/@sveltejs/ts-content-mapper` and
+// `UPSTREAM_OUT` to `EXPECT_DIR`. Upstream is then run in place of our
+// binary and its results are written, not compared. Upstream's run
+// blanks `declare module '*.svelte'` in that Svelte's types, as ours
+// does.
 'use strict';
 const { execFile } = require('child_process');
 const fs = require('fs');

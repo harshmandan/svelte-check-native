@@ -1,5 +1,5 @@
-//! Language-server diagnostic fixtures in svelte-check's TypeScript 7
-//! mode (`--experimental-ts7`).
+//! Language-server diagnostic fixtures in svelte-check's TypeScript 7.1
+//! mode (content mappers).
 //!
 //! Runs upstream's TypeScript 6 diagnostic fixtures and its
 //! `typescript-go` ones through our binary with TypeScript 7.1 and our
@@ -12,15 +12,17 @@
 //! The runner, `ls_diagnostics/run.cjs`, is shared with the default-mode
 //! suite (`ls_diagnostics.rs`); this one runs it with `MODE=ts7`.
 //!
-//! Regenerating the upstream results after a submodule bump: build the
-//! pinned `language-tools` checkout and run `run.cjs` with `UPSTREAM_CLI`
-//! (its `packages/svelte-check/bin/svelte-check`), `UPSTREAM_MAPPER`
-//! (an installed `@sveltejs/ts-content-mapper` of the same release) and
+//! Regenerating the upstream results after a submodule bump: pin
+//! `svelte-check` and `@sveltejs/ts-content-mapper` in
+//! `scripts/upstream-ts7/package.json` to the releases the submodule is
+//! at, `npm install` there, and run `run.cjs` with `UPSTREAM_CLI`
+//! (`scripts/upstream-ts7/node_modules/svelte-check/bin/svelte-check`),
+//! `UPSTREAM_MAPPER` (`…/node_modules/@sveltejs/ts-content-mapper`) and
 //! `UPSTREAM_OUT` set to `ls_diagnostics_ts7/upstream`, plus the
-//! variables this test sets below — but with `SVELTE_DIR` a Svelte 5
-//! installed on its own: next to `scripts/upstream-emit`'s Svelte sit
-//! svelte2tsx and Svelte 4, which upstream's mapper then also loads,
-//! and the duplicated declarations turn some 2345 into 2769.
+//! variables this test sets below — but with `SVELTE_DIR` the Svelte
+//! beside that mapper (`scripts/upstream-ts7/node_modules/svelte`): the
+//! mapper loads the Svelte next to it, and a second copy in the program
+//! turns some 2345 into 2769.
 //!
 //! Needs the repository's TypeScript 7.1 (`node_modules/@typescript`)
 //! and the Svelte `scripts/upstream-emit` pins; without either the test

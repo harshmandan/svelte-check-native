@@ -38,6 +38,14 @@ Install the checker with TypeScript 5 or 6 as `typescript` and TypeScript 7 next
 npm install -D svelte-check-native typescript@~6 @typescript/native@npm:typescript@7
 ```
 
+That installs TypeScript 7.1, which checks Svelte files through a content mapper. Add this to the tsconfig that includes your Svelte files, at the top level:
+
+```json
+"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]
+```
+
+This mode is for Svelte 5. For Svelte 4, or to skip the tsconfig change, install TypeScript 7.0 (`@typescript/native@npm:typescript@~7.0`): the checker then type-checks generated files, as before. [Which mode runs, and what differs](./docs/typescript-7-mode.md).
+
 Replace `svelte-check` in your `package.json` check script, keeping your flags:
 
 ```json
@@ -50,7 +58,7 @@ Replace `svelte-check` in your `package.json` check script, keeping your flags:
 
 Run `npm run check` locally or in CI. A `tsconfig.json` or `jsconfig.json` is required.
 
-Which TypeScript 7: any 7.x release (`typescript@7`) or the 7.1 release candidate (`typescript@rc`) as `@typescript/native`, or [tsrs](#faster-type-checking-with-tsrs). TypeScript 7.1+ installed as `typescript` itself selects the [experimental TypeScript 7 mode](#experimental-typescript-7-mode); TypeScript 7.0 as `typescript` fails, as it does for svelte-check.
+Which TypeScript 7: any 7.x release as `@typescript/native`, or [tsrs](#faster-type-checking-with-tsrs). TypeScript 7.1+ selects the [TypeScript 7.1 mode](#typescript-71-mode), also when it is installed as `typescript` itself; TypeScript 7.0 as `typescript` fails, as it does for svelte-check.
 
 ### Faster type checking with tsrs
 
@@ -63,9 +71,9 @@ SVN_ENGINE=tsrs npx svelte-check-native --workspace .
 
 It uses its own pinned TypeScript version, so results can differ from your installed version. Without `SVN_ENGINE`, tsrs is used only when no TypeScript 7 is installed as `@typescript/native`.
 
-### Experimental TypeScript 7 mode
+### TypeScript 7.1 mode
 
-svelte-check's TypeScript 7 mode lets TypeScript 7.1 read Svelte files itself through a content mapper; our Rust emitter is that mapper. It turns on when TypeScript 7.1+ is installed as `typescript`, or with `--experimental-ts7`, and needs a `contentMappers` entry in your tsconfig. Svelte 5 only, and still being ported. See [docs/typescript-7-mode.md](./docs/typescript-7-mode.md).
+With TypeScript 7.1 or newer, svelte-check lets TypeScript read Svelte files itself through a content mapper; our Rust emitter is that mapper. It runs whenever the project's TypeScript 7 is 7.1+, as svelte-check 4.8.1's `--tsgo` does, and needs a `contentMappers` entry in your tsconfig. Svelte 5 only, and svelte-check still calls it experimental. With TypeScript 7.0 the checker type-checks generated files. See [docs/typescript-7-mode.md](./docs/typescript-7-mode.md).
 
 ## Compatibility
 
@@ -73,8 +81,8 @@ The project targets parity with [`svelte-check`](https://www.npmjs.com/package/s
 
 | Feature or flag | Behavior |
 | --- | --- |
-| Svelte 4 and Svelte 5 | Supported, including SvelteKit projects. |
-| TypeScript engine | TypeScript 7 (a 7.x release or the 7.1 release candidate) as `@typescript/native`, or tsrs, next to TypeScript 5 or 6 as `typescript`; `--tsgo` is accepted for compatibility. TypeScript 7.1+ as `typescript` selects the experimental TypeScript 7 mode. |
+| Svelte 4 and Svelte 5 | Svelte 5 in both modes. Svelte 4 with TypeScript 7.0 (generated files) only: the TypeScript 7.1 mode rejects it, as svelte-check's does. |
+| TypeScript engine | TypeScript 7 as `@typescript/native`, or tsrs, next to TypeScript 5 or 6 as `typescript`; `--tsgo` is accepted for compatibility. 7.1+ runs the TypeScript 7.1 mode (content mappers), 7.0 the generated-files mode. |
 | Svelte errors and warnings | Native Rust pass by default, covering the template, the scripts and the `<style>` block. Use `--svelte-warnings bridge` to run your installed `svelte/compiler`. |
 | `--watch`, `--preserveWatchOutput` | Unsupported. Use an external watcher such as [watchexec](https://github.com/watchexec/watchexec). |
 | `--no-tsconfig` | Unsupported. A tsconfig or jsconfig is required. |

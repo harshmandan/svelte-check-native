@@ -1,5 +1,5 @@
-//! The bug fixtures (`fixtures/bugs`) in svelte-check's TypeScript 7
-//! mode (`--experimental-ts7`).
+//! The bug fixtures (`fixtures/bugs`) in svelte-check's TypeScript 7.1
+//! mode (content mappers).
 //!
 //! Every fixture is run as its own project through our binary with
 //! TypeScript 7.1 and our content mapper, and the files checked and

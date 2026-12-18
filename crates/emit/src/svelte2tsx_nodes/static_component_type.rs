@@ -177,7 +177,15 @@ impl StaticInputs<'_> {
     /// without inference.
     fn object_type(&self, entries: &[&ExportedLocalInfo], force_required: bool) -> Option<String> {
         let mut parts: Vec<String> = Vec::with_capacity(entries.len());
+        // A name is one member however often it is declared (the
+        // overloads of a function): svelte2tsx keeps its exports by
+        // name.
+        let mut seen: Vec<&SmolStr> = Vec::new();
         for entry in entries {
+            if seen.contains(&&entry.name) {
+                continue;
+            }
+            seen.push(&entry.name);
             let name = entry.exported_as.as_ref().unwrap_or(&entry.name);
             // A `let` without an initializer has to be passed.
             let required = force_required || (entry.is_let && !entry.has_init);

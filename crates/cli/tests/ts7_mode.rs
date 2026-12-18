@@ -438,3 +438,20 @@ fn isolated_declarations_reports_only_what_cannot_be_annotated() {
     );
     assert!(!stdout.contains(r#""src/App.svelte""#), "{stdout}");
 }
+
+/// A problem in a type parameter's constraint is reported in the
+/// `generics` attribute, where it is written: the render function's
+/// type parameters are that text.
+#[test]
+fn an_error_in_a_generics_constraint_is_reported_in_the_attribute() {
+    let tmp = tempfile::tempdir().unwrap();
+    let component = "<script lang=\"ts\" generics=\"T extends Missing\">\n\tlet { a }: { a: T } = $props();\n</script>\n{a}\n";
+    if workspace_with(tmp.path(), true, component).is_none() {
+        return;
+    }
+    let stdout = String::from_utf8_lossy(&run(tmp.path()).stdout).into_owned();
+    assert!(
+        stdout.contains(r#"ERROR "src/App.svelte" 1:39 "Cannot find name 'Missing'.""#),
+        "{stdout}"
+    );
+}

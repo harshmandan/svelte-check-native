@@ -1,0 +1,33 @@
+{
+  "_doc": "Cases of upstream's content mapper host tests (typescript-content-mapper/test/host.test.mjs) that our mapper does not pass when plain `tsc` starts it. Each is a difference we keep, with its reason. A case listed here that passes fails the suite as stale.",
+  "entries": [
+    {
+      "test": "gives custom elements accessors with `customElement` as a function of the file name",
+      "reason": "svelte-check's mapper loads the Svelte config itself. Ours is told what the config says by our own check, which loads it before it starts TypeScript; started by plain `tsc` it knows no config. Through our CLI the same project passes (`ts7_mode.rs`)."
+    },
+    {
+      "test": "reports only the parse error when the template doesn't parse, like TS6",
+      "reason": "The test reads the mapper's own diagnostic text through the TypeScript API. Our mapper reports that it could not convert the component, and our check then asks the project's Svelte compiler for the error's place and wording, which is what svelte-check prints."
+    },
+    {
+      "test": "transforms the files again when the Svelte config changes (dynamicConfig)",
+      "reason": "Watching: the mapper is asked again when a config file changes. Out of scope with watch mode."
+    },
+    {
+      "test": "maps the declarations of Svelte files to their original positions",
+      "reason": "The mapper's declaration mode (`mode: 'dts'`), for writing `.d.ts` files with `tsc`. Ours only type-checks."
+    },
+    {
+      "test": "keeps the generated TypeScript in JS files unmapped",
+      "reason": "The mapper's declaration mode (`mode: 'dts'`), for writing `.d.ts` files with `tsc`. Ours only type-checks."
+    },
+    {
+      "test": "emits the same declarations as without span maps, which strict consumers accept",
+      "reason": "The mapper's declaration mode (`mode: 'dts'`), for writing `.d.ts` files with `tsc`. Ours only type-checks."
+    },
+    {
+      "test": "emits valid declarations for scriptless components under mode: dts + isolatedDeclarations",
+      "reason": "The mapper's declaration mode (`mode: 'dts'`), for writing `.d.ts` files with `tsc`. Ours only type-checks."
+    }
+  ]
+}

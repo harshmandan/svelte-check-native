@@ -218,10 +218,22 @@ pub(crate) fn static_annotation(
     }
     let surfaces = inputs.surfaces(inputs.events.strict, &[])?;
     if inputs.runes_mode && !inputs.uses_slots && !inputs.events.has_events {
+        // A `$bindable()` on a name the props type does not have is
+        // reported where it is written. Named here it would fail
+        // `Component`'s own constraint a second time, so the list is
+        // fenced off, as svelte2tsx fences it.
+        let bindings = if inputs.bindings.is_empty() {
+            surfaces.bindings
+        } else {
+            format!(
+                "/*svn:ignore_start*/{}/*svn:ignore_end*/",
+                surfaces.bindings
+            )
+        };
         return Some(StaticAnnotation::Simple {
             annotation: format!(
-                "import(\"svelte\").Component<{}, {}, {}>",
-                surfaces.props, surfaces.exports, surfaces.bindings
+                "import(\"svelte\").Component<{}, {}, {bindings}>",
+                surfaces.props, surfaces.exports
             ),
             events: None,
         });

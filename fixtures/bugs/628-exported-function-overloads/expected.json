@@ -1,0 +1,11 @@
+{
+    "errors": [
+        {
+            "file": "src/Use.svelte",
+            "line": 6,
+            "column": 14,
+            "code": 2322
+        }
+    ],
+    "_note": "An exported function with overload signatures is one export. It was listed once per declaration in the component's exports type, which made the type a duplicate-identifier error (TS2300 on each repeat, reported at the script tag) in place of the one real error here: the `number` overload returns a string."
+}

@@ -1575,7 +1575,29 @@ fn emit_document_with_render_name(
             );
         }
         Some((g, util::GenericsOrigin::Attribute)) => {
-            let _ = writeln!(buf, "{render_async}function {render_name}<{g}>() {{");
+            // For the content mapper the type parameters are the
+            // attribute's own text, as svelte2tsx copies it: a problem
+            // in a constraint is reported in the `generics` attribute.
+            let written = doc
+                .instance_script
+                .as_ref()
+                .filter(|_| util::content_mapper_mode())
+                .and_then(|script| {
+                    let attribute = script.attrs.iter().find(|a| a.name == "generics")?;
+                    let text = attribute.range.slice(doc.source);
+                    let at = attribute.range.start + text.find(g.as_str())? as u32;
+                    Some(svn_core::Range::new(at, at + g.len() as u32))
+                });
+            match written {
+                Some(range) => {
+                    let _ = write!(buf, "{render_async}function {render_name}<");
+                    buf.append_with_source(g, range);
+                    buf.push_str(">() {\n");
+                }
+                None => {
+                    let _ = writeln!(buf, "{render_async}function {render_name}<{g}>() {{");
+                }
+            }
         }
         None => {
             let _ = writeln!(buf, "{render_async}function {render_name}() {{");

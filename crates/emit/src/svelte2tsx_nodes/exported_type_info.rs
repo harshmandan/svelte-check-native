@@ -39,6 +39,13 @@ pub(crate) fn collect_export_type_infos(
         Declaration::FunctionDeclaration(f) => {
             let Some(id) = &f.id else { return };
             let name = SmolStr::from(id.name.as_str());
+            // A function declared more than once (its overload
+            // signatures, then the implementation) is one export:
+            // upstream adds a function only under a name it does not
+            // have yet.
+            if out.iter().any(|known| known.name == name) {
+                return;
+            }
             // Always `type_source = None` so build_exports_object emits
             // `typeof <name>` — the function decl is hoisted in $$render's
             // scope, so the reference resolves and TS reads the full

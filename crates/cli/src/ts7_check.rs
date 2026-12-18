@@ -202,8 +202,9 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     let mapper_typescript = std::env::var_os("SVELTE_CONTENT_MAPPER_TYPESCRIPT")
         .filter(|chosen| !chosen.is_empty())
         .unwrap_or_else(|| check.typescript_package.as_os_str().to_owned());
-    // The type check, with the mapper told `mapper_configs`.
-    let typescript = |mapper_configs: String| {
+    // The type check, with the mapper told `mapper_configs`, until
+    // `stop` is set.
+    let typescript = |mapper_configs: String, stop: Option<&std::sync::atomic::AtomicBool>| {
         let mapper_env = [
             (
                 content_mapper::ROOT_ENV,
@@ -240,8 +241,11 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             shims_env: content_mapper::SHIMS_ENV,
             mapper_env: &mapper_env,
             include_suggestions: check.include_suggestions,
+            stop,
         })
     };
+    // Set to end a type check that started on a wrong assumption.
+    let stop = std::sync::atomic::AtomicBool::new(false);
     let (node, config_facts, checked) = match crate::early_typecheck::guard(&project_tsconfigs) {
         // TypeScript reads files that loading a config may write, and the
         // mapper needs the configs' answers: the configs come first.
@@ -251,15 +255,16 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             let mapper_configs =
                 serde_json::to_string(&options_of(&config_facts)).unwrap_or_default();
             phase("svelte configs (Node)");
-            let checked = typescript(mapper_configs);
+            let checked = typescript(mapper_configs, None);
             (node, config_facts, checked)
         }
         // This SvelteKit leaves its generated files alone when nothing
         // changed, and few configs set what the mapper depends on:
-        // TypeScript starts beside the config load on both assumptions,
-        // and runs again when one turns out wrong.
+        // TypeScript starts beside the config load on both assumptions.
+        // When one turns out wrong that run is stopped, and TypeScript
+        // starts again.
         Some(guard) => std::thread::scope(|scope| {
-            let first = scope.spawn(|| typescript("{}".to_owned()));
+            let first = scope.spawn(|| typescript("{}".to_owned(), Some(&stop)));
             let node = loading.wait();
             let config_facts = facts_of(&node);
             let options = options_of(&config_facts);
@@ -267,6 +272,9 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                 .values()
                 .all(|options| *options == crate::ts7_svelte_config::MapperOptions::default())
                 && !guard.generated_files_changed();
+            if !as_assumed {
+                stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
             phase("svelte configs (Node)");
             let first = match first.join() {
                 Ok(first) => first,
@@ -294,7 +302,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             };
             let checked = kept.unwrap_or_else(|| {
                 phase("TypeScript (started early, discarded)");
-                typescript(serde_json::to_string(&options).unwrap_or_default())
+                typescript(serde_json::to_string(&options).unwrap_or_default(), None)
             });
             (node, config_facts, checked)
         }),

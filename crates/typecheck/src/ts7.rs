@@ -63,6 +63,9 @@ pub struct Ts7Inputs<'a> {
     /// the check's (`svelte-check-native --content-mapper` reads them).
     pub mapper_env: &'a [(&'a str, OsString)],
     pub include_suggestions: bool,
+    /// Set by the caller to end the check early: the compiler is killed
+    /// and the check returns [`RunError::Stopped`](crate::runner::RunError).
+    pub stop: Option<&'a std::sync::atomic::AtomicBool>,
 }
 
 /// What a check returns: each project's run, and the shim files the
@@ -225,7 +228,10 @@ fn run_projects(
         .into_iter()
         .map(OsString::from)
         .collect();
-        args.push(build_info.into_os_string());
+        // As the file is now: a run that is stopped may leave it half
+        // written.
+        let build_info_before = file_stamp(&build_info);
+        args.push(build_info.clone().into_os_string());
         let set = |pick: fn(&svn_core::tsconfig::CompilerOptions) -> Option<bool>| {
             svn_core::tsconfig::winning_field(&chain, |f| pick(&f.compiler_options))
                 .is_some_and(|(_, value)| value)
@@ -233,15 +239,28 @@ fn run_projects(
         if crate::incremental() || set(|o| o.incremental) || set(|o| o.composite) {
             args.extend(["--incremental", "true"].map(OsString::from));
         }
-        let mut output = runner::run_with(
+        let mut output = match runner::run_with(
             inputs.compiler,
             &generated,
             project_dir,
             false,
             inputs.include_suggestions,
-            &args,
-            &env,
-        )?;
+            &runner::More {
+                args: &args,
+                env: &env,
+                stop: inputs.stop,
+            },
+        ) {
+            Ok(output) => output,
+            Err(err) => {
+                if matches!(err, runner::RunError::Stopped)
+                    && file_stamp(&build_info) != build_info_before
+                {
+                    let _ = std::fs::remove_file(&build_info);
+                }
+                return Err(err.into());
+            }
+        };
         if let Some(copy) = copy {
             copy.attribute_to_project(&mut output, project_dir);
         }
@@ -252,6 +271,12 @@ fn run_projects(
         });
     }
     Ok(runs)
+}
+
+/// When a file was last written and how long it is; `None` without one.
+fn file_stamp(path: &Path) -> Option<(Option<std::time::SystemTime>, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok(), meta.len()))
 }
 
 /// svelte-check's `removeSvelteAmbientDeclarations`: blank every

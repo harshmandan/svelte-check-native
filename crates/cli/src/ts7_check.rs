@@ -1100,14 +1100,26 @@ fn unmapped_diagnostics(
             .as_ref()
             .and_then(|code| utf16_offset(&code.text, raw.line, raw.column));
         if let (Some(code), Some(offset), Some(source)) = (&code, offset, source.as_deref()) {
-            if matches!(raw.code, 2769 | 2345)
-                && let Some(store) = store_argument_at(&code.text, offset)
-            {
-                out.extend(store_misuse(file, source, code, store, raw));
-                continue;
-            }
-            if content_mapper::in_ignore_region(&code.text, offset) {
-                continue;
+            // A hidden store read is checked even though it sits in an
+            // ignore region: svelte2tsx exempts it, so that a value that
+            // is no store is reported. Any other problem on it (the name
+            // is a type, or not assigned yet) has no place to go.
+            match store_argument_at(&code.text, offset) {
+                Some(store) if matches!(raw.code, 2769 | 2345) => {
+                    out.extend(store_misuse(file, source, code, store, raw));
+                    continue;
+                }
+                Some(_) => {}
+                // TypeScript's own dropping, which svelte2tsx's span map
+                // asks for in these regions, leaves the "only in a
+                // TypeScript file" errors of a JavaScript script (TS8xxx)
+                // standing: svelte-check reports one found there.
+                None if content_mapper::in_ignore_region(&code.text, offset)
+                    && !(8000..9000).contains(&raw.code) =>
+                {
+                    continue;
+                }
+                None => {}
             }
         }
         let mut diagnostic = to_check_diagnostic(file.to_path_buf(), raw);

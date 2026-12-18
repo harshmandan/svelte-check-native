@@ -146,9 +146,10 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     // The same Node process preprocesses the components' styles once
     // the type check has said which components there are, so the
     // configs are loaded once.
+    let project_tsconfigs = svn_typecheck::ts7::projects(check.tsconfig);
     let config_directories: Vec<PathBuf> = {
         let mut directories = Vec::new();
-        for tsconfig in svn_typecheck::ts7::projects(check.tsconfig) {
+        for tsconfig in &project_tsconfigs {
             if let Some(dir) = tsconfig.parent()
                 && !directories.iter().any(|known| known == dir)
             {
@@ -157,7 +158,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         }
         directories
     };
-    let node = crate::style_preprocess::start_two_requests(
+    let loading = crate::style_preprocess::start_two_requests(
         check.workspace,
         explicit_config_scope(check)
             .map(|(config, root)| (config.to_path_buf(), root.to_path_buf())),
@@ -167,32 +168,32 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             .map(|(idx, dir)| config_probe(idx, dir))
             .collect(),
     );
-    let config_facts: Vec<Option<svn_svelte_compiler::ConfigFacts>> = config_directories
-        .iter()
-        .enumerate()
-        .map(|(idx, _)| {
-            node.early
-                .iter()
-                .find(|answer| answer.idx == idx)
-                .and_then(|answer| answer.facts.clone())
-        })
-        .collect();
-    let mut node = Some(node);
-    let mapper_configs = {
-        let by_directory: HashMap<&PathBuf, crate::ts7_svelte_config::MapperOptions> =
-            config_directories
-                .iter()
-                .zip(&config_facts)
-                .filter_map(|(dir, facts)| {
-                    Some((
-                        dir,
-                        crate::ts7_svelte_config::mapper_options(facts.as_ref()?),
-                    ))
-                })
-                .collect();
-        serde_json::to_string(&by_directory).unwrap_or_default()
+    // What the loaded configs say, per directory, and what of it the
+    // mapper's code depends on.
+    let facts_of = |node: &crate::style_preprocess::TwoRequests| {
+        config_directories
+            .iter()
+            .enumerate()
+            .map(|(idx, _)| {
+                node.early
+                    .iter()
+                    .find(|answer| answer.idx == idx)
+                    .and_then(|answer| answer.facts.clone())
+            })
+            .collect::<Vec<Option<svn_svelte_compiler::ConfigFacts>>>()
     };
-    phase("svelte configs (Node)");
+    let options_of = |facts: &[Option<svn_svelte_compiler::ConfigFacts>]| {
+        config_directories
+            .iter()
+            .zip(facts)
+            .filter_map(|(dir, facts)| {
+                Some((
+                    dir,
+                    crate::ts7_svelte_config::mapper_options(facts.as_ref()?),
+                ))
+            })
+            .collect::<HashMap<&PathBuf, crate::ts7_svelte_config::MapperOptions>>()
+    };
     // What svelte-check sets for the compiler and the content mappers it
     // starts (`compilerEnv`, `ts7/index.ts`): the TypeScript a mapper
     // parses with (unless the caller chose one), no recovery from a
@@ -201,37 +202,105 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     let mapper_typescript = std::env::var_os("SVELTE_CONTENT_MAPPER_TYPESCRIPT")
         .filter(|chosen| !chosen.is_empty())
         .unwrap_or_else(|| check.typescript_package.as_os_str().to_owned());
-    let mapper_env = [
-        (
-            content_mapper::ROOT_ENV,
-            check.workspace.as_os_str().to_owned(),
-        ),
-        (content_mapper::SVELTE_MAJOR_ENV, svelte_major.into()),
-        (content_mapper::CONFIGS_ENV, mapper_configs.into()),
-        ("SVELTE_CONTENT_MAPPER_TYPESCRIPT", mapper_typescript),
-        (
-            "SVELTE_TS_CONTENT_MAPPER_EMIT_ON_TEMPLATE_ERROR",
-            "false".into(),
-        ),
-        (
-            // Empty reads as unset there: an inherited value must not
-            // apply without the flag.
-            "SVELTE_TS_CONTENT_MAPPER_CONFIG",
-            check
-                .explicit_config
-                .map(|config| config.as_os_str().to_owned())
-                .unwrap_or_default(),
-        ),
-    ];
-    let output = match svn_typecheck::ts7::check(&svn_typecheck::ts7::Ts7Inputs {
-        workspace: check.workspace,
-        tsconfig: check.tsconfig,
-        compiler: &compiler,
-        mapper_exe: &mapper_exe,
-        shims_env: content_mapper::SHIMS_ENV,
-        mapper_env: &mapper_env,
-        include_suggestions: check.include_suggestions,
-    }) {
+    // The type check, with the mapper told `mapper_configs`.
+    let typescript = |mapper_configs: String| {
+        let mapper_env = [
+            (
+                content_mapper::ROOT_ENV,
+                check.workspace.as_os_str().to_owned(),
+            ),
+            (
+                content_mapper::SVELTE_MAJOR_ENV,
+                svelte_major.clone().into(),
+            ),
+            (content_mapper::CONFIGS_ENV, mapper_configs.into()),
+            (
+                "SVELTE_CONTENT_MAPPER_TYPESCRIPT",
+                mapper_typescript.clone(),
+            ),
+            (
+                "SVELTE_TS_CONTENT_MAPPER_EMIT_ON_TEMPLATE_ERROR",
+                "false".into(),
+            ),
+            (
+                // Empty reads as unset there: an inherited value must not
+                // apply without the flag.
+                "SVELTE_TS_CONTENT_MAPPER_CONFIG",
+                check
+                    .explicit_config
+                    .map(|config| config.as_os_str().to_owned())
+                    .unwrap_or_default(),
+            ),
+        ];
+        svn_typecheck::ts7::check(&svn_typecheck::ts7::Ts7Inputs {
+            workspace: check.workspace,
+            tsconfig: check.tsconfig,
+            compiler: &compiler,
+            mapper_exe: &mapper_exe,
+            shims_env: content_mapper::SHIMS_ENV,
+            mapper_env: &mapper_env,
+            include_suggestions: check.include_suggestions,
+        })
+    };
+    let (node, config_facts, checked) = match crate::early_typecheck::guard(&project_tsconfigs) {
+        // TypeScript reads files that loading a config may write, and the
+        // mapper needs the configs' answers: the configs come first.
+        None => {
+            let node = loading.wait();
+            let config_facts = facts_of(&node);
+            let mapper_configs =
+                serde_json::to_string(&options_of(&config_facts)).unwrap_or_default();
+            phase("svelte configs (Node)");
+            let checked = typescript(mapper_configs);
+            (node, config_facts, checked)
+        }
+        // This SvelteKit leaves its generated files alone when nothing
+        // changed, and few configs set what the mapper depends on:
+        // TypeScript starts beside the config load on both assumptions,
+        // and runs again when one turns out wrong.
+        Some(guard) => std::thread::scope(|scope| {
+            let first = scope.spawn(|| typescript("{}".to_owned()));
+            let node = loading.wait();
+            let config_facts = facts_of(&node);
+            let options = options_of(&config_facts);
+            let as_assumed = options
+                .values()
+                .all(|options| *options == crate::ts7_svelte_config::MapperOptions::default())
+                && !guard.generated_files_changed();
+            phase("svelte configs (Node)");
+            let first = match first.join() {
+                Ok(first) => first,
+                Err(panic) => std::panic::resume_unwind(panic),
+            };
+            let kept = match first {
+                Ok(output)
+                    if as_assumed
+                        && !guard.written_since_start(
+                            output
+                                .projects
+                                .iter()
+                                .flat_map(|run| &run.output.program_files)
+                                .filter(|file| {
+                                    !file.components().any(|part| {
+                                        part.as_os_str() == std::ffi::OsStr::new("node_modules")
+                                    })
+                                }),
+                        ) =>
+                {
+                    Some(Ok(output))
+                }
+                Err(err) if as_assumed => Some(Err(err)),
+                _ => None,
+            };
+            let checked = kept.unwrap_or_else(|| {
+                phase("TypeScript (started early, discarded)");
+                typescript(serde_json::to_string(&options).unwrap_or_default())
+            });
+            (node, config_facts, checked)
+        }),
+    };
+    let mut node = Some(node);
+    let output = match checked {
         Ok(output) => output,
         Err(svn_typecheck::CheckError::Ts7(message)) => {
             output::print_failure(check.output_format, TS7_ERROR, &message);

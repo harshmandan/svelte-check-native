@@ -76,7 +76,7 @@ pub(crate) fn from_facts(
 
 /// What of a project's Svelte config the content mapper's code depends
 /// on, as svelte-check's mapper reads it.
-#[derive(Debug, Default, serde::Serialize)]
+#[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct MapperOptions {
     /// `getAccessors`: `compilerOptions.accessors` when it is set, else
     /// `customElement`, whose components have accessors.

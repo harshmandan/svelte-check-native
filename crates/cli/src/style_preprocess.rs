@@ -548,12 +548,54 @@ impl Drop for TwoRequests {
     }
 }
 
-/// Start on `items`, and return once their config facts are known.
+/// [`TwoRequests`] before the first items' answers are in: Node is
+/// still loading the configs.
+pub(crate) struct Loading {
+    early: std::sync::mpsc::Receiver<Vec<Answer>>,
+    rest: Option<(std::sync::mpsc::Sender<Vec<Item>>, Option<Worker>)>,
+}
+
+/// The thread talking to Node: every answer, and the paths they were
+/// worked out from.
+type Worker = std::thread::JoinHandle<(Vec<Answer>, Vec<PathBuf>)>;
+
+impl Loading {
+    /// Wait for the first items' answers. Every config has loaded by
+    /// then.
+    pub(crate) fn wait(mut self) -> TwoRequests {
+        // Nothing arrives when the thread could not start or stopped.
+        let early = self.early.recv().unwrap_or_default();
+        let (later, handle) = match self.rest.take() {
+            Some(rest) => rest,
+            None => (std::sync::mpsc::channel().0, None),
+        };
+        TwoRequests {
+            early,
+            later,
+            handle,
+        }
+    }
+}
+
+impl Drop for Loading {
+    /// As [`TwoRequests`]' own: a run that ends early waits for Node.
+    fn drop(&mut self) {
+        if let Some((later, handle)) = self.rest.take() {
+            let _ = later.send(Vec::new());
+            if let Some(handle) = handle {
+                let _ = handle.join();
+            }
+        }
+    }
+}
+
+/// Start on `items`. [`Loading::wait`] returns once their config facts
+/// are known.
 pub(crate) fn start_two_requests(
     workspace: &Path,
     explicit: Option<(PathBuf, PathBuf)>,
     items: Vec<Item>,
-) -> TwoRequests {
+) -> Loading {
     let workspace = workspace.to_path_buf();
     let (early_sender, early) = std::sync::mpsc::channel::<Vec<Answer>>();
     let (later, later_items) = std::sync::mpsc::channel::<Vec<Item>>();
@@ -570,11 +612,9 @@ pub(crate) fn start_two_requests(
             answers_and_inputs(&workspace, explicit, items, None, Some(&mut ask))
         })
         .ok();
-    TwoRequests {
-        // Nothing arrives when the thread could not start or stopped.
-        early: early.recv().unwrap_or_default(),
-        later,
-        handle,
+    Loading {
+        early,
+        rest: Some((later, handle)),
     }
 }
 

@@ -13,6 +13,7 @@
 mod content_mapper;
 mod css_validate;
 mod discovery;
+mod early_typecheck;
 mod fallback_transpile;
 mod output;
 mod run_cache;

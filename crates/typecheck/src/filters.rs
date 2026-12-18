@@ -314,7 +314,7 @@ pub(crate) fn move_binding_error_message(
 /// `svelte5_plus` mirrors upstream's `isSvelte5Plus`
 /// (`Number(version?.split('.')[0]) >= 5` — an UNKNOWN version is
 /// falsy and gets the longer pre-5 text).
-pub(crate) fn adjust_message_if_necessary(code: u32, message: &mut String, svelte5_plus: bool) {
+pub fn adjust_message_if_necessary(code: u32, message: &mut String, svelte5_plus: bool) {
     if code == 2345 && message.contains("ConstructorOfATypedSvelteComponent") {
         message.push_str(
             "\n\nPossible causes:\n\

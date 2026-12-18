@@ -3,13 +3,8 @@
   "entries": [
     {
       "test": "test-error: same diagnostics as TypeScript 6, except known differences",
-      "status": "gap",
-      "reason": "Not followed yet."
-    },
-    {
-      "test": "TypeScript is not loaded (with svelte.config and generated-code diagnostics)",
-      "status": "gap",
-      "reason": "Not followed yet."
+      "status": "decided",
+      "reason": "Without `--tsgo` svelte-check checks with TypeScript 5 or 6 itself. Every run of ours is its `--tsgo`, so the run the test compares against is the content-mapper one too, not TypeScript 6's."
     },
     {
       "test": "each referenced project with its Svelte config, a file in several projects with each of them",
@@ -28,13 +23,13 @@
     },
     {
       "test": "TypeScript 6 plus a 7.0 alias: --tsgo keeps the generated-source legacy route in .svelte-check",
-      "status": "gap",
-      "reason": "Not followed yet."
+      "status": "decided",
+      "reason": "The run takes the generated-source route and reports the expected error. The test then looks for svelte-check's generated files in `.svelte-check/svelte`; ours are under `node_modules/.cache/svelte-check-native`."
     },
     {
       "test": "TypeScript 7.0 as `typescript` cannot run the default checker",
-      "status": "gap",
-      "reason": "Not followed yet."
+      "status": "decided",
+      "reason": "Without `--tsgo` svelte-check checks with TypeScript 5 or 6 itself. Every run of ours is its `--tsgo`, and with the flag svelte-check also takes the TypeScript 7.1 it finds in the project and checks."
     },
     {
       "test": "content mapper package not installed",
@@ -43,23 +38,23 @@
     },
     {
       "test": "content mapper runtime failure is fatal with diagnostic sources default",
-      "status": "gap",
-      "reason": "Not followed yet."
+      "status": "decided",
+      "reason": "The test makes `@sveltejs/ts-content-mapper` fail inside its transform by pointing it at TypeScript 6. We stand in for that package with our own mapper, which does not parse with TypeScript, so nothing fails."
     },
     {
       "test": "content mapper runtime failure is fatal with diagnostic sources js",
-      "status": "gap",
-      "reason": "Not followed yet."
+      "status": "decided",
+      "reason": "The test makes `@sveltejs/ts-content-mapper` fail inside its transform by pointing it at TypeScript 6. We stand in for that package with our own mapper, which does not parse with TypeScript, so nothing fails."
     },
     {
       "test": "content mapper runtime failure is fatal with diagnostic sources svelte",
-      "status": "gap",
-      "reason": "Not followed yet."
+      "status": "decided",
+      "reason": "The test makes `@sveltejs/ts-content-mapper` fail inside its transform by pointing it at TypeScript 6. We stand in for that package with our own mapper, which does not parse with TypeScript, so nothing fails."
     },
     {
       "test": "content mapper runtime failure is fatal with diagnostic sources css",
-      "status": "gap",
-      "reason": "Not followed yet."
+      "status": "decided",
+      "reason": "The test makes `@sveltejs/ts-content-mapper` fail inside its transform by pointing it at TypeScript 6. We stand in for that package with our own mapper, which does not parse with TypeScript, so nothing fails."
     },
     {
       "test": "tsrs next to TypeScript 6: the default mode, and native TypeScript 7 support with --tsgo",

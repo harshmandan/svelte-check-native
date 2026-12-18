@@ -375,6 +375,22 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
             .or_insert_with(|| SvelteFileRules::read(&d.source_path));
         rules.as_ref().is_none_or(|rules| rules.keeps(d))
     });
+    // The messages it rewrites for the ones it keeps.
+    let svelte5_plus =
+        svn_typecheck::workspace_svelte_major(check.workspace).is_some_and(|major| major >= 5);
+    for d in &mut diagnostics {
+        let svn_typecheck::DiagnosticCode::Numeric(code) = d.code else {
+            continue;
+        };
+        let Some(Some(rules)) = file_rules.get(&d.source_path) else {
+            continue;
+        };
+        if let Some(message) = rules.non_bindable_message(d, code) {
+            d.message = message;
+        }
+        svn_typecheck::adjust_message_if_necessary(code, &mut d.message, svelte5_plus);
+        d.message = without_component_export_suffix(&d.message);
+    }
     // The same TypeScript diagnostic is reported once per file
     // (`dedupeLspDiagnostics`: range, severity, code, source, message).
     let mut seen_ts = HashSet::new();
@@ -886,6 +902,32 @@ fn should_check_file(path: &Path) -> bool {
     !in_node_modules_js
 }
 
+/// A message with each `<Name>__SvelteComponent_` as `<Name>`: the
+/// virtual code's name for a component's default export, which users
+/// know by the component's own name (`replaceGeneratedNames`).
+fn without_component_export_suffix(message: &str) -> String {
+    const SUFFIX: &str = "__SvelteComponent_";
+    if !message.contains(SUFFIX) {
+        return message.to_string();
+    }
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out = String::with_capacity(message.len());
+    let mut rest = message;
+    while let Some(at) = rest.find(SUFFIX) {
+        let (before, after) = (&rest[..at], &rest[at + SUFFIX.len()..]);
+        out.push_str(before);
+        // Only as the end of an identifier that has a name before it.
+        let named = before.ends_with(|c: char| word(c) || c == '$');
+        let ends = !after.starts_with(word);
+        if !(named && ends) {
+            out.push_str(SUFFIX);
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 fn to_check_diagnostic(
     file: PathBuf,
     raw: &svn_typecheck::RawDiagnostic,
@@ -954,6 +996,38 @@ impl SvelteFileRules {
             pug_template,
             parse_failed,
         })
+    }
+
+    /// `bind:x` on a component prop that is not `$bindable()`: the
+    /// failing assignment in the virtual code is mapped to the
+    /// directive, where TypeScript says `Type '"x"' is not assignable
+    /// to type …`. svelte-check says what is wrong instead
+    /// (`withNonBindableMessage`).
+    fn non_bindable_message(
+        &self,
+        d: &svn_typecheck::CheckDiagnostic,
+        code: u32,
+    ) -> Option<String> {
+        if code != 2322 {
+            return None;
+        }
+        let start = byte_at(&self.text, d.line, d.column);
+        let end = byte_at(&self.text, d.end_line, d.end_column);
+        let name = self.text.get(start..end)?.strip_prefix("bind:")?;
+        let name = &name[..name
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+            .unwrap_or(name.len())];
+        if name.is_empty()
+            || !d
+                .message
+                .starts_with(&format!("Type '\"{name}\"' is not assignable to type "))
+        {
+            return None;
+        }
+        Some(format!(
+            "Cannot use 'bind:' with this property. It is declared as non-bindable inside the component.\n\
+             To mark a property as bindable: 'let {{ {name} = $bindable() }} = $props()'"
+        ))
     }
 
     fn keeps(&self, d: &svn_typecheck::CheckDiagnostic) -> bool {
@@ -1839,4 +1913,26 @@ fn missing_content_mapper(runs: &[svn_typecheck::ts7::ProjectRun], cwd: &Path) -
          and install the content mapper: npm install --save-dev @sveltejs/ts-content-mapper\n\
          - or, if this tsconfig isn't meant for Svelte files, point --tsconfig (or --workspace) at the tsconfig that includes your Svelte files\n{reported}"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_component_export_suffix;
+
+    #[test]
+    fn a_component_is_named_as_the_user_knows_it() {
+        assert_eq!(
+            without_component_export_suffix(
+                "Type 'typeof Button__SvelteComponent_' is not assignable to type '$$Card__SvelteComponent_'."
+            ),
+            "Type 'typeof Button' is not assignable to type '$$Card'."
+        );
+    }
+
+    #[test]
+    fn the_suffix_stays_where_it_is_not_the_end_of_a_name() {
+        for kept in ["'__SvelteComponent_' alone", "Button__SvelteComponent_2"] {
+            assert_eq!(without_component_export_suffix(kept), kept);
+        }
+    }
 }

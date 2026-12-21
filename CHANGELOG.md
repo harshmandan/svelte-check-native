@@ -6,6 +6,24 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.1.0]
+
+One fix: a false "Cannot find module" error for a `.svelte.ts` runes
+module imported through a `#` alias that both tsconfig `paths` and
+package.json `imports` map (SvelteKit's `#lib/*`).
+
+### Fixed
+
+- **A `#` import resolves through tsconfig `paths` first, as
+  TypeScript resolves it.** `import { x } from '#lib/state.svelte'`,
+  with `#lib/*` in both `paths` and package.json `imports`, reaches the
+  `state.svelte.ts` runes module: TypeScript tries `paths` before
+  `imports`, and a `paths` target gets the usual extensions. The
+  missing-`.svelte`-import check went straight to package `imports`,
+  which add no extensions, and reported TS2307 there since 1.14.0.
+  Without a `paths` entry nothing changes. `--disable-enhance` was the
+  workaround (#107).
+
 ## [2.0.0]
 
 Follows svelte-check 4.8.1, which checks through TypeScript 7.1's

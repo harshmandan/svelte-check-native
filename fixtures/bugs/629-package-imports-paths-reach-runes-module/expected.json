@@ -1,0 +1,11 @@
+{
+    "errors": [
+        {
+            "file": "src/lib/components/Foo.svelte",
+            "line": 2,
+            "column": 22,
+            "code": 2307
+        }
+    ],
+    "_note": "TypeScript tries tsconfig `paths` before package.json `imports`, and a `paths` target gets the usual extensions: `#lib/live-state.svelte` reaches `src/lib/live-state.svelte.ts` through `paths` and resolves, in components and plain TS files alike. Only `#lib/Missing.svelte`, which nothing on disk satisfies, is TS2307 — as upstream svelte-check's default engine reports."
+}

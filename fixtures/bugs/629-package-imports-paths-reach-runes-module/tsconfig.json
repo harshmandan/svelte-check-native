@@ -1,0 +1,11 @@
+{
+    "extends": "../_shared/tsconfig.base.json",
+    "compilerOptions": {
+        "allowImportingTsExtensions": true,
+        "noEmit": true,
+        "paths": {
+            "#lib/*": ["./src/lib/*"]
+        }
+    },
+    "include": ["src/**/*"]
+}

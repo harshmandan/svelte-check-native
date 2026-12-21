@@ -1,0 +1,8 @@
+{
+    "name": "package-imports-paths-reach-runes-module",
+    "private": true,
+    "type": "module",
+    "imports": {
+        "#lib/*": "./src/lib/*"
+    }
+}

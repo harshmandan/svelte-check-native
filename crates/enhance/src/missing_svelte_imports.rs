@@ -153,6 +153,11 @@ pub struct SvelteImportResolver {
     /// package `imports` specifier (`#…`): TypeScript takes the target it
     /// maps to as written.
     exact: Option<Resolver>,
+    /// The same resolution blind to package `imports`, so a `#…`
+    /// specifier resolves only through the tsconfig's `paths`. TypeScript
+    /// tries `paths` before `imports`, and a `paths` target gets the
+    /// usual extensions (`#lib/state.svelte` reaching `state.svelte.ts`).
+    paths_only: Option<Resolver>,
     /// Whether missing imports are reported.
     reports: bool,
     /// The program's `checkJs`; `None` when the tsconfig chain leaves it
@@ -170,6 +175,7 @@ impl SvelteImportResolver {
         Self {
             resolver: None,
             exact: None,
+            paths_only: None,
             reports: false,
             check_js: None,
             skip_lib_check: false,
@@ -201,6 +207,10 @@ impl SvelteImportResolver {
         Self {
             exact: Some(resolver.clone_with_options(ResolveOptions {
                 fully_specified: true,
+                ..options.clone()
+            })),
+            paths_only: Some(resolver.clone_with_options(ResolveOptions {
+                imports_fields: Vec::new(),
                 ..options
             })),
             resolver: Some(resolver),
@@ -217,13 +227,16 @@ impl SvelteImportResolver {
         match self.resolver.as_ref().filter(|_| self.reports) {
             None => true,
             Some(resolver) => {
-                let resolver = match &self.exact {
-                    Some(exact) if specifier.starts_with('#') => exact,
-                    _ => resolver,
+                let found = |resolver: &Resolver| {
+                    resolver.resolve(dir, specifier).is_ok()
+                        || sidecar_specifier(specifier)
+                            .is_some_and(|sidecar| resolver.resolve(dir, &sidecar).is_ok())
                 };
-                resolver.resolve(dir, specifier).is_ok()
-                    || sidecar_specifier(specifier)
-                        .is_some_and(|sidecar| resolver.resolve(dir, &sidecar).is_ok())
+                if specifier.starts_with('#') {
+                    self.paths_only.iter().chain(&self.exact).any(found)
+                } else {
+                    found(resolver)
+                }
             }
         }
     }
@@ -1227,6 +1240,41 @@ mod tests {
         assert!(resolver.resolves(&src, "$gen/Gen.svelte"));
         assert!(!resolver.resolves(&src, "./gen/Absent.svelte"));
         assert!(!resolver.resolves(&src, "$gen/Absent.svelte"));
+    }
+
+    /// A `#…` specifier goes through the tsconfig's `paths` first, as
+    /// TypeScript resolves it, and a `paths` target gets the usual
+    /// extensions: `#lib/state.svelte` reaches the `state.svelte.ts`
+    /// runes module. Package `imports` alone add none, so without the
+    /// `paths` entry the same specifier stays unresolved.
+    #[test]
+    fn hash_specifier_tries_paths_before_exact_package_imports() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::create_dir_all(root.join("src/lib")).unwrap();
+        std::fs::write(root.join("src/lib/state.svelte.ts"), "export {};").unwrap();
+        std::fs::write(
+            root.join("package.json"),
+            r##"{ "type": "module", "imports": { "#lib/*": "./src/lib/*" } }"##,
+        )
+        .unwrap();
+        let src = root.join("src");
+
+        let with_paths = root.join("tsconfig.json");
+        std::fs::write(
+            &with_paths,
+            r##"{ "compilerOptions": { "paths": { "#lib/*": ["./src/lib/*"] } } }"##,
+        )
+        .unwrap();
+        let resolver = SvelteImportResolver::new(root, &with_paths);
+        assert!(resolver.resolves(&src, "#lib/state.svelte"));
+        assert!(!resolver.resolves(&src, "#lib/Absent.svelte"));
+
+        let without_paths = root.join("tsconfig.imports.json");
+        std::fs::write(&without_paths, "{}").unwrap();
+        let resolver = SvelteImportResolver::new(root, &without_paths);
+        assert!(!resolver.resolves(&src, "#lib/state.svelte"));
+        assert!(resolver.resolves(&src, "#lib/state.svelte.ts"));
     }
 
     /// An absolute `include` pattern is anchored at the filesystem

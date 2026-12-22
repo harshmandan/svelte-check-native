@@ -306,7 +306,13 @@ fn check_listed(
     build_info: &Path,
     env: &[(&str, OsString)],
 ) -> Option<RunOutput> {
+    let instead = |why: &dyn std::fmt::Display| {
+        if std::env::var_os("SVN_DEBUG_LISTED").is_some() {
+            eprintln!("svelte-check-native: checking every file instead: {why}");
+        }
+    };
     if inputs.compiler.needs_node {
+        instead(&"the compiler has no native program");
         return None;
     }
     let manifest: Value = serde_json::from_str(
@@ -314,12 +320,7 @@ fn check_listed(
     )
     .ok()?;
     let Some(api) = api_entry(&manifest) else {
-        if std::env::var_os("SVN_DEBUG_LISTED").is_some() {
-            eprintln!(
-                "svelte-check-native: checking every file instead: {} has no ./async export",
-                listed.typescript_package.display()
-            );
-        }
+        instead(&"the TypeScript package has no ./async export");
         return None;
     };
     let api = listed.typescript_package.join(api);
@@ -368,9 +369,7 @@ fn check_listed(
     match output {
         Ok(output) => Some(output),
         Err(err) => {
-            if std::env::var_os("SVN_DEBUG_LISTED").is_some() {
-                eprintln!("svelte-check-native: checking every file instead: {err}");
-            }
+            instead(&err);
             // The compiler sets these on its command line.
             std::fs::write(&copy.path, own).ok()?;
             None

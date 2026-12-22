@@ -31,7 +31,6 @@
     "lint": "cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check",
     "build:rust": "cargo build --release -p svelte-check-native",
     "build:native": "npm run build:rust && node scripts/copy-binary.mjs",
-    "build:all": "node scripts/build-all.mjs",
     "prepare-release": "node scripts/prepare-release.mjs",
     "check-release": "node scripts/prepare-release.mjs --check",
     "pack:all": "npm run check-release && node scripts/pack-all.mjs",

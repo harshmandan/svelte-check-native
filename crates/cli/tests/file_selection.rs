@@ -206,3 +206,60 @@ fn a_problem_in_the_tsconfig_is_reported_for_any_file() {
         assert_eq!(out.status.code(), Some(1));
     }
 }
+
+/// Through TypeScript's API only the named files are checked, which a
+/// syntax error elsewhere shows: the command line stops at it.
+#[test]
+fn a_syntax_error_elsewhere_does_not_hide_the_named_files_errors() {
+    let Some(tmp) = project(MAPPED) else {
+        return;
+    };
+    let ws = tmp.path();
+    let config = std::fs::read_to_string(ws.join("tsconfig.json")).unwrap();
+    std::fs::write(ws.join("src/broken.ts"), "export const = ;\n").unwrap();
+    let (found, out) = check(ws, &["src/lib/util.ts"], false);
+    assert_eq!(found, ["src/lib/util.ts"], "{out:?}");
+
+    // Declaration problems depend on the whole program, so all of it is
+    // checked: the syntax error hides the rest, and the run says so.
+    std::fs::write(
+        ws.join("tsconfig.json"),
+        config.replace("\"strict\"", "\"declaration\": true, \"strict\""),
+    )
+    .unwrap();
+    let (found, out) = check(ws, &["src/lib/util.ts"], false);
+    assert!(found.is_empty(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("src/broken.ts:1 may have a syntax error"),
+        "{out:?}"
+    );
+    // The copy of the tsconfig made for the run is gone.
+    let left: Vec<_> = std::fs::read_dir(ws)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .filter(|name| name.to_string_lossy().contains("svelte-check-native.json"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// Without the API (no runtime for its client) the compiler checks the
+/// project, and the report is the same.
+#[test]
+fn a_run_without_the_api_reports_the_same() {
+    let Some(tmp) = project(MAPPED) else {
+        return;
+    };
+    let ws = tmp.path();
+    let through_api = check(ws, &["src/A.svelte"], false).0;
+    let out = command(ws, &["src/A.svelte"], false)
+        .env("SVN_JS_RUNTIME", "/usr/bin/false")
+        .env("SVN_DEBUG_LISTED", "1")
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("checking every file instead"),
+        "{out:?}"
+    );
+    assert_eq!(files_with_errors(&out), through_api);
+    assert_eq!(through_api, ["src/A.svelte"]);
+}

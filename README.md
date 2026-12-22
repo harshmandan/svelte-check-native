@@ -105,6 +105,19 @@ Exit codes match svelte-check: `0` for a clean run, `1` for errors (or warnings 
 | `--disable-enhance` | Disable the checks that intentionally follow the default `svelte-check` where its `--tsgo` mode differs: missing `.svelte` imports, errors for components that can't be converted, and route `data` typed through a JavaScript load function. |
 | `--external-components` | Type the `.svelte` components imported from other workspace packages, as the default `svelte-check` does. Off by default: `svelte-check --tsgo` leaves them unresolved or `any`, and checking their props can take much longer than the rest of the run. |
 
+### Checking only changed files
+
+Name files or directories to report only on them, for example from a pre-commit hook:
+
+```sh
+svelte-check-native src/lib/Button.svelte src/lib/api.ts
+git diff --cached --name-only --relative --diff-filter=d -z | svelte-check-native --files-from -
+```
+
+The whole project is still loaded, so imports resolve as in a full check. Paths are relative to the current directory. Files of other types are ignored, and an empty list exits 0.
+
+An error your change causes in a file you didn't name is not reported, so keep a full check in CI. In [TypeScript 7.1 mode](#typescript-71-mode) only the named files are type-checked, which is faster. Otherwise, and in projects with `declaration` or `composite`, a run takes as long as a full check.
+
 ### Environment variables
 
 | Variable | Purpose |

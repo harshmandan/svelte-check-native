@@ -61,8 +61,10 @@ async function check(request) {
         if (!stopped) add(await program.getProgramDiagnostics());
         if (!stopped) {
             if (listed.length) add(await program.getSemanticDiagnostics(listed));
-            // A missing global type stops nothing.
-            add(await program.getGlobalDiagnostics());
+            // Problems of no file, such as a missing global type.
+            // TypeScript checks every file to find them, so a run about
+            // some files leaves them to the full check.
+            if (listed.length === names.length) add(await program.getGlobalDiagnostics());
         }
         print(formatDiagnosticsWithColorAndContext(found, program) + '\n' + names.join('\n') + '\n');
         return found.length ? 1 : 0;

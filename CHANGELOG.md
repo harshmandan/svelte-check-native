@@ -6,6 +6,20 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Check only the files you name**, for pre-commit hooks:
+  `svelte-check-native src/A.svelte src/b.ts`, a directory, or
+  `--files-from <path|->` (one path per line, or NUL-separated). The
+  whole project is still loaded, so imports resolve as in a full check;
+  only the named files are reported and counted, plus any problem in the
+  tsconfig. In TypeScript 7.1 mode only their types are checked, through
+  TypeScript's API: 1.8s instead of 3.1s on a 1,200-component app. With
+  TypeScript 7.0, or in a project with `declaration` or `composite`,
+  everything is checked and the report is narrowed. An empty list checks
+  nothing and exits 0. svelte-check has no such option; a run without it
+  is unchanged (#109).
+
 ## [2.1.0]
 
 One fix: a false "Cannot find module" error for a `.svelte.ts` runes

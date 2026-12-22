@@ -868,6 +868,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn compiler_options_are_added_without_moving_a_line() {
+        let mut options = Map::new();
+        options.insert("noEmit".into(), json!(true));
+        let set = |text| with_compiler_options(text, &options).unwrap();
+        assert_eq!(
+            set(
+                "{\n  // the \"compilerOptions\": {\n  \"compilerOptions\": {\n    \"paths\": { \"a\": [\"b\"] } // }\n  },\n  \"include\": []\n}"
+            ),
+            "{\n  // the \"compilerOptions\": {\n  \"compilerOptions\": {\n    \"paths\": { \"a\": [\"b\"] } // }\n  ,\"noEmit\":true},\n  \"include\": []\n}"
+        );
+        assert_eq!(
+            set(r#"{"compilerOptions":{"strict":true,}}"#),
+            r#"{"compilerOptions":{"strict":true,"noEmit":true}}"#
+        );
+        assert_eq!(
+            set(r#"{"compilerOptions":{}}"#),
+            r#"{"compilerOptions":{"noEmit":true}}"#
+        );
+        assert_eq!(
+            set(r#"{"extends":"./a.json"}"#),
+            r#"{"compilerOptions":{"noEmit":true},"extends":"./a.json"}"#
+        );
+        // Another section's field of the same name is not it.
+        assert_eq!(
+            set(r#"{"x":{"compilerOptions":{}}}"#),
+            r#"{"compilerOptions":{"noEmit":true},"x":{"compilerOptions":{}}}"#
+        );
+    }
+
+    #[test]
     fn only_svelte_checks_mapper_is_replaced() {
         let mappers = json!([
             { "package": SVELTE_CONTENT_MAPPER, "include": ["src/**"] },

@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "svelte-check-native-monorepo",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Monorepo root for svelte-check-native — a fast CLI type checker and linter for Svelte 4 and Svelte 5 projects, written in Rust, powered by TypeScript 7. The published npm package lives at npm/svelte-check-native/.",
   "keywords": [
     "svelte",
@@ -31,7 +31,6 @@
     "lint": "cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check",
     "build:rust": "cargo build --release -p svelte-check-native",
     "build:native": "npm run build:rust && node scripts/copy-binary.mjs",
-    "build:all": "node scripts/build-all.mjs",
     "prepare-release": "node scripts/prepare-release.mjs",
     "check-release": "node scripts/prepare-release.mjs --check",
     "pack:all": "npm run check-release && node scripts/pack-all.mjs",

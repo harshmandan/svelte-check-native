@@ -31,6 +31,7 @@ pub mod overlay;
 mod package_imports;
 mod path_utils;
 mod position;
+mod import_candidates;
 mod replay;
 pub mod runner;
 mod template_nodes;

@@ -313,9 +313,16 @@ fn check_listed(
         &std::fs::read_to_string(listed.typescript_package.join("package.json")).ok()?,
     )
     .ok()?;
-    let api = listed
-        .typescript_package
-        .join(manifest.get("exports")?.get("./async")?.as_str()?);
+    let Some(api) = api_entry(&manifest) else {
+        if std::env::var_os("SVN_DEBUG_LISTED").is_some() {
+            eprintln!(
+                "svelte-check-native: checking every file instead: {} has no ./async export",
+                listed.typescript_package.display()
+            );
+        }
+        return None;
+    };
+    let api = listed.typescript_package.join(api);
     let script = dir.join("listed-check.mjs");
     cache::write_if_changed(&script, LISTED_CHECK).ok()?;
 
@@ -369,6 +376,16 @@ fn check_listed(
             None
         }
     }
+}
+
+/// The file a package's `./async` export names: a plain path in
+/// `typescript`, one under conditions in tsrs.
+fn api_entry(manifest: &Value) -> Option<&str> {
+    let entry = manifest.get("exports")?.get("./async")?;
+    entry
+        .as_str()
+        .or_else(|| entry.get("import")?.as_str())
+        .or_else(|| entry.get("default")?.as_str())
 }
 
 /// A tsconfig's text with `options` set in its `compilerOptions`, over
@@ -865,6 +882,18 @@ fn generated_config(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_api_is_found_in_either_form_of_export() {
+        let file = "./dist/api/async/api.js";
+        let entry = |export: Value| {
+            api_entry(&json!({ "exports": { "./async": export } })).map(str::to_owned)
+        };
+        assert_eq!(entry(json!(file)).as_deref(), Some(file));
+        assert_eq!(entry(json!({ "default": file })).as_deref(), Some(file));
+        assert_eq!(entry(json!({ "types": "./api.d.ts" })), None);
+        assert_eq!(api_entry(&json!({ "exports": { ".": file } })), None);
+    }
 
     #[test]
     fn compiler_options_are_added_without_moving_a_line() {

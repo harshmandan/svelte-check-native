@@ -18,6 +18,9 @@
 //! type is statically known). Upstream's results under each are in
 //! `upstream-declaration/` and `upstream-isolated-declarations/`.
 //!
+//! It is made once more with every file named on our command line, which
+//! checks through TypeScript's API (`listed_check.mjs`).
+//!
 //! The runner is `bug_fixtures_ts7/run.cjs`; its header says how to
 //! record upstream's results after a submodule bump or for a new
 //! fixture.
@@ -48,11 +51,15 @@ fn bug_fixtures_ts7_suite() {
     // One after the other: each run already uses every core.
     for (recorded, options) in VARIANTS {
         eprintln!("===== compiler options {options} =====");
-        compare(recorded, options);
+        compare(recorded, options, false);
     }
+    // Every file by name: checked through TypeScript's API instead of
+    // its command line, with the same results.
+    eprintln!("===== files named =====");
+    compare("upstream", "{}", true);
 }
 
-fn compare(recorded: &str, options: &str) {
+fn compare(recorded: &str, options: &str, name_files: bool) {
     let bin = env!("CARGO_BIN_EXE_svelte-check-native");
     let crate_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let suite = crate_dir.join("tests/bug_fixtures_ts7");
@@ -77,7 +84,11 @@ fn compare(recorded: &str, options: &str) {
             .map(|index| {
                 let (suite, typescript, modules, bugs) = (&suite, &typescript, &modules, &bugs);
                 scope.spawn(move || {
-                    match Command::new("node")
+                    let mut command = Command::new("node");
+                    if name_files {
+                        command.env("NAME_FILES", "1");
+                    }
+                    match command
                         .arg(suite.join("run.cjs"))
                         .env("SVELTE_CHECK_BIN", bin)
                         .env("BUGS_DIR", bugs)

@@ -147,7 +147,7 @@ pub fn set_engine_override(binary: TsgoBinary) {
 
 /// The compiler of the TypeScript 7 package installed at `pkg_root`:
 /// the bin its `name` declares (`tsc`, `tsgo`, `tsrs`), upgraded to the
-/// platform-native `tsc` beside a `typescript` wrapper's canonical
+/// platform-native `tsc` or `tsrs` beside the wrapper's canonical
 /// location when there is one. `None` for a package below 7 or one
 /// with no such bin on disk.
 pub fn binary_of_package(pkg_root: &Path) -> Option<TsgoBinary> {
@@ -155,13 +155,18 @@ pub fn binary_of_package(pkg_root: &Path) -> Option<TsgoBinary> {
 }
 
 /// Same store-sibling preference as the preview wrapper: spawn the
-/// version-matched native `tsc` directly when the wrapper's canonical
-/// location has one. Only for `tsc`: another package's bin stays as is.
+/// version-matched native `tsc` or `tsrs` directly when the wrapper's
+/// canonical location has one. Another package's bin stays as is.
 fn upgrade_to_native(found: TsgoBinary) -> TsgoBinary {
-    if found.path.file_name().is_none_or(|name| name != "tsc") {
-        return found;
-    }
-    match native_beside_wrapper(&found.path, stable_platform_native_path().as_ref()) {
+    let natives = match found.path.file_name().and_then(|name| name.to_str()) {
+        Some("tsc") => stable_platform_native_path().into_iter().collect(),
+        Some("tsrs") => tsrs_platform_native_paths(),
+        _ => return found,
+    };
+    match natives
+        .iter()
+        .find_map(|native| native_beside_wrapper(&found.path, Some(native)))
+    {
         Some(native) => TsgoBinary {
             path: native,
             needs_node: false,
@@ -1170,6 +1175,31 @@ mod tests {
 
         let found = discover_engine(tmp.path(), Engine::TypeScript).unwrap();
         assert_eq!(found.path, wrapper);
+    }
+
+    #[test]
+    fn a_tsrs_package_is_run_by_its_native_binary() {
+        let tmp = tempdir().unwrap();
+        let wrapper = write_tsrs_wrapper(tmp.path());
+        let package = tmp.path().join("node_modules/tsrs");
+        fs::write(
+            package.join("package.json"),
+            r#"{"name":"tsrs","version":"7.1.0","bin":{"tsrs":"./bin/tsrs"}}"#,
+        )
+        .unwrap();
+        let found = binary_of_package(&package).unwrap();
+        assert_eq!(
+            found.path.canonicalize().unwrap(),
+            wrapper.canonicalize().unwrap()
+        );
+        assert!(found.needs_node);
+
+        let Some(native) = write_tsrs_native(tmp.path()) else {
+            return;
+        };
+        let found = binary_of_package(&package).unwrap();
+        assert_eq!(found.path, native.canonicalize().unwrap());
+        assert!(!found.needs_node);
     }
 
     #[test]

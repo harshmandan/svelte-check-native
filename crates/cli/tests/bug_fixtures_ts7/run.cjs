@@ -31,6 +31,10 @@
 //                      with EXPECT_DIR pointing at results recorded the same way
 //                      (`upstream-declaration/`, `upstream-isolated-declarations/`;
 //                      the harness lists the options of each)
+//   NAME_FILES         give our binary the root directory as the files to
+//                      report on: every file, but named, which checks through TypeScript's API
+//                      instead of its command line: the results must be the
+//                      same
 //   KEEP_WORKSPACE     leave the scratch workspace behind and print its path,
 //                      to run either side on a fixture by hand
 //
@@ -175,7 +179,7 @@ async function check(name) {
     config.contentMappers = [{ package: '@sveltejs/ts-content-mapper', extensions: ['.svelte'] }];
     fs.writeFileSync(tsconfig, JSON.stringify(config, null, 4));
     const args = ['--workspace', dir, '--tsconfig', tsconfig, '--tsgo', '--output', 'machine-verbose'];
-    const ran = RECORDING ? await run('node', [UPSTREAM_CLI, ...args]) : await run(BIN, args);
+    const ran = RECORDING ? await run('node', [UPSTREAM_CLI, ...args]) : await run(BIN, process.env.NAME_FILES ? [...args, path.parse(dir).root] : args);
     const result = parse(ran.stdout, dir);
     // Neither a result nor a refusal: the run itself broke.
     if (result.files === null && !result.diagnostics.includes('FAILURE')) {

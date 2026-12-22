@@ -738,6 +738,11 @@ pub fn rejections_with_config(
     rejections_on(workspace, inputs, &runtime, config)
 }
 
+/// The JS runtime the bridge picks, if there is one.
+pub fn js_runtime() -> Option<PathBuf> {
+    pick_runtime().ok()
+}
+
 /// Whether the JS runtime the bridge picks is Node.
 pub fn runtime_is_node() -> bool {
     pick_runtime().is_ok_and(|path| path.file_stem().is_some_and(|stem| stem == "node"))

@@ -14,6 +14,7 @@ mod content_mapper;
 mod css_validate;
 mod discovery;
 mod fallback_transpile;
+mod file_selection;
 mod output;
 mod run_cache;
 mod style_preprocess;
@@ -45,6 +46,18 @@ use output::print_diagnostics;
                   supported."
 )]
 struct Cli {
+    /// Report only on these files (or directories). The whole project is
+    /// still loaded, so imports resolve as in a full check. Relative
+    /// paths are relative to the current directory. Not in upstream
+    /// svelte-check.
+    #[arg(value_name = "FILES")]
+    files: Vec<PathBuf>,
+
+    /// Like FILES, read from a file (`-`: stdin), one path per line or
+    /// NUL-separated. An empty list checks nothing and exits 0.
+    #[arg(long = "files-from", value_name = "PATH")]
+    files_from: Option<PathBuf>,
+
     /// Workspace root to scan. Defaults to current working directory.
     /// Accepts `--projectRoot` and `--workspace-root` as upstream-compat
     /// aliases.
@@ -444,6 +457,27 @@ fn run() -> ExitCode {
         return ExitCode::from(0);
     }
 
+    let selection =
+        match file_selection::FileSelection::from_args(&cli.files, cli.files_from.as_deref()) {
+            Ok(selection) => selection,
+            Err(message) => {
+                eprintln!("svelte-check-native: {message}");
+                return ExitCode::from(2);
+            }
+        };
+    // Never a full check: the caller named files, and none can be checked.
+    if selection.as_ref().is_some_and(|files| files.is_empty()) {
+        return render_runs(
+            &workspace,
+            Vec::new(),
+            &output,
+            resolve_color_mode(cli.color, cli.no_color),
+            &cli.threshold,
+            cli.fail_on_warnings,
+            None,
+        );
+    }
+
     // Which mode `svelte-check --tsgo` runs (`options.ts`,
     // `typescriptVersions.ts`): its TypeScript 7 mode (content mappers)
     // when the project's TypeScript 7 is 7.1 or newer, else the
@@ -746,6 +780,7 @@ fn run() -> ExitCode {
             include_suggestions: cli.include_suggestions,
             timings: cli.timings,
             typescript_package: &typescript7_package,
+            selection: selection.as_ref(),
         });
     }
 
@@ -771,6 +806,7 @@ fn run() -> ExitCode {
         // TSGO-ENHANCEMENT: opt-in — flag OR env var.
         cli.external_components || std::env::var_os("SVN_EXTERNAL_COMPONENTS").is_some(),
         cli.config.as_ref().and(analysed_config.as_deref()),
+        selection.as_ref(),
     )
 }
 
@@ -2150,7 +2186,8 @@ struct ProjectRun {
 /// code exactly as the single-project flow always has. Multi-run input
 /// is the solution-root case: sub-project programs can overlap on
 /// shared sources (two apps importing the same package file), so
-/// diagnostics deduplicate on identity before counting.
+/// diagnostics deduplicate on identity before counting. With a
+/// `selection`, only its files are reported and counted.
 fn render_runs(
     workspace: &Path,
     runs: Vec<ProjectRun>,
@@ -2158,6 +2195,7 @@ fn render_runs(
     color: ColorMode,
     threshold: &str,
     fail_on_warnings: bool,
+    selection: Option<&file_selection::FileSelection>,
 ) -> ExitCode {
     use std::collections::HashSet;
     let mut diagnostics: Vec<svn_typecheck::CheckDiagnostic> = Vec::new();
@@ -2188,6 +2226,11 @@ fn render_runs(
             }
         }
         entry_set.extend(run.entries);
+    }
+    if let Some(selection) = selection {
+        selection.note_hidden_syntax_errors(&diagnostics);
+        diagnostics.retain(|d| selection.reports(d));
+        entry_set.retain(|path| selection.contains(path));
     }
     // Upstream reports file by file: discovered components and Kit
     // files in discovery order, then any other file in the order tsgo
@@ -2285,6 +2328,7 @@ fn run_typecheck(
     disable_enhance: bool,
     typed_external_components: bool,
     explicit_config: Option<&Path>,
+    selection: Option<&file_selection::FileSelection>,
 ) -> ExitCode {
     match check_project(
         workspace,
@@ -2303,14 +2347,24 @@ fn run_typecheck(
         typed_external_components,
         explicit_config,
     ) {
-        Ok(run) => render_runs(
-            workspace,
-            vec![run],
-            output_format,
-            color,
-            threshold,
-            fail_on_warnings,
-        ),
+        Ok(run) => {
+            if let Some(selection) = selection {
+                // Which scripts the program has isn't kept here; which
+                // components it has is.
+                selection.note_files_outside(&run.file_order.iter().cloned().collect(), |path| {
+                    path.extension().is_some_and(|ext| ext == "svelte")
+                });
+            }
+            render_runs(
+                workspace,
+                vec![run],
+                output_format,
+                color,
+                threshold,
+                fail_on_warnings,
+                selection,
+            )
+        }
         Err(code) => code,
     }
 }

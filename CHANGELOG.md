@@ -4,7 +4,29 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.2.0]
+
+Check only the files you name, for pre-commit hooks.
+
+### Added
+
+- **Check only the files you name**, for pre-commit hooks:
+  `svelte-check-native src/A.svelte src/b.ts`, a directory, or
+  `--files-from <path|->` (one path per line, or NUL-separated). The
+  whole project is still loaded, so imports resolve as in a full check;
+  only the named files are reported and counted, plus any problem in the
+  tsconfig. In TypeScript 7.1 mode only their types are checked, through
+  TypeScript's API: 1.8s instead of 3.1s on a 1,200-component app, or
+  1.6s instead of 1.95s with tsrs. With
+  TypeScript 7.0, or in a project with `declaration` or `composite`,
+  everything is checked and the report is narrowed. An empty list checks
+  nothing and exits 0. svelte-check has no such option; a run without it
+  is unchanged (#109).
+
+### Changed
+
+- **TypeScript 7.1 mode starts tsrs's native program directly**, as it
+  does TypeScript's, instead of going through its Node launcher.
 
 ## [2.1.0]
 

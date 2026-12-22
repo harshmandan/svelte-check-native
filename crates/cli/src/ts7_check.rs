@@ -37,6 +37,8 @@ pub(crate) struct Ts7Check<'a> {
     pub timings: bool,
     /// The directory of the TypeScript 7.1 package that checks.
     pub typescript_package: &'a Path,
+    /// The files to report on; `None` for the whole project.
+    pub selection: Option<&'a crate::file_selection::FileSelection>,
 }
 
 /// `--timings`: how long each phase took.
@@ -165,6 +167,9 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                 .unwrap_or_default(),
         ),
     ];
+    let runtime = check
+        .selection
+        .and_then(|_| svn_svelte_compiler::js_runtime());
     let output = match svn_typecheck::ts7::check(&svn_typecheck::ts7::Ts7Inputs {
         workspace: check.workspace,
         tsconfig: check.tsconfig,
@@ -173,6 +178,14 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         shims_env: content_mapper::SHIMS_ENV,
         mapper_env: &mapper_env,
         include_suggestions: check.include_suggestions,
+        listed: check
+            .selection
+            .zip(runtime.as_deref())
+            .map(|(files, runtime)| svn_typecheck::ts7::ListedFiles {
+                selection: files.to_json(),
+                runtime,
+                typescript_package: check.typescript_package,
+            }),
     }) {
         Ok(output) => output,
         Err(svn_typecheck::CheckError::Ts7(message)) => {
@@ -783,6 +796,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         let items = program_files
             .iter()
             .filter(|f| is_svelte(f) && should_check_file(f))
+            .filter(|f| check.selection.is_none_or(|files| files.contains(f)))
             .enumerate()
             .filter_map(|(idx, path)| {
                 let source = std::fs::read_to_string(path).ok()?;
@@ -801,6 +815,9 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
     }
 
     phase("css diagnostics");
+    if let Some(selection) = check.selection {
+        selection.note_files_outside(&in_program, |_| true);
+    }
     if check.timings {
         print_phases(&phases.borrow(), started);
     }
@@ -815,6 +832,7 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         check.color,
         check.threshold,
         check.fail_on_warnings,
+        check.selection,
     )
 }
 

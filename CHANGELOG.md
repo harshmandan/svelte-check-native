@@ -4,6 +4,22 @@ All notable changes to `svelte-check-native` will be documented in this
 file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.1]
+
+One fix: with TypeScript 7.0, a run could print the previous run's result
+after a module it imports had been created.
+
+### Fixed
+
+- **An unchanged run notices a module created outside the tsconfig's
+  `include`.** With TypeScript 7.0, a run nothing has changed for prints
+  the previous run's result. It didn't look at the places an import
+  could lead to but had not, so a missing module stayed missing after it
+  was created, and a new `foo.ts` was not read in place of
+  `foo/index.ts`. This covers relative imports, `paths`, package.json
+  `imports`, and linked workspace packages. Since 1.3.0;
+  `SVN_DISABLE_REPLAY=1` was the workaround (#111).
+
 ## [2.2.0]
 
 Check only the files you name, for pre-commit hooks.

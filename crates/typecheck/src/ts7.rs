@@ -380,7 +380,7 @@ fn with_compiler_options(text: &str, options: &Map<String, Value>) -> Option<Str
     let token = |i: usize| &text[tokens[i].0..tokens[i].1];
     let mut depth = 0usize;
     let mut inside = false;
-    for i in 0..tokens.len() {
+    for (i, &(at, _)) in tokens.iter().enumerate() {
         match token(i) {
             "{" | "[" => {
                 inside |= depth == 1
@@ -398,7 +398,6 @@ fn with_compiler_options(text: &str, options: &Map<String, Value>) -> Option<Str
                     } else {
                         ","
                     };
-                    let at = tokens[i].0;
                     let members = &added[1..added.len() - 1];
                     return Some(format!(
                         "{}{separator}{members}{}",

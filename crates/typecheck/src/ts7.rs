@@ -34,6 +34,9 @@ use crate::types::CheckError;
 /// svelte2tsx's `svelte-native-jsx.d.ts`, verbatim.
 const SVELTE_NATIVE_JSX: &str = include_str!("svelte_native_jsx.d.ts");
 
+/// Checks a list of files through TypeScript's API; see its header.
+const LISTED_CHECK: &str = include_str!("listed_check.mjs");
+
 /// The package svelte-check's projects name as their content mapper.
 pub const SVELTE_CONTENT_MAPPER: &str = "@sveltejs/ts-content-mapper";
 
@@ -63,6 +66,19 @@ pub struct Ts7Inputs<'a> {
     /// the check's (`svelte-check-native --content-mapper` reads them).
     pub mapper_env: &'a [(&'a str, OsString)],
     pub include_suggestions: bool,
+    /// Check only these files' types, where the TypeScript found can.
+    pub listed: Option<ListedFiles<'a>>,
+}
+
+/// The files a check is about, and what asking TypeScript's API for
+/// them alone takes.
+pub struct ListedFiles<'a> {
+    /// `{"files": […], "directories": […]}`, absolute, `/`-separated.
+    pub selection: Value,
+    /// The JavaScript runtime the API's client runs on.
+    pub runtime: &'a Path,
+    /// The directory of the TypeScript package.
+    pub typescript_package: &'a Path,
 }
 
 /// What a check returns: each project's run, and the shim files the
@@ -217,6 +233,27 @@ fn run_projects(
             "{}.tsbuildinfo",
             blake3::hash(project.to_string_lossy().as_bytes()).to_hex()
         ));
+        let set = |pick: fn(&svn_core::tsconfig::CompilerOptions) -> Option<bool>| {
+            svn_core::tsconfig::winning_field(&chain, |f| pick(&f.compiler_options))
+                .is_some_and(|(_, value)| value)
+        };
+        // Declaration problems are reported only for a program without
+        // any other error, which takes checking all of it to know.
+        if let Some(listed) = &inputs.listed
+            && let Some(copy) = &copy
+            && !set(|o| o.declaration)
+            && !set(|o| o.composite)
+            && let Some(mut output) =
+                check_listed(inputs, listed, copy, dir, project_dir, &build_info, &env)
+        {
+            copy.attribute_to_project(&mut output, project_dir);
+            runs.push(ProjectRun {
+                tsconfig: project.clone(),
+                has_content_mappers,
+                output,
+            });
+            continue;
+        }
         let mut args: Vec<OsString> = [
             "--runExternalCode",
             "--noEmit",
@@ -231,10 +268,6 @@ fn run_projects(
         .map(OsString::from)
         .collect();
         args.push(build_info.into_os_string());
-        let set = |pick: fn(&svn_core::tsconfig::CompilerOptions) -> Option<bool>| {
-            svn_core::tsconfig::winning_field(&chain, |f| pick(&f.compiler_options))
-                .is_some_and(|(_, value)| value)
-        };
         if crate::incremental() || set(|o| o.incremental) || set(|o| o.composite) {
             args.extend(["--incremental", "true"].map(OsString::from));
         }
@@ -257,6 +290,132 @@ fn run_projects(
         });
     }
     Ok(runs)
+}
+
+/// One project's listed files, checked through TypeScript's API: the
+/// whole program is loaded, and only those files' types are checked.
+/// `None` when that isn't possible (a TypeScript without the API, a
+/// runtime that can't run its client) or didn't complete; the compiler
+/// then checks the project as always.
+fn check_listed(
+    inputs: &Ts7Inputs<'_>,
+    listed: &ListedFiles<'_>,
+    copy: &ConfigCopy,
+    dir: &Path,
+    project_dir: &Path,
+    build_info: &Path,
+    env: &[(&str, OsString)],
+) -> Option<RunOutput> {
+    if inputs.compiler.needs_node {
+        return None;
+    }
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(listed.typescript_package.join("package.json")).ok()?,
+    )
+    .ok()?;
+    let api = listed
+        .typescript_package
+        .join(manifest.get("exports")?.get("./async")?.as_str()?);
+    let script = dir.join("listed-check.mjs");
+    cache::write_if_changed(&script, LISTED_CHECK).ok()?;
+
+    // The API takes no compiler flags, so what the command line sets is
+    // set in the copy of the tsconfig.
+    let mut options = Map::new();
+    options.insert("noEmit".into(), json!(true));
+    options.insert("noErrorTruncation".into(), json!(true));
+    // The API reads a referenced project from its source, as an editor
+    // does; the command line reads its declaration files.
+    options.insert(
+        "disableSourceOfProjectReferenceRedirect".into(),
+        json!(true),
+    );
+    options.insert(
+        "tsBuildInfoFile".into(),
+        json!(build_info.to_string_lossy()),
+    );
+    if inputs.include_suggestions {
+        options.insert("noUnusedLocals".into(), json!(true));
+        options.insert("noUnusedParameters".into(), json!(true));
+    }
+    let own = std::fs::read_to_string(&copy.path).ok()?;
+    std::fs::write(&copy.path, with_compiler_options(&own, &options)?).ok()?;
+
+    let mut request = listed.selection.clone();
+    let fields = request.as_object_mut()?;
+    let slashed = |path: &Path| json!(path.to_string_lossy().replace('\\', "/"));
+    fields.insert("api".into(), json!(api.to_string_lossy()));
+    fields.insert(
+        "compiler".into(),
+        json!(inputs.compiler.path.to_string_lossy()),
+    );
+    fields.insert("directory".into(), slashed(project_dir));
+    fields.insert("config".into(), slashed(&copy.path));
+
+    let mut cmd = std::process::Command::new(listed.runtime);
+    cmd.arg(&script).current_dir(project_dir);
+    for (name, value) in env {
+        cmd.env(name, value);
+    }
+    let output = runner::complete(cmd, Some(request.to_string().into_bytes()), false);
+    match output {
+        Ok(output) => Some(output),
+        Err(err) => {
+            if std::env::var_os("SVN_DEBUG_LISTED").is_some() {
+                eprintln!("svelte-check-native: checking every file instead: {err}");
+            }
+            // The compiler sets these on its command line.
+            std::fs::write(&copy.path, own).ok()?;
+            None
+        }
+    }
+}
+
+/// A tsconfig's text with `options` set in its `compilerOptions`, over
+/// its own values. Added on a line that is there already, after the
+/// options the file has, so the positions of problems in it stay.
+fn with_compiler_options(text: &str, options: &Map<String, Value>) -> Option<String> {
+    let mut added = Value::Object(options.clone()).to_string();
+    let tokens = json_tokens(text);
+    let token = |i: usize| &text[tokens[i].0..tokens[i].1];
+    let mut depth = 0usize;
+    let mut inside = false;
+    for i in 0..tokens.len() {
+        match token(i) {
+            "{" | "[" => {
+                inside |= depth == 1
+                    && token(i) == "{"
+                    && i >= 2
+                    && serde_json::from_str::<String>(token(i - 2))
+                        .is_ok_and(|key| key == "compilerOptions");
+                depth += 1;
+            }
+            "}" | "]" => {
+                depth = depth.checked_sub(1)?;
+                if inside && depth == 1 {
+                    let separator = if matches!(token(i - 1), "{" | ",") {
+                        ""
+                    } else {
+                        ","
+                    };
+                    let at = tokens[i].0;
+                    let members = &added[1..added.len() - 1];
+                    return Some(format!(
+                        "{}{separator}{members}{}",
+                        &text[..at],
+                        &text[at..]
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    let &(start, after) = tokens.first()?;
+    if &text[start..after] != "{" {
+        return None;
+    }
+    added.insert_str(0, "\"compilerOptions\":");
+    Some(format!("{}{added},{}", &text[..after], &text[after..]))
 }
 
 /// svelte-check's `removeSvelteAmbientDeclarations`: blank every

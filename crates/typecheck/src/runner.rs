@@ -212,10 +212,31 @@ pub fn run_with(
     for (name, value) in env {
         cmd.env(name, value);
     }
+    complete(cmd, None, extended_diagnostics)
+}
+
+/// Run `cmd`, which prints what the compiler prints, to its end.
+/// `input` is written to its stdin.
+pub(crate) fn complete(
+    mut cmd: Command,
+    input: Option<Vec<u8>>,
+    extended_diagnostics: bool,
+) -> Result<RunOutput, RunError> {
+    if input.is_some() {
+        cmd.stdin(Stdio::piped());
+    }
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
 
-    let child = cmd.spawn().map_err(RunError::Spawn)?;
+    let mut child = cmd.spawn().map_err(RunError::Spawn)?;
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        use std::io::Write;
+        // From its own thread: a full pipe must not stall the reads.
+        // A child that exits without reading shows in its exit code.
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(&input);
+        });
+    }
     let timeout = tsgo_timeout();
     let Wait {
         status,

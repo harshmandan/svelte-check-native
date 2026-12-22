@@ -167,6 +167,9 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
                 .unwrap_or_default(),
         ),
     ];
+    let runtime = check
+        .selection
+        .and_then(|_| svn_svelte_compiler::js_runtime());
     let output = match svn_typecheck::ts7::check(&svn_typecheck::ts7::Ts7Inputs {
         workspace: check.workspace,
         tsconfig: check.tsconfig,
@@ -175,6 +178,14 @@ pub(crate) fn run(check: &Ts7Check<'_>) -> ExitCode {
         shims_env: content_mapper::SHIMS_ENV,
         mapper_env: &mapper_env,
         include_suggestions: check.include_suggestions,
+        listed: check
+            .selection
+            .zip(runtime.as_deref())
+            .map(|(files, runtime)| svn_typecheck::ts7::ListedFiles {
+                selection: files.to_json(),
+                runtime,
+                typescript_package: check.typescript_package,
+            }),
     }) {
         Ok(output) => output,
         Err(svn_typecheck::CheckError::Ts7(message)) => {

@@ -15,10 +15,13 @@
 //! `foo.d.ts`, `foo/`), and inside a directory of that name its index
 //! files and `package.json`. Whatever extensions and order the compiler
 //! tries, a file that changes its answer changes that list. Recording
-//! too much only runs the compiler again.
+//! too much only runs the compiler again. A base in a directory that
+//! doesn't exist is recorded as the first directory missing on the way
+//! to it: nothing can be created below before that is.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::SystemTime;
 
 use rayon::prelude::*;
@@ -75,11 +78,13 @@ pub(crate) fn bases(
     covered: impl Fn(&Path) -> bool + Sync,
 ) -> BTreeSet<PathBuf> {
     let mappings = Mappings::of(overlay, config_dir);
+    let packages = Packages::default();
     // The specifiers of each directory's files: what an import leads to
     // depends on nothing else, and a project repeats most of them.
     let by_directory: HashMap<PathBuf, BTreeSet<String>> = program_files
         .par_iter()
         .filter(|file| file.starts_with(generated) || !in_node_modules(file))
+        .filter(|file| file.extension().is_none_or(|ext| ext != "json"))
         .filter_map(|file| {
             let text = std::fs::read_to_string(file).ok()?;
             Some((file.parent()?.to_path_buf(), module_specifiers(file, &text)))
@@ -97,28 +102,113 @@ pub(crate) fn bases(
             }
             all
         });
-    by_directory
+    let found: BTreeSet<PathBuf> = by_directory
         .par_iter()
-        .map(|(dir, specifiers)| {
+        .flat_map_iter(|(dir, specifiers)| {
             let mut found = BTreeSet::new();
-            let mut packages = HashMap::new();
             for specifier in specifiers {
-                add_bases(specifier, dir, &mappings, &mut packages, &mut found);
+                add_bases(specifier, dir, &mappings, &packages, &mut found);
             }
             found.retain(|base| !covered(base));
             found
         })
-        .reduce(BTreeSet::new, |mut all, part| {
-            all.extend(part);
-            all
+        .collect();
+    let mut exists = HashMap::new();
+    found
+        .iter()
+        .map(|base| first_missing(base, &mut exists).to_path_buf())
+        .collect()
+}
+
+/// `base`, or the first directory that doesn't exist on the way to it.
+fn first_missing<'b>(base: &'b Path, exists: &mut HashMap<&'b Path, bool>) -> &'b Path {
+    let mut first = base;
+    while let Some(dir) = first.parent() {
+        if *exists.entry(dir).or_insert_with(|| dir.is_dir()) {
+            break;
+        }
+        first = dir;
+    }
+    first
+}
+
+/// A package's directory and its package.json.
+type Package = Option<std::sync::Arc<(PathBuf, Value)>>;
+
+/// The packages looked up so far: most directories share theirs.
+#[derive(Default)]
+struct Packages {
+    /// The package owning a directory.
+    own: Mutex<HashMap<PathBuf, Package>>,
+    /// Whether a directory exists.
+    node_modules: Mutex<HashMap<PathBuf, bool>>,
+    /// What is installed at `node_modules/<name>`: `None` when nothing
+    /// is, `Some(None)` for a package from outside the repository.
+    installed: Mutex<HashMap<PathBuf, Option<Package>>>,
+}
+
+/// The entry for `key`, made with `make` when there is none yet. A
+/// panic elsewhere leaves the map whole, so a poisoned lock is usable.
+fn cached<V: Clone>(
+    map: &Mutex<HashMap<PathBuf, V>>,
+    key: PathBuf,
+    make: impl FnOnce(&Path) -> V,
+) -> V {
+    let lock = || {
+        map.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    if let Some(known) = lock().get(&key) {
+        return known.clone();
+    }
+    let made = make(&key);
+    lock().insert(key, made.clone());
+    made
+}
+
+impl Packages {
+    /// The package a file in `dir` belongs to.
+    fn own(&self, dir: &Path) -> Package {
+        cached(&self.own, dir.to_path_buf(), |dir| {
+            dir.ancestors()
+                .find(|root| root.join("package.json").is_file())
+                .and_then(|root| Some((root.to_path_buf(), read_manifest(root)?).into()))
         })
+    }
+
+    /// Package `name` as a file in `dir` finds it, when it is one of the
+    /// repository's own: the importing package itself, or a link to
+    /// another.
+    fn linked(&self, dir: &Path, name: &str) -> Package {
+        if let Some(own) = self.own(dir)
+            && own.1.get("name").and_then(Value::as_str) == Some(name)
+        {
+            return Some(own);
+        }
+        dir.ancestors()
+            .map(|dir| dir.join("node_modules"))
+            .filter(|dir| cached(&self.node_modules, dir.clone(), Path::is_dir))
+            .find_map(|dir| {
+                cached(&self.installed, dir.join(name), |package| {
+                    if !package.is_dir() {
+                        return None;
+                    }
+                    let root = dunce::canonicalize(package).ok()?;
+                    Some((!in_node_modules(&root)).then(|| {
+                        let manifest = read_manifest(&root).unwrap_or(Value::Null);
+                        (root, manifest).into()
+                    }))
+                })
+            })
+            .flatten()
+    }
 }
 
 fn add_bases(
     specifier: &str,
     dir: &Path,
     mappings: &Mappings<'_>,
-    packages: &mut HashMap<String, Option<(PathBuf, Value)>>,
+    packages: &Packages,
     found: &mut BTreeSet<PathBuf>,
 ) {
     let relative = matches!(specifier, "." | "..")
@@ -142,10 +232,8 @@ fn add_bases(
         }
     }
     if specifier.starts_with('#') {
-        let own = packages
-            .entry("#".to_string())
-            .or_insert_with(|| own_package(dir));
-        if let Some((root, manifest)) = own {
+        if let Some(own) = packages.own(dir) {
+            let (root, manifest) = &*own;
             add_targets(root, manifest.get("imports"), specifier, found);
         }
         return;
@@ -157,10 +245,8 @@ fn add_bases(
         .nth(usize::from(specifier.starts_with('@')))
         .map_or(specifier.len(), |(at, _)| at);
     let (name, below) = specifier.split_at(split);
-    let package = packages
-        .entry(name.to_string())
-        .or_insert_with(|| linked_package(dir, name));
-    if let Some((root, manifest)) = package {
+    if let Some(package) = packages.linked(dir, name) {
+        let (root, manifest) = &*package;
         found.insert(root.clone());
         found.insert(lexical_normalise(&root.join(below.trim_start_matches('/'))));
         match manifest.get("exports") {
@@ -217,33 +303,6 @@ fn add_targets(root: &Path, map: Option<&Value>, request: &str, found: &mut BTre
 
 fn read_manifest(root: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(root.join("package.json")).ok()?).ok()
-}
-
-/// The package a file in `dir` belongs to.
-fn own_package(dir: &Path) -> Option<(PathBuf, Value)> {
-    dir.ancestors()
-        .find(|root| root.join("package.json").is_file())
-        .and_then(|root| Some((root.to_path_buf(), read_manifest(root)?)))
-}
-
-/// Package `name` as a file in `dir` finds it, when it is one of the
-/// repository's own: the importing package itself, or a link to another.
-fn linked_package(dir: &Path, name: &str) -> Option<(PathBuf, Value)> {
-    if let Some(own) = own_package(dir)
-        && own.1.get("name").and_then(Value::as_str) == Some(name)
-    {
-        return Some(own);
-    }
-    let installed = dir
-        .ancestors()
-        .map(|dir| dir.join("node_modules").join(name))
-        .find(|package| package.is_dir())?;
-    let root = dunce::canonicalize(installed).ok()?;
-    if in_node_modules(&root) {
-        return None;
-    }
-    let manifest = read_manifest(&root).unwrap_or(Value::Null);
-    Some((root, manifest))
 }
 
 pub(crate) fn in_node_modules(path: &Path) -> bool {
@@ -345,7 +404,7 @@ mod tests {
             specifier,
             dir,
             &Mappings::of(overlay, Path::new("/ws")),
-            &mut HashMap::new(),
+            &Packages::default(),
             &mut found,
         );
         found

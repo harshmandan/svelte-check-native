@@ -141,14 +141,26 @@ fn the_kill_switch_turns_it_off() {
     assert!(!String::from_utf8_lossy(&out.stderr).contains("nothing changed"));
 }
 
+/// A path and its content.
+type File = (&'static str, &'static str);
+
+/// What it is, the import, the files there at first, the one created,
+/// and whether the check fails before and after.
+type Case = (
+    &'static str,
+    &'static str,
+    &'static [File],
+    File,
+    bool,
+    bool,
+);
+
 /// Modules outside the tsconfig's `include`, reached only by imports.
 #[test]
 fn a_module_created_where_an_import_looks_is_seen() {
     const NUMBER: &str = "export const v: number = 1;\n";
     const TEXT: &str = "export const v: string = 'x';\n";
-    // Each: the import, the files there at first, the one created, and
-    // whether the check fails before and after.
-    let cases: [(&str, &str, &[(&str, &str)], (&str, &str), bool, bool); 8] = [
+    let cases: [Case; 8] = [
         (
             "a file is taken before a directory's index",
             "../ext/foo",

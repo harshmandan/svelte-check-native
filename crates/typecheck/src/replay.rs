@@ -384,13 +384,16 @@ impl ReplayContext {
             &self.overlay_dir,
             &self.generated,
             |base| {
-                roots.iter().any(|root| {
-                    base.strip_prefix(root).is_ok_and(|below| {
-                        !below.as_os_str().is_empty()
-                            && (import_candidates::in_node_modules(root)
-                                || !import_candidates::in_node_modules(below))
+                // Only a run of ours writes to the cache, from sources
+                // that are watched themselves.
+                base.starts_with(&self.overlay_dir)
+                    || roots.iter().any(|root| {
+                        base.strip_prefix(root).is_ok_and(|below| {
+                            !below.as_os_str().is_empty()
+                                && (import_candidates::in_node_modules(root)
+                                    || !import_candidates::in_node_modules(below))
+                        })
                     })
-                })
             },
         );
         self.fingerprint.candidates = import_candidates::look(bases.iter());

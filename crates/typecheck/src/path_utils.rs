@@ -147,7 +147,10 @@ fn may_rewrite(text: &str, source_dir: &Path, overlay_dir: &Path, workspace: &Pa
 fn specifier_spans(text: &str) -> Vec<(usize, usize)> {
     let alloc = oxc_allocator::Allocator::default();
     let parsed = svn_parser::parse_script_body(&alloc, text, svn_parser::ScriptLang::Ts);
-    let mut probe = SpecifierSpans { spans: Vec::new() };
+    let mut probe = SpecifierSpans {
+        spans: Vec::new(),
+        import_equals: false,
+    };
     oxc_ast_visit::Visit::visit_program(&mut probe, &parsed.program);
     for comment in &parsed.program.comments {
         let span = comment.content_span();
@@ -155,6 +158,56 @@ fn specifier_spans(text: &str) -> Vec<(usize, usize)> {
     }
     probe.spans.sort_unstable();
     probe.spans
+}
+
+/// Every module a file names, wherever the compiler would look one up:
+/// what [`specifier_spans`] finds, `import x = require()`, and
+/// `/// <reference path>`. Without queries.
+pub(crate) fn module_specifiers(file: &Path, text: &str) -> std::collections::BTreeSet<String> {
+    let mut found = std::collections::BTreeSet::new();
+    if !["import", "from", "require", "<reference"]
+        .iter()
+        .any(|word| text.contains(word))
+    {
+        return found;
+    }
+    let alloc = oxc_allocator::Allocator::default();
+    let source_type = oxc_span::SourceType::from_path(file).unwrap_or_default();
+    let parsed = oxc_parser::Parser::new(&alloc, text, source_type).parse();
+    let mut probe = SpecifierSpans {
+        spans: Vec::new(),
+        import_equals: true,
+    };
+    oxc_ast_visit::Visit::visit_program(&mut probe, &parsed.program);
+    for comment in &parsed.program.comments {
+        let span = comment.content_span();
+        let (start, end) = (span.start as usize, span.end as usize);
+        probe.collect_from_comment(text, start, end);
+        // `/// <reference path="x" />` names a file beside this one.
+        if let Some(path) = text[start..end]
+            .trim_start_matches('/')
+            .trim_start()
+            .strip_prefix("<reference")
+            .and_then(|rest| rest.split_once("path="))
+            .and_then(|(_, value)| value.split(['"', '\'']).nth(1))
+        {
+            found.insert(if path.starts_with(['.', '/']) {
+                path.to_string()
+            } else {
+                format!("./{path}")
+            });
+        }
+    }
+    found.extend(probe.spans.iter().filter_map(|&(start, end)| {
+        let specifier = text.get(start + 1..end - 1)?;
+        // A leading `#` is a package import, not a hash.
+        let path = specifier
+            .get(1..)
+            .and_then(|rest| rest.find(['?', '#']))
+            .map_or(specifier, |at| &specifier[..=at]);
+        (!path.is_empty()).then(|| path.to_string())
+    }));
+    found
 }
 
 /// Upstream's `splitImportSpecifier`: `(path, ?query/#hash suffix)`.
@@ -169,6 +222,9 @@ fn split_specifier(specifier: &str) -> (&str, &str) {
 /// the overlay.
 struct SpecifierSpans {
     spans: Vec<(usize, usize)>,
+    /// Whether `import x = require('…')` counts: the rewrite of an
+    /// overlay's imports leaves it alone, as svelte-check does.
+    import_equals: bool,
 }
 
 impl SpecifierSpans {
@@ -242,6 +298,15 @@ impl<'a> oxc_ast_visit::Visit<'a> for SpecifierSpans {
             self.push_expression(arg);
         }
         oxc_ast_visit::walk::walk_call_expression(self, it);
+    }
+
+    fn visit_ts_external_module_reference(
+        &mut self,
+        it: &oxc_ast::ast::TSExternalModuleReference<'a>,
+    ) {
+        if self.import_equals {
+            self.push_literal(&it.expression);
+        }
     }
 
     fn visit_ts_import_type(&mut self, it: &oxc_ast::ast::TSImportType<'a>) {

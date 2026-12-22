@@ -68,6 +68,11 @@
 //!   makes a previously-failing import resolve, adding new files to
 //!   the program). Every install rewrites the manifest/lockfile, so
 //!   their stats are the conservative proxy.
+//! - **Where imports are looked for** — a module created outside the
+//!   include roots, at a path an import tried and missed or tried only
+//!   after the file it resolved to, joins the program with no listed
+//!   file changing. What is at each such path is listed (see
+//!   [`crate::import_candidates`]).
 //! - **The compiler binary + flags** — engine path `(mtime, size)`,
 //!   the flag-affecting inputs (`include_suggestions`, the
 //!   `SVN_TSGO_*` env knobs), and our own crate version (a release
@@ -80,16 +85,18 @@
 
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use rayon::prelude::*;
 
 use crate::cache::CacheLayout;
 use crate::discovery::TsgoBinary;
+use crate::import_candidates::{self, Candidates};
 use crate::output::RawDiagnostic;
 
 /// Bump when the fingerprint structure or semantics change — a
 /// mismatched schema is treated as no cache.
-const SCHEMA: u32 = 3;
+const SCHEMA: u32 = 4;
 
 /// File extensions that can enter a TypeScript program through an
 /// include-glob walk. Broader than strictly necessary — extra
@@ -147,6 +154,9 @@ struct Fingerprint {
     manifests: Vec<FileStat>,
     program: Vec<FileStat>,
     walked: Vec<FileStat>,
+    /// What is where the program's imports are looked for, outside the
+    /// walked directories.
+    candidates: Candidates,
 }
 
 impl Fingerprint {
@@ -157,6 +167,7 @@ impl Fingerprint {
             && self.include_suggestions == current.include_suggestions
             && self.tsgo_env == current.tsgo_env
             && self.overlay_tsconfig_hash == current.overlay_tsconfig_hash
+            && self.candidates == current.candidates
             && stats_match(&self.chain, &current.chain)
             && stats_match(&self.manifests, &current.manifests)
             && stats_match(&self.program, &current.program)
@@ -203,7 +214,7 @@ impl Fingerprint {
 /// Whether a file's bytes are hashed: not under `node_modules` (see the
 /// module docs).
 fn is_hashed(path: &Path) -> bool {
-    !path.components().any(|c| c.as_os_str() == "node_modules")
+    !import_candidates::in_node_modules(path)
 }
 
 /// The hash of the file's bytes, when it still has the stat `s` records
@@ -235,6 +246,11 @@ pub(crate) struct ReplayContext {
     before: Option<std::thread::JoinHandle<std::collections::HashMap<String, u64>>>,
     /// The compiler's build info, which it rewrites as it finishes.
     tsbuildinfo: PathBuf,
+    overlay: serde_json::Value,
+    overlay_dir: PathBuf,
+    generated: PathBuf,
+    /// When the compiler was about to run.
+    started: Option<SystemTime>,
 }
 
 impl ReplayContext {
@@ -279,6 +295,11 @@ impl ReplayContext {
             manifests: manifest_stats(&layout.workspace),
             program,
             walked,
+            candidates: import_candidates::look(
+                previous
+                    .iter()
+                    .flat_map(|previous| previous.fingerprint.candidates.keys()),
+            ),
         };
         Some(ReplayContext {
             cache_path,
@@ -286,6 +307,10 @@ impl ReplayContext {
             previous,
             before: None,
             tsbuildinfo: layout.tsbuildinfo.clone(),
+            overlay,
+            overlay_dir: layout.root.clone(),
+            generated: layout.svelte_dir.clone(),
+            started: None,
         })
     }
 
@@ -294,6 +319,7 @@ impl ReplayContext {
     /// still has that stat describes the bytes the compiler is given,
     /// whenever the reading happens.
     pub(crate) fn hash_before_run(&mut self) {
+        self.started = Some(SystemTime::now());
         let stats: Vec<FileStat> = [
             &self.fingerprint.chain,
             &self.fingerprint.manifests,
@@ -351,6 +377,28 @@ impl ReplayContext {
             return;
         }
         self.fingerprint.program = stat_all(program_files.iter().map(PathBuf::as_path));
+        let roots = include_roots(&self.overlay).0;
+        let bases = import_candidates::bases(
+            program_files,
+            &self.overlay,
+            &self.overlay_dir,
+            &self.generated,
+            |base| {
+                roots.iter().any(|root| {
+                    base.strip_prefix(root).is_ok_and(|below| {
+                        !below.as_os_str().is_empty()
+                            && (import_candidates::in_node_modules(root)
+                                || !import_candidates::in_node_modules(below))
+                    })
+                })
+            },
+        );
+        self.fingerprint.candidates = import_candidates::look(bases.iter());
+        if self.started.is_some_and(|started| {
+            import_candidates::any_created_since(&self.fingerprint.candidates, started)
+        }) {
+            return;
+        }
         let before = self
             .before
             .take()
@@ -472,14 +520,11 @@ fn manifest_stats(workspace: &Path) -> Vec<FileStat> {
     stats
 }
 
-/// Walk the non-glob prefix of every overlay `include` pattern and
-/// stat every program-candidate file underneath, so files CREATED
-/// since the last run are detected. Non-glob include entries are
-/// statted as files. Roots contained in an already-walked root are
-/// skipped.
-fn walk_include_roots(overlay: &serde_json::Value, layout: &CacheLayout) -> Vec<FileStat> {
+/// The directories the overlay's `include` patterns cover, none inside
+/// another, and the files it names.
+fn include_roots(overlay: &serde_json::Value) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let Some(includes) = overlay.get("include").and_then(|v| v.as_array()) else {
-        return Vec::new();
+        return Default::default();
     };
     let mut roots: Vec<PathBuf> = Vec::new();
     let mut single_files: Vec<PathBuf> = Vec::new();
@@ -494,6 +539,16 @@ fn walk_include_roots(overlay: &serde_json::Value, layout: &CacheLayout) -> Vec<
             GlobPrefix::File(f) => single_files.push(f),
         }
     }
+    (roots, single_files)
+}
+
+/// Walk the non-glob prefix of every overlay `include` pattern and
+/// stat every program-candidate file underneath, so files CREATED
+/// since the last run are detected. Non-glob include entries are
+/// statted as files. Roots contained in an already-walked root are
+/// skipped.
+fn walk_include_roots(overlay: &serde_json::Value, layout: &CacheLayout) -> Vec<FileStat> {
+    let (roots, single_files) = include_roots(overlay);
     let mut stats: Vec<FileStat> = roots
         .par_iter()
         .flat_map_iter(|root| {
@@ -703,6 +758,7 @@ mod tests {
             manifests: Vec::new(),
             program: vec![stat_file(path).unwrap()],
             walked: Vec::new(),
+            candidates: Candidates::new(),
         }
     }
 

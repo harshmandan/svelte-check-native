@@ -140,3 +140,132 @@ fn the_kill_switch_turns_it_off() {
         .expect("binary should run");
     assert!(!String::from_utf8_lossy(&out.stderr).contains("nothing changed"));
 }
+
+/// Modules outside the tsconfig's `include`, reached only by imports.
+#[test]
+fn a_module_created_where_an_import_looks_is_seen() {
+    const NUMBER: &str = "export const v: number = 1;\n";
+    const TEXT: &str = "export const v: string = 'x';\n";
+    // Each: the import, the files there at first, the one created, and
+    // whether the check fails before and after.
+    let cases: [(&str, &str, &[(&str, &str)], (&str, &str), bool, bool); 8] = [
+        (
+            "a file is taken before a directory's index",
+            "../ext/foo",
+            &[("ext/foo/index.ts", NUMBER)],
+            ("ext/foo.ts", TEXT),
+            false,
+            true,
+        ),
+        (
+            "a missing module",
+            "../ext/foo",
+            &[],
+            ("ext/foo.ts", NUMBER),
+            true,
+            false,
+        ),
+        (
+            "a missing component",
+            "../ext/Foo.svelte",
+            &[],
+            (
+                "ext/Foo.svelte",
+                "<script module lang=\"ts\">\n  export const v: number = 1;\n</script>\n",
+            ),
+            true,
+            false,
+        ),
+        (
+            "an earlier target of a `paths` entry",
+            "@ext/foo",
+            &[("second/foo.ts", NUMBER)],
+            ("first/foo.ts", TEXT),
+            false,
+            true,
+        ),
+        (
+            "a package.json `imports` target",
+            "#ext/foo",
+            &[],
+            ("ext/foo.ts", NUMBER),
+            true,
+            false,
+        ),
+        (
+            "a directory's own package.json",
+            "../ext/foo",
+            &[("ext/foo/index.ts", NUMBER), ("ext/foo/other.ts", TEXT)],
+            ("ext/foo/package.json", r#"{ "types": "./other.ts" }"#),
+            false,
+            true,
+        ),
+        (
+            "a linked workspace package's file",
+            "@ws/linked/foo",
+            &[("linked/package.json", r#"{ "name": "@ws/linked" }"#)],
+            ("linked/foo.ts", NUMBER),
+            true,
+            false,
+        ),
+        (
+            "a linked workspace package's `exports` target",
+            "@ws/exports/foo",
+            &[(
+                "exports/package.json",
+                r#"{ "name": "@ws/exports", "exports": { "./*": { "types": "./src/*.ts" } } }"#,
+            )],
+            ("exports/src/foo.ts", NUMBER),
+            true,
+            false,
+        ),
+    ];
+    std::thread::scope(|scope| {
+        for (what, import, files, created, fails_before, fails_after) in cases {
+            scope.spawn(move || {
+                let ws = workspace_temp();
+                let root = ws.path();
+                write(
+                    &root.join("tsconfig.json"),
+                    r#"{ "compilerOptions": { "strict": true, "noEmit": true, "target": "es2022", "module": "esnext", "moduleResolution": "bundler", "allowImportingTsExtensions": true, "skipLibCheck": true, "paths": { "@ext/*": ["./first/*", "./second/*"] } }, "include": ["src/**/*"] }"#,
+                );
+                write(
+                    &root.join("package.json"),
+                    r##"{ "name": "app", "imports": { "#ext/*": "./ext/*.ts" } }"##,
+                );
+                write(
+                    &root.join("src/a.ts"),
+                    &format!("import {{ v }} from '{import}';\nexport const n: number = v;\n"),
+                );
+                write(&root.join("src/App.svelte"), FIXED);
+                for (path, content) in files {
+                    write(&root.join(path), content);
+                }
+                #[cfg(unix)]
+                for package in ["linked", "exports"] {
+                    let link = root.join("node_modules/@ws").join(package);
+                    fs::create_dir_all(link.parent().unwrap()).unwrap();
+                    std::os::unix::fs::symlink(root.join(package), link).unwrap();
+                }
+                if cfg!(not(unix)) && import.starts_with("@ws/") {
+                    return;
+                }
+                let before = run_until_replayed(root);
+                assert_eq!(!before.diagnostics.is_empty(), fails_before, "{what}: before: {:?}", before.diagnostics);
+
+                write(&root.join(created.0), created.1);
+                let after = run(root, &[]);
+                assert!(!after.replayed, "{what}: replayed");
+                assert_eq!(!after.diagnostics.is_empty(), fails_after, "{what}: after: {:?}", after.diagnostics);
+
+                // And it is still answered from storage afterwards, until
+                // the module is gone again.
+                run_until_replayed(root);
+                fs::remove_file(root.join(created.0)).unwrap();
+                let removed = run(root, &[]);
+                assert!(!removed.replayed, "{what}: replayed after the removal");
+                assert_eq!(removed.diagnostics, before.diagnostics, "{what}: after the removal");
+            });
+        }
+    });
+}

@@ -33,7 +33,7 @@ jobs:
         env:
           # Project pages are served from /<repo>/.
           BASE_PATH: /svelte-check-native
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: website/build
 
